@@ -46,6 +46,12 @@ class PrFindingsRoundsTest(unittest.TestCase):
         self.assertIn("--round 2", steps[2][1])
         self.assertNotIn("--final", steps[2][1])
 
+    def test_a_stage_that_landed_gets_no_fix_round(self):
+        with mock.patch.object(phases, "landed", return_value=True) as asked:
+            steps = _ids_and_prompts(_final(2, [_report("pr-ready", FAIL)]))
+        self.assertEqual([sid for sid, _ in steps], ["pr-ready"])
+        self.assertEqual(asked.call_args.args[1], "stage-x")
+
     def test_first_ready_carries_round_one(self):
         steps = _ids_and_prompts(_final(2, []))
         self.assertEqual([sid for sid, _ in steps], ["pr-ready"])

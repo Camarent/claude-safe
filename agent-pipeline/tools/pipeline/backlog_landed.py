@@ -8,10 +8,10 @@ from .util import read_jsonl
 
 
 def landed(repo: Path, batch: str) -> bool:
-    """True when a LANDING_STEPS step is satisfied in the orch log of the batch's stage, or of the last phase of a feature with phases."""
-    stage = repo / WORK_DIR / batch
-    logs = [stage / ORCH_LOG]
-    phases = stage / PHASES_DIR
+    """True when a LANDING_STEPS step is satisfied in the orch log of the batch's stage, or of the last phase of a feature with phases. BATCH may be a phase:
+    it landed when its feature did."""
+    logs = [repo / WORK_DIR / batch / ORCH_LOG]
+    phases = repo / WORK_DIR / batch.partition(f"/{PHASES_DIR}/")[0] / PHASES_DIR
     names = sorted(p.name for p in phases.iterdir() if p.is_dir()) if phases.is_dir() else []
     if names:
         logs.append(phases / names[-1] / ORCH_LOG)

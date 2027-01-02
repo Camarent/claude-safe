@@ -31,16 +31,11 @@ def attributed(repo: str, paths: list[str]) -> set[str]:
     return {path for path, value in zip(fields[::3], fields[2::3], strict=False) if value in ("set", "true")}
 
 
-def line_counts(workspace: str, repo: str, spec: str) -> dict[str, int]:
-    """-> {path: its added and deleted lines} of the diff SPEC (`base...head`) in REPO of the project at WORKSPACE; {} when git cannot make it. Left out: a
-    file with the generated attribute, one whose header has the project's `generated_marker` (read in the checkout)."""
+def changed_lines(workspace: str, repo: str, spec: str) -> int:
+    """-> the added and deleted lines of the diff SPEC (`base...head`) in REPO of the project at WORKSPACE; 0 when git cannot make it. Left out: a file with
+    the generated attribute, one whose header has the project's `generated_marker` (read in the checkout)."""
     rows = dict(_rows(repo, spec))
     if not rows:
-        return {}
+        return 0
     skip = attributed(repo, list(rows)) | set(generated_among(repo, rows, marker(workspace)))
-    return {path: n for path, n in rows.items() if path not in skip}
-
-
-def changed_lines(workspace: str, repo: str, spec: str) -> int:
-    """-> the added and deleted lines of the diff SPEC, all files of line_counts together."""
-    return sum(line_counts(workspace, repo, spec).values())
+    return sum(n for path, n in rows.items() if path not in skip)

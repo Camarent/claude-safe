@@ -104,6 +104,20 @@ class SmallStageTest(AuditStage, unittest.TestCase):
         self.assertEqual(self.audits(), ["audit-arch", "audit-arch-2"])
 
 
+class LateStartTest(AuditStage, unittest.TestCase):
+    def test_a_stage_that_grew_before_its_first_audit_is_measured_again(self):
+        order, _ = self.drive({"tools-check": ["VERDICT: BLOCKED"]})
+        self.assertEqual((order[-1], self.audits()), ("ask_main", []))
+        for n in range(2, 12):
+            self.add_task(f"task-{n}", "more", "")
+        self.commit("more.py", RISKY_CODE * 1500)
+        self.go("retry", "--step", "tools-check")
+        self.to_merge()
+        self.assertEqual(self.audits(), ["audit-arch", "audit-sec"])
+        shapes = [(e["small"], e["tasks"]) for e in read_jsonl(f"{self.stage}/orch.jsonl") if e.get("ev") == EV_AUDIT_SHAPE]
+        self.assertEqual(shapes, [(True, 1), (False, 11)])
+
+
 class BigStageTest(AuditStage, unittest.TestCase):
     LIMIT = 19
 

@@ -202,6 +202,10 @@
   "facade.AUDIT_HISTORY_NAME": "{date}-{sha}-{kind}.md",
   "facade.AUDIT_HISTORY_SHA_LEN": 7,
   "facade.AUDIT_PROJECT_DEFAULTS": {
+   "audit_documents": [
+    "*.md"
+   ],
+   "audit_instruction_files": [],
    "auditor_diff_part_chars": 24000,
    "auditor_escalate_max_turns": 80,
    "auditor_max_list_files": 60,

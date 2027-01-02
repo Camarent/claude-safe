@@ -8,7 +8,7 @@ The setting names the code reads, with their defaults, and the files of one PC. 
 
 `project()` builds one config dict. Later sources win, key by key, and name by name inside `tool_settings`:
 
-1. Defaults: `PROJECT_DEFAULTS`, and for the repo that holds the pipeline itself `pipeline_repo_settings` (its launcher, install check and install sync).
+1. Defaults: `PROJECT_DEFAULTS`, and for the repo that holds the pipeline itself `pipeline_repo_settings` (its launcher, install check and install sync, and its `instruction_files`).
 2. Project file: `pipeline.json` in the workspace, with the keys of [settings](settings.md) only.
 3. Machine-local project file: `pipeline.local.json` in the workspace (git-ignored; `LOCAL_CONFIG_FILE`).
 4. Override env variable: `PIPELINE_OVERRIDES` (`ENV_OVERRIDES`), a JSON object read from the environment.
@@ -41,9 +41,16 @@ Source: 18 stored examiner sessions up to 2027-01-01, one entry each. Measured: 
 
 ### Small stages
 
-`small_batch_audit_max_tasks` (5) and `small_audit_max_lines` (600), both in `configuration/audit.py`; `pipeline.local.json` may set them, `pipeline.json` never. A stage within both in its first audit round has one combined audit; a task limit of 0 turns that off. Generated files, documents and tasks that change only documents do not count.
+`small_batch_audit_max_tasks` (5) and `small_audit_max_lines` (600), both in `configuration/audit.py`; `pipeline.local.json` may set them, `pipeline.json` never. A stage within both in its first audit round has one combined audit; a task limit of 0 turns that off. Each limit is a whole number of 0 or more; any other value stops the load with an error that names the setting.
 
-Source: the stored patches of the first audit round of 125 audited stages of this repo and 140 of a second project, without documents. Plain stages and middle phases with at most 5 tasks have a median of 252 and 283 lines; 3 of 36 and 5 of 30 are over 600. A finish phase has no tasks of its own but audits the whole feature: 15 of 16 and 19 of 19 are over 600, so there the line limit decides.
+| Setting | Default | Effect |
+|---|---|---|
+| `audit_documents` | `["*.md"]` | files whose lines do not count, nor the tasks whose stored patches change only them; `*` also matches `/` |
+| `audit_instruction_files` | `[]` | set by `instruction_files` of `pipeline.json`: files that count as code although `audit_documents` names them. For the repo of the pipeline `pipeline_repo_settings` names `agent-pipeline/`, `CLAUDE.md` and `AUDIT.md` |
+
+Generated files count as code here, unlike for the turn caps. The lines are those of every repo that holds the stage branch. What cannot be counted makes the stage not small, and `why` of the `audit_shape` event names it: a range git cannot read, a binary file, a tracked nested repo whose commit moved and which has no stage branch.
+
+Source: the stored patches of the first audit round of 125 audited stages of this repo and 140 of a second project, without documents. Plain stages and middle phases with 1 to 5 tasks have a median of 260 and 334 lines; 5 of 42 and 9 of 39 are over 600. A finish phase counts the tasks and the lines of all phases: 15 of 16 and 19 of 19 are over both limits.
 
 ### Turn caps
 

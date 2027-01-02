@@ -168,7 +168,8 @@ def _ready_rounds(c):
         final = k > last
         extra = f"--round {k}" + (" --final" if final else "")
         yield [c.script(sid, "ready", why, extra, ok={DONE} if final else {DONE, FAIL})]
-        if last_verdict(c.evs, sid) != FAIL or final:  # waits for the verdict, or DONE / BLOCKED ends the graph
+        # waits for the verdict, or DONE / BLOCKED ends the graph; a fix could not reach a branch that landed
+        if last_verdict(c.evs, sid) != FAIL or final or landed(Path(c.a.dir), c.a.stage):
             return
         yield [
             check_fix_step(

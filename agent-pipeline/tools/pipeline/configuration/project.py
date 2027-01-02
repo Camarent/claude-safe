@@ -5,6 +5,7 @@ import os
 import re
 import sys
 
+from .audit import AUDIT_DOCUMENTS_KEY, INSTRUCTION_FILES_KEY, SMALL_AUDIT_LINES_KEY, SMALL_BATCH_KEY
 from .defaults import PROJECT_DEFAULTS, WEB_CHECK_SKIP_KEY
 from .env import ENV_AGENT_SESSION, ENV_LEAD_LOG, ENV_OVERRIDES, LOCAL_CONFIG_FILE, QUALITY_TOOLS
 from .errors import ConfigError
@@ -254,6 +255,7 @@ def _checked(cfg) -> dict:
     _check_gate_lists(cfg)
     _check_checks_required(cfg)
     _check_web_check_skip(cfg)
+    _check_audit_size(cfg)
     _check_turn_caps(cfg)
     _check_test_commands(cfg)
     cfg[PUBLISH_KEY] = publish_entries(cfg)
@@ -283,6 +285,16 @@ def _check_turn_caps(cfg) -> None:
             cfg[key] = count_setting(cfg[key], 0)
         except ValueError as e:
             raise ConfigError(f"pipeline.json: `{key}` must be a whole number of 0 or more ({e})") from e
+
+
+def _check_audit_size(cfg) -> None:
+    """ConfigError unless both limits of a small stage are counts and the two lists that say what a document is are lists of strings."""
+    for key in (SMALL_BATCH_KEY, SMALL_AUDIT_LINES_KEY):
+        if not _is_count(cfg[key]):
+            raise ConfigError(f"pipeline.json: `{key}` must be a whole number from 0 up, got {cfg[key]!r}")
+    for key in (AUDIT_DOCUMENTS_KEY, INSTRUCTION_FILES_KEY):
+        if not _list_of_strings(cfg[key]):
+            raise ConfigError(f"pipeline.json: `{key}` must be a list of strings")
 
 
 def _check_web_check_skip(cfg):

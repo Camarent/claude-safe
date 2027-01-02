@@ -55,6 +55,15 @@ class LandedTest(unittest.TestCase):
         _write_log(self.stage / PHASES_DIR / "02-finish", [_report(LAND, DONE)])
         self.assertTrue(landed(self.repo, BATCH))
 
+    def test_a_phase_landed_when_its_feature_did(self) -> None:
+        first, last = (self.stage / PHASES_DIR / name for name in ("01-a", "02-finish"))
+        _write_log(first, [_report(DEV_STEP, DONE)])
+        _write_log(last, [_report(DEV_STEP, DONE)])
+        phase = f"{BATCH}/{PHASES_DIR}/01-a"
+        self.assertFalse(landed(self.repo, phase))
+        _write_log(last, [_report(LAND, DONE)])
+        self.assertTrue(landed(self.repo, phase))
+
     def test_landing_step_in_an_earlier_phase_is_not_landed(self) -> None:
         _write_log(self.stage / PHASES_DIR / "01-build", [_report(LAND, DONE)])
         _write_log(self.stage / PHASES_DIR / "02-finish", [_report(DEV_STEP, DONE)])

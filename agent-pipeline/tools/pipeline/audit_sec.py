@@ -54,20 +54,26 @@ def sec_diff_hit(diff) -> bool:
 def sec_audit_needed(a, cfg, audit_dir) -> bool:
     """The Opus sec audit runs only when the diff base..work branch touches a security path (`sec_audit_paths`, fnmatch, case-insensitive; default configuration.SEC_AUDIT_PATHS)
     or sec_diff_hit (a risky added line, or any deleted line, in a code file). `["*"]` always runs. An unreadable or empty diff keeps the audit."""
+    return sec_needed_in(cfg, audit_dir, f"{audit_base(a, cfg)}...{stage_work_branch(a, cfg)}", empty=True)
+
+
+def sec_needed_in(cfg, repo: str, rng: str, empty: bool = False) -> bool:
+    """-> sec_audit_needed for the range RNG of REPO. EMPTY is the answer for a range without a changed file."""
     pats = cfg.get("sec_audit_paths")
     if not isinstance(pats, list) or not pats:
         pats = SEC_AUDIT_PATHS
     if "*" in pats:
         return True
-    rng = f"{audit_base(a, cfg)}...{stage_work_branch(a, cfg)}"
     try:
-        r = gitx.run(audit_dir, "-c", "core.quotepath=off", "diff", "-M", "--name-only", rng)
+        r = gitx.run(repo, "-c", "core.quotepath=off", "diff", "-M", "--name-only", rng)
         files = r.stdout.splitlines()
-        if r.returncode or not files:
+        if r.returncode:
             return True
+        if not files:
+            return empty
         if any(sec_path_hit(f, pats) for f in files):
             return True
-        diff = gitx.run(audit_dir, "-c", "core.quotepath=off", "diff", "-M", "-U0", rng).stdout
+        diff = gitx.run(repo, "-c", "core.quotepath=off", "diff", "-M", "-U0", rng).stdout
     except subprocess.TimeoutExpired:  # an unreadable diff keeps the audit
         return True
     return sec_diff_hit(diff)

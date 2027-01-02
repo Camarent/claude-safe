@@ -42,6 +42,7 @@ EXAMPLES: dict[str, tuple[Any, dict[str, Any]]] = {
     ),
     "test_files": ({"*.py": "pytest {files}"}, {"affected_test_cmd": {"*.py": "pytest {files}"}}),
     "branch": ("main", {"branch_release": "main"}),
+    "instruction_files": (["prompts/"], {"audit_instruction_files": ["prompts/"]}),
     "ci": (
         {"use_for_gates": False, "covers_final": True, "optional": ["a"], "required": ["b"], "only": ["curl"], "path": "/bin"},
         {
@@ -83,7 +84,7 @@ def refusal(data) -> list[str]:
 class TranslationTest(unittest.TestCase):
     def test_every_key_sets_its_internal_settings(self):
         self.assertEqual(sorted([*EXAMPLES, *SHARED_KEYS]), sorted(FILE_KEYS))
-        self.assertEqual(len(FILE_KEYS), 18)
+        self.assertEqual(len(FILE_KEYS), 19)
         for key, (value, internal) in EXAMPLES.items():
             with self.subTest(key):
                 self.assertEqual(of_file({key: value}).settings, internal)

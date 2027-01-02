@@ -2,13 +2,12 @@
 
 import os
 
-from .configuration import DEFAULT_AGENTS_DIR, ENV_AGENTS_DIR, EV_DISPATCH, SMALL_BATCH_AUDIT_MAX_TASKS, WORK_DIR
+from .configuration import DEFAULT_AGENTS_DIR, ENV_AGENTS_DIR, EV_DISPATCH, SMALL_BATCH_AUDIT_MAX_TASKS, SMALL_BATCH_KEY, TASK_FOLDER_KEY, WORK_DIR
 from .configuration.status_marks import FINDING_AREA_SECURITY
 from .task_text import has_fix_origin
 from .util import read_text
 
 COMBINED_FLAG = "combined_audit"  # key in the audit flags: True when the stage runs the combined audit
-SMALL_BATCH_KEY = "small_batch_audit_max_tasks"  # pipeline.json setting; 0 turns the combined audit off
 ARCH_AGENT = "arch-auditor"
 SEC_AGENT = "sec-auditor"
 
@@ -24,10 +23,14 @@ def batch_max(cfg) -> int:
     return SMALL_BATCH_AUDIT_MAX_TASKS if value is None else int(value)
 
 
+def task_folder(a, task: dict) -> str:
+    """-> the folder that holds the files of TASK: the one of its phase, which a finish phase names for the tasks of the phases before it, else the stage's."""
+    return task.get(TASK_FOLDER_KEY) or os.path.join(a.dir, WORK_DIR, a.stage)
+
+
 def counted_tasks(a, tasks) -> list[dict]:
     """-> TASKS without the fix-plan ones (task file header `Origin: fix-plan`): a fix round does not make a small stage a big batch."""
-    stage_dir = os.path.join(a.dir, WORK_DIR, a.stage)
-    return [t for t in tasks if not has_fix_origin(read_text(os.path.join(stage_dir, t.get("id", "") + ".md")))]
+    return [t for t in tasks if not has_fix_origin(read_text(os.path.join(task_folder(a, t), t.get("id", "") + ".md")))]
 
 
 def combined_clause(flags, ag) -> str:

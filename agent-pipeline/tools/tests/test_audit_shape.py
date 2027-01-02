@@ -1,14 +1,28 @@
 """What decides the audits of a stage (audit_shape): the tasks and the changed lines of its first round, and the record every later round reads."""
 
 import argparse
+import contextlib
+import io
+import json
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from pipeline import cli_plan, graph
 from pipeline.audit_shape import shape_of
-from pipeline.configuration import EV_AUDIT_SHAPE, SMALL_AUDIT_LINES_KEY, WEB_CHECK_SKIP_KEY, project
-from pipeline.util import read_jsonl
+from pipeline.configuration import (
+    AUDIT_DOCUMENTS_KEY,
+    EV_AUDIT_SHAPE,
+    INSTRUCTION_FILES_KEY,
+    SMALL_AUDIT_LINES_KEY,
+    SMALL_BATCH_KEY,
+    WEB_CHECK_SKIP_KEY,
+    project,
+)
+from pipeline.configuration.errors import ConfigError
+from pipeline.tasks import parse_tasks
+from pipeline.util import append_event, read_jsonl
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -71,7 +85,7 @@ class SizeTest(ShapeStage):
             (5, 600, True, "within both limits"),
             (6, 600, False, "too many tasks"),
             (5, 601, False, "too many lines"),
-            (6, 601, False, "too many tasks and lines"),
+            (6, 601, False, "too many tasks; too many lines"),
         ):
             with self.subTest(tasks=tasks, lines=lines):
                 self.evs = []
@@ -92,14 +106,155 @@ class SizeTest(ShapeStage):
         self.change(new=1)
         self.assertEqual((self.shape().small, self.shape().tasks), (True, 1))
 
-    def test_lines_git_cannot_read_leave_it_to_the_tasks(self):
-        gone = {**self.cfg, "branch_work": "gone"}
-        got = shape_of(self.a, gone, self.tasks, [], self.d)
-        self.assertEqual((got.small, got.tasks, got.lines), (True, 1, None))
-        for _ in range(5):
-            self.task("code.txt")
-        got = shape_of(self.a, gone, self.tasks, [], self.d)
-        self.assertEqual((got.small, got.sec), (False, True))
+    def refused(self, why, **cfg):
+        """The stage has one small task, and still is not small: WHY stands in the record, and security has an audit of its own."""
+        got = self.shape(**cfg)
+        self.assertEqual((got.small, got.sec, got.tasks), (False, True, 1))
+        self.assertEqual((self.evs[-1]["why"], got.why), (why, why))
+
+    def test_a_range_git_cannot_read_is_not_small(self):
+        self.change(new=5000)
+        self.put(".work/s/base.txt", "0123456789" * 4)
+        self.refused("git cannot read the range of the repo")
+
+    def test_a_branch_that_is_not_there_is_not_small(self):
+        self.refused("git cannot read the range of the repo", branch_work="gone")
+
+    def test_a_binary_file_is_not_small(self):
+        self.put("new.bin", "a\0b")
+        self.save()
+        self.refused("1 files without lines to count, the first is new.bin")
+
+    def test_generated_files_count(self):
+        self.put("auth.py", "# x\n# do not edit without telling ops\n" + "a\n" * 600)
+        self.put("made.py", "a\n" * 10)
+        self.put(".gitattributes", "made.py linguist-generated\n")
+        self.save()
+        got = self.shape()
+        self.assertEqual((got.lines, got.small), (613, False))
+
+    def test_a_renamed_file_counts_its_changed_lines_only(self):
+        self.put("long.txt", "".join(f"{n}\n" for n in range(700)))
+        self.save()
+        self.put(".work/s/base.txt", git(self.d, "rev-parse", "HEAD"))
+        git(self.d, "mv", "long.txt", "moved.txt")
+        self.put("moved.txt", "".join(f"{n}\n" for n in range(701)))
+        self.save()
+        self.assertEqual(self.shape().lines, 1)
+
+
+class NestedRepoTest(ShapeStage):
+    def setUp(self):
+        super().setUp()
+        self.put(".git/info/exclude", "sub/\n")
+        self.nested("sub")
+
+    def nested(self, name):
+        repo = Path(self.d, name)
+        repo.mkdir()
+        git(repo, "init", "-q", "-b", "master")
+        self.grow(repo, 1)
+        git(repo, "checkout", "-q", "-b", "stage/s")
+
+    def grow(self, repo, lines, name="auth.py"):
+        Path(repo, name).write_text("a\n" * lines, encoding="utf-8")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "x")
+
+    def test_the_lines_of_every_repo_count(self):
+        self.change(new=1)
+        self.grow(f"{self.d}/sub", 599, "auth_more.py")
+        self.assertEqual((self.shape().lines, self.shape().small), (600, True))
+        self.grow(f"{self.d}/sub", 1, "last.py")
+        self.assertEqual((self.shape().lines, self.shape().small, self.shape().sec), (601, False, True))
+
+    def test_the_moved_commit_of_a_counted_repo_is_no_line_of_its_own(self):
+        self.grow(f"{self.d}/sub", 5, "more.py")
+        git(self.d, "add", "-f", "sub")
+        git(self.d, "commit", "-q", "-m", "x")
+        self.assertEqual((self.shape().lines, self.shape().small), (5, True))
+
+    def test_a_change_only_in_the_nested_repo_counts(self):
+        self.grow(f"{self.d}/sub", 5000, "more.py")
+        self.assertEqual((self.shape().lines, self.shape().small), (5000, False))
+
+    def test_a_nested_repo_without_the_stage_branch_is_not_part_of_the_stage(self):
+        git(f"{self.d}/sub", "checkout", "-q", "master")
+        git(f"{self.d}/sub", "branch", "-D", "stage/s")
+        self.change(new=1)
+        self.assertEqual((self.shape().lines, self.shape().small), (1, True))
+
+    def test_one_that_cannot_be_read_is_not_small(self):
+        self.change(new=1)
+        git(f"{self.d}/sub", "checkout", "-q", "--orphan", "other")
+        git(f"{self.d}/sub", "commit", "-q", "-m", "unrelated")
+        git(f"{self.d}/sub", "branch", "-f", "stage/s", "other")
+        got = self.shape()
+        self.assertEqual((got.small, got.sec, got.why), (False, True, "git cannot read the range of sub"))
+
+    def test_a_tracked_repo_whose_commit_moved_without_the_stage_branch_is_not_small(self):
+        git(f"{self.d}/sub", "checkout", "-q", "master")
+        git(f"{self.d}/sub", "branch", "-D", "stage/s")
+        git(self.d, "add", "-f", "sub")
+        git(self.d, "commit", "-q", "-m", "x")
+        got = self.shape()
+        self.assertEqual((got.small, got.why), (False, "sub is a repo without the stage branch"))
+
+
+class FinishPhaseTest(ShapeStage):
+    """Each phase numbers its tasks from 1; the finish phase judges the tasks of all of them."""
+
+    def setUp(self):
+        super().setUp()
+        self.change(new=1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_plan.main(["plan-init", "--feature", "F", "--goal", "g", "--dir", self.d])
+            cli_plan.main(["phase", "--feature", "F", "--name", "a", "--goal", "a", "--done-when", "true", "--paths", "src", "--dir", self.d])
+        Path(self.d, ".work/F/phases/01-a").mkdir(parents=True, exist_ok=True)
+        self.a.stage = "F/phases/02-finish"
+        self.put(".work/F/phases/02-finish/TASKS.md", "# f\n\n## Tasks\n\nGraph: depends\n")
+
+    def phase(self, *kinds):
+        """The first phase with one task for each of KINDS: `code`, `docs`, or `fix` for one of a fix plan. -> the shape of the finish phase."""
+        where = ".work/F/phases/01-a"
+        rows = "".join(f"- task-{n} x - review: task\n" for n in range(1, len(kinds) + 1))
+        self.put(f"{where}/TASKS.md", f"# a\n\n## Tasks\n{rows}\nGraph: depends\n")
+        for n, kind in enumerate(kinds, 1):
+            name = "x.md" if kind == "docs" else "x.txt"
+            self.put(f"{where}/task-{n}.md", f"# task-{n}\n{'Origin: fix-plan' if kind == 'fix' else ''}\n")
+            self.put(f"{where}/patches/task-{n}.patch", f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n@@ -1 +1 @@\n-a\n+b\n")
+        return self.final()
+
+    def final(self):
+        tm = f"{self.d}/.work/{self.a.stage}/TASKS.md"
+        self.tasks = graph._final_tasks(tm, parse_tasks(tm))
+        return self.shape()
+
+    def test_documents_and_fix_tasks_of_earlier_phases_do_not_count(self):
+        got = self.phase("code", "code", "code", "code", "docs", "docs", "docs", "docs", "fix", "fix")
+        self.assertEqual((got.tasks, got.doc_tasks, got.small), (4, 4, True))
+
+    def test_fix_tasks_of_the_finish_phase_hide_no_earlier_task(self):
+        self.put(f".work/{self.a.stage}/TASKS.md", "# f\n\n## Tasks\n- task-1 x - review: task\n- task-2 x - review: task\n\nGraph: depends\n")
+        for n in (1, 2):
+            self.put(f".work/{self.a.stage}/task-{n}.md", "# x\nOrigin: fix-plan\n")
+        got = self.phase(*["code"] * 7)
+        self.assertEqual((got.tasks, got.small), (7, False))
+
+
+class SettingsTest(ShapeStage):
+    def test_a_limit_that_is_no_count_or_a_list_that_is_none_stops_the_load(self):
+        for key, value in (
+            (SMALL_BATCH_KEY, "five"),
+            (SMALL_AUDIT_LINES_KEY, 2.5),
+            (SMALL_AUDIT_LINES_KEY, -1),
+            (AUDIT_DOCUMENTS_KEY, "*.md"),
+            (INSTRUCTION_FILES_KEY, [1]),
+        ):
+            with self.subTest(key=key, value=value):
+                self.put("pipeline.local.json", json.dumps({key: value}))
+                with self.assertRaisesRegex(ConfigError, key):
+                    project(self.d)
 
 
 class DocumentTest(ShapeStage):
@@ -119,11 +274,68 @@ class DocumentTest(ShapeStage):
         self.put(".work/s/task-5.md", "# task-5\n")  # nothing says what it changed
         self.tasks.append({"id": "task-5"})
         self.change(new=1)
-        self.assertEqual((self.shape().tasks, self.shape().doc_tasks), (4, 1))
+        self.assertEqual((self.shape().tasks, self.shape().doc_tasks), (5, 0))
+
+    def test_a_patch_that_was_cut_or_renames_code_makes_no_documents_task(self):
+        self.task("docs/new.md")
+        self.task("docs/new.md")
+        self.change(new=1)
+        path = Path(self.d, ".work/s/patches/task-2.patch")
+        text = path.read_text(encoding="utf-8")
+        for changed in (text + "+" * 1_000_000, text.replace("--- a/", "rename from code.txt\nrename to docs/new.md\n--- a/")):
+            path.write_text(changed, encoding="utf-8")
+            self.evs = []
+            self.assertEqual((self.shape().tasks, self.shape().doc_tasks), (2, 1))
+
+    def test_instructions_for_agents_count_as_code(self):
+        steers = {INSTRUCTION_FILES_KEY: ["agents/", "RULES.md"]}
+        self.task("agents/a.md")
+        self.put("agents/a.md", "a\n" * 400)
+        self.put("RULES.md", "a\n" * 200)
+        self.put("docs/agents/a.md", "a\n" * 50)
+        self.save()
+        got = self.shape(**steers)
+        self.assertEqual((got.small, got.tasks, got.lines, got.doc_lines), (True, 2, 600, 50))
+        self.put("agents/b.md", "a\n")
+        self.save()
+        got = self.shape(**steers)
+        self.assertEqual((got.small, got.sec, got.lines), (False, True, 601))
+
+    def test_a_stage_of_many_prompts_is_not_small(self):
+        for code, prompts, lines in ((1, 20, 20000), (0, 5, 5000)):
+            with self.subTest(prompts=prompts):
+                self.tasks, self.evs = [], []
+                for _ in range(code):
+                    self.task("code.txt")
+                for _ in range(prompts):
+                    self.task("agents/a.md")
+                self.put("agents/a.md", "a\n" * lines)
+                self.save()
+                got = self.shape(**{INSTRUCTION_FILES_KEY: ["agents/"]})
+                self.assertEqual((got.small, got.sec, got.tasks, got.lines), (False, True, code + prompts, lines))
+
+    def test_a_document_moved_out_of_the_instructions_counts(self):
+        self.put("agents/a.md", "".join(f"{n}\n" for n in range(100)))
+        self.save()
+        self.put(".work/s/base.txt", git(self.d, "rev-parse", "HEAD"))
+        Path(self.d, "docs").mkdir()
+        git(self.d, "mv", "agents/a.md", "docs/a.md")
+        self.put("docs/a.md", "".join(f"{n}\n" for n in range(101)))
+        self.save()
+        got = self.shape(**{INSTRUCTION_FILES_KEY: ["agents/"]})
+        self.assertEqual((got.lines, got.doc_lines), (1, 0))
+
+    def test_the_repo_of_the_pipeline_names_its_own_instructions(self):
+        self.assertEqual(project(self.d)[INSTRUCTION_FILES_KEY], [])
+        self.d = tracked_mkdtemp()  # the settings of a folder are read once
+        for name in ("agent-pipeline/agents/a.md", "scripts/sync-claude-config.sh"):
+            self.put(name, "x\n")
+        self.assertEqual(project(self.d)[INSTRUCTION_FILES_KEY], ["agent-pipeline/", "CLAUDE.md", "AUDIT.md"])
 
     def test_the_project_says_what_a_document_is(self):
         self.change(new=3, docs=4)
-        got = self.shape(**{WEB_CHECK_SKIP_KEY: ["*.txt"]})
+        self.assertEqual(self.shape(**{WEB_CHECK_SKIP_KEY: ["*.txt"]}).lines, 3)  # the list of the web check says nothing here
+        got = self.shape(**{AUDIT_DOCUMENTS_KEY: ["*.txt"]})
         self.assertEqual((got.tasks, got.doc_tasks, got.lines, got.doc_lines), (0, 1, 4, 3))
 
     def test_a_stage_of_documents_alone_goes_by_all_its_tasks(self):
@@ -144,6 +356,8 @@ class RecordTest(ShapeStage):
         self.save()
         first = self.shape()
         self.assertEqual((first.small, first.sec), (True, False))
+        append_event(f"{self.d}/.work/s/orch.jsonl", {"ev": "dispatch", "task": "audit-arch", "role": "arch-auditor"})
+        self.evs = read_jsonl(f"{self.d}/.work/s/orch.jsonl")
         git(self.d, "checkout", "-q", "master")
         git(self.d, "branch", "-D", "stage/s")
         for _ in range(6):  # a later round has more tasks
@@ -151,8 +365,17 @@ class RecordTest(ShapeStage):
         self.assertEqual(self.shape(), first)
         self.evs = read_jsonl(f"{self.d}/.work/s/orch.jsonl")
         self.assertEqual(self.shape(), first)
-        self.assertEqual([e["ev"] for e in self.evs], [EV_AUDIT_SHAPE])
+        self.assertEqual([e["ev"] for e in self.evs], [EV_AUDIT_SHAPE, "dispatch"])
         self.assertNotIn("task", self.evs[0])
+
+    def test_until_an_audit_starts_it_is_measured_again_and_the_newest_counts(self):
+        self.change(new=1)
+        self.assertEqual([self.shape().small, self.shape().small, len(self.evs)], [True, True, 1])  # the same answer adds no event
+        self.change(more=700)
+        self.assertFalse(self.shape().small)
+        self.evs += [{"ev": "dispatch", "task": "audit-sec", "role": "sec-auditor"}, {**self.evs[0]}]
+        self.change(more=1)
+        self.assertEqual((self.shape().small, self.shape().lines), (False, 701))
 
     def test_a_log_of_an_older_version_says_it_by_its_audits(self):
         for roles, small, sec in ((["arch-auditor"], True, False), (["arch-auditor", "sec-auditor"], False, True)):
