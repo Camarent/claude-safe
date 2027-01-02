@@ -88,8 +88,8 @@ def review_model(kind: str, n_tasks: int = 0) -> str:
     raise ValueError(f"unknown review kind: {kind!r}")
 
 
-def cover_blocked(current_tasks: int, gap_tasks: int, limit: int, extra: int = PLAN_EXTRA_TASKS_ALLOWED) -> bool:
-    """True when the plan plus the tasks the cover review adds goes over limit + extra (equal is allowed)."""
+def cover_over(current_tasks: int, gap_tasks: int, limit: int, extra: int = PLAN_EXTRA_TASKS_ALLOWED) -> bool:
+    """True when the plan plus the tasks the cover review adds goes over limit + extra (equal is allowed). Advice: a finished plan is kept."""
     return current_tasks + gap_tasks > limit + extra
 
 
@@ -177,8 +177,9 @@ def _review_rounds(
         gaps = parse_gaps(report)
         if verdict == VERDICT_DONE and any(_CONTRADICTION_RE.match(gap) for gap in gaps):
             verdict = VERDICT_FAIL  # a reported contradiction never passes: both texts reach a dev otherwise
-        if kind == KIND_COVER and (verdict == VERDICT_BLOCKED or cover_blocked(n_tasks, parse_gap_tasks(report), limit)):
-            logger.warning("plan review cover: blocked (verdict %s, %d gap tasks)", verdict or "none", parse_gap_tasks(report))
+        if kind == KIND_COVER and cover_over(n_tasks, more := parse_gap_tasks(report), limit):
+            logger.warning("plan review cover: %d tasks and %d for the gaps are over the limit of %d; the plan is kept", n_tasks, more, limit)
+        if kind == KIND_COVER and verdict == VERDICT_BLOCKED:
             return ReviewResult(VERDICT_BLOCKED, gaps, model, rounds)
         if verdict != VERDICT_FAIL:
             if verdict == VERDICT_EMPTY:

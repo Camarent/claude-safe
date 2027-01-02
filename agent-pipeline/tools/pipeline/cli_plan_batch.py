@@ -11,13 +11,16 @@ from typing import Any
 
 from . import plan_check_task, plan_covers, plan_derive, plan_insert, plan_rows
 from . import plan_files as pf
-from .configuration import TASKS_FILE, project
+from .configuration import ORIGIN_HEADER, TASKS_FILE, project
+from .configuration.entry_flow import ANSWERS_HEADER, ENTRY_HEADER
 from .configuration.planning import RESEARCH_TYPE
 from .plan_edges import test_commands
 from .plan_pins import with_pins
 from .plan_refusal import all_of, refuse, told
 from .plan_task_fields import field_key, replace_test_lines
+from .plan_undo import all_or_nothing
 from .stagedir import workspace_of
+from .task_text import field
 from .util import read_text
 
 RECOMPUTED_BY = frozenset({"done", "test", "also"})  # an edit of one of these fields derives Predicted paths and Affected tests again
@@ -98,33 +101,6 @@ def batch_args(a, i, t, parser):
     return args
 
 
-def _snapshot(d):
-    """The files directly in stage dir D (name -> bytes), or None when D is missing."""
-    if not os.path.isdir(d):
-        return None
-    out = {}
-    for n in os.listdir(d):
-        if os.path.isfile(os.path.join(d, n)):
-            with open(os.path.join(d, n), "rb") as f:
-                out[n] = f.read()
-    return out
-
-
-def _restore(d, snap):
-    """Put stage dir D back to the SNAP files: drop new files, rewrite changed ones."""
-    if snap is None:
-        return
-    for n in os.listdir(d):
-        if os.path.isfile(os.path.join(d, n)) and n not in snap:
-            os.remove(os.path.join(d, n))
-    for n, data in snap.items():
-        with open(os.path.join(d, n), "rb") as f:
-            same = f.read() == data
-        if not same:
-            with open(os.path.join(d, n), "wb") as f:
-                f.write(data)
-
-
 def _entries(path) -> list:
     """-> the JSON list of the batch file PATH; a PlanError when it cannot be read or holds no list."""
     try:
@@ -142,59 +118,87 @@ def _entries(path) -> list:
     return tasks
 
 
+def _held(d, text) -> str:
+    """-> why a batch may not replace the task of stage folder D with the task file TEXT; "" when it may: the planner wrote it in the plan under way."""
+    if pf.started_tasks(d):
+        return "the stage has started"
+    if marks := [name for name in (ORIGIN_HEADER, ANSWERS_HEADER, ENTRY_HEADER) if field(text, name)]:
+        return f"the task carries {', '.join(f'`{name}:`' for name in marks)}"
+    return "the task has an addendum" if "## ADDENDUM" in text else ""
+
+
 def _take_over(d, parsed) -> None:
-    """Give each of PARSED that has no id, but the title of a task of stage folder D that has not started, the number of that task: a batch that is sent again
-    after a correction replaces its tasks."""
-    began = pf.started_tasks(d)
-    titles = {read_text(os.path.join(d, f"{tid}.md")).partition("\n")[0]: tid for tid in pf.task_file_ids(d) if tid not in began}
-    held = {head.removeprefix(f"# {tid}: "): tid for head, tid in titles.items()}
-    for b in parsed:
-        if not b.id and (tid := held.pop(b.title, "")):
-            b.id = tid.removeprefix("task-")
+    """Find the task of stage folder D that each of PARSED replaces, and give the entry its number: the task its id names, else the one with its title. One
+    PlanError names every entry whose title fits two tasks or entries, and every one whose task must stay (_held)."""
+    texts = {tid: read_text(os.path.join(d, f"{tid}.md")) for tid in pf.task_file_ids(d)}
+    by_title, first, problems = dict[str, list[str]](), dict[str, int](), []
+    for tid, text in texts.items():
+        by_title.setdefault(text.partition("\n")[0].removeprefix(f"# {tid}: "), []).append(tid)
+    for i, b in enumerate(parsed, 1):
+        same = [tid for tid in [f"task-{int(b.id)}"] if tid in texts] if b.id else by_title.get(b.title, [])
+        if not b.id and first.setdefault(b.title, i) != i:
+            problems.append(told(f"task #{i} has the title of task #{first[b.title]}", "same-title"))
+        elif len(same) > 1:
+            problems.append(told(f"task #{i} has the title of {' and '.join(sorted(same))}", "same-title"))
+        elif same and (why := _held(d, texts[same[0]])):
+            problems.append(told(f"task #{i} would replace {same[0]}, but {why}", "held-task"))
+        elif same:
+            b.id = same[0].removeprefix("task-")
+    refuse(problems)
 
 
-def _without(d, ids) -> list[str]:
-    """Take the rows of IDS that stage folder D has out of TASKS.md, so that an entry which replaces one is ordered anew. -> the ids that had a row."""
-    ents = plan_rows.entries_to_write(d)
-    replaced = [e["id"] for e in ents if e["id"] in ids - pf.started_tasks(d)]
-    if replaced:
-        pf.write_tasks(d, [e for e in ents if e["id"] not in replaced])
-    return replaced
+def _way_back(graph, start) -> list[str]:
+    """-> the ids from START through what each waits for in GRAPH (id -> ids) back to START; [] when it does not wait for itself."""
+    todo, seen = [[start]], set[str]()
+    while todo:
+        walk = todo.pop()
+        for dep in graph.get(walk[-1], ()):
+            if dep == start:
+                return [*walk, start]
+            if dep not in seen:
+                seen.add(dep)
+                todo.append([*walk, dep])
+    return []
 
 
-def _number(d, parsed) -> list[str]:
-    """Give each of PARSED that has no id the next free number of stage folder D, in file order. -> those ids. A PlanError when two entries have one id."""
-    top, new, seen = pf.next_task_number(d) - 1, [], dict[int, int]()
+def _make_room(d, parsed) -> tuple[list[str], list[str]]:
+    """Give each of PARSED its row, with the depends it names, in the TASKS.md of stage folder D before the first is written, and take the files of the
+    tasks they replace away: an edge made for one of them is then checked against the whole new graph.
+    -> (the ids replaced, the ids that stay). A PlanError names a cycle."""
+    ents, mine = plan_rows.entries_to_write(d), {f"task-{int(b.id)}": b for b in parsed}
+    kept = [e for e in ents if e["id"] not in mine]
+    empty = {"owner": "", "review": ""}
+    rows = [{**empty, "id": tid, "title": b.title, "type": b.type or "", "depends": dep_ids(b.depends)} for tid, b in mine.items()]
+    graph = {e["id"]: e["depends"] for e in [*kept, *rows]}
+    if loop := next((walk for tid in mine if (walk := _way_back(graph, tid))), None):
+        raise pf.PlanError(told(f"cycle: {' waits for '.join(loop)}", "cycle"))
+    replaced = {e["id"] for e in ents} & mine.keys()
+    for tid in mine.keys() & set(pf.task_file_ids(d)):
+        os.remove(os.path.join(d, f"{tid}.md"))
+    pf.write_tasks(d, [*kept, *rows])
+    return pf.by_number(replaced), pf.by_number(e["id"] for e in kept)
+
+
+def _number(d, parsed) -> None:
+    """Give each of PARSED that has no id the next free number of stage folder D, in file order. A PlanError when two entries have one id."""
+    top, seen = pf.next_task_number(d) - 1, dict[int, int]()
     clashes = []
     for i, b in enumerate(parsed, 1):
         number = int(b.id) if b.id else top + 1
-        if not b.id:
-            new.append(f"task-{number}")
         if number in seen:
             clashes.append(f"task #{i} has the id {number} of task #{seen[number]}")
         seen[number], b.id, top = i, str(number), max(top, number)
     refuse(clashes)
-    return new
 
 
 def _in_order(parsed) -> list[tuple[int, Any]]:
-    """-> (place in the file, entry) of PARSED, each one after the entries it depends on and else in file order. A PlanError names a cycle."""
+    """-> (place in the file, entry) of PARSED, each one after the entries it depends on and else in file order. They hold no cycle (_make_room)."""
     waits = {f"task-{int(b.id)}": (i, b, dep_ids(b.depends)) for i, b in enumerate(parsed, 1)}
     out: list[tuple[int, Any]] = []
     while waits:
-        ready = next((tid for tid, (_, _, deps) in waits.items() if all(x not in waits or x == tid for x in deps)), None)
-        if ready is None:
-            raise pf.PlanError(told(f"cycle: {' waits for '.join(_cycle({tid: deps for tid, (_, _, deps) in waits.items()}))}", "cycle"))
+        ready = next(tid for tid, (_, _, deps) in waits.items() if all(x not in waits for x in deps))
         out.append(waits.pop(ready)[:2])
     return out
-
-
-def _cycle(waits) -> list[str]:
-    """-> the ids of one cycle of WAITS (id -> the ids it waits for, each id waits for one of them), the first one again at the end."""
-    walk = [next(iter(waits))]
-    while walk[-1] not in walk[:-1]:
-        walk.append(next(x for x in waits[walk[-1]] if x in waits and x != walk[-1]))
-    return walk[walk.index(walk[-1]) :]
 
 
 def _add_all(entries, run_task) -> list[str]:
@@ -219,18 +223,16 @@ def cmd_batch(a, parser, run_task) -> int:
     if not os.path.exists(pf.tasks_path(d)):
         raise pf.PlanError(told(f"{pf.tasks_path(d)} missing: run stage-init first", "no-stage"))
     _take_over(d, parsed)
-    new = _number(d, parsed)
-    entries, snap = _in_order(parsed), _snapshot(d)
-    try:
-        replaced = _without(d, {f"task-{int(b.id)}" for b in parsed})
-        refuse(_add_all(entries, run_task))
-    except BaseException:  # an OSError or any other failure midway must not leave earlier tasks behind
-        _restore(d, snap)
-        raise
-    for tid in new:
+    _number(d, parsed)
+    with all_or_nothing(d):
+        replaced, kept = _make_room(d, parsed)
+        refuse(_add_all(_in_order(parsed), run_task))
+    for tid in pf.by_number({f"task-{int(b.id)}" for b in parsed} - set(replaced)):
         print(f"added as {tid}")
     if replaced:
         print(f"replaced {', '.join(replaced)}")
+    if kept:
+        print(f"kept, not in this file: {', '.join(kept)} (cs-plan drop-task removes one)")
     print(f"OK {len(parsed)} tasks")
     return 0
 

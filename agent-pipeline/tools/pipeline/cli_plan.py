@@ -53,8 +53,8 @@ from . import (
     cli_plan_batch,
     cli_plan_check,
     launcher_guard,
+    plan_amend,
     plan_check,
-    plan_check_feature,
     plan_check_notes,
     plan_check_stage,
     plan_check_task,
@@ -94,9 +94,8 @@ from .configuration import (
     project,
 )
 from .configuration.errors import ConfigError
-from .configuration.plan_tool import BATCH_AGAIN
+from .configuration.plan_tool import BATCH_AGAIN, BATCH_EDIT
 from .fixer_hook import read_open_asks
-from .plan_amend import amend_phase
 from .plan_arguments import MoreLines, PlanParser, RemovedWave
 from .plan_brief_rules import planner_rules
 from .plan_covers import check_pairs as check_covers_pairs
@@ -106,6 +105,7 @@ from .plan_pins import with_pins
 from .plan_refusal import all_of, told
 from .plan_report import cmd_copy_input
 from .plan_run import run
+from .plan_undo import all_or_nothing
 from .stagedir import typed_stage
 from .tasks import parse_tasks
 from .util import default_dir, read_text, write_text
@@ -247,7 +247,7 @@ def cmd_batch(a) -> int:
     d = pf.stage_dir(a)
     print("check of the stage:")
     if cli_plan_check.report_check(d, *plan_check_stage.check_stage(d)):
-        print(BATCH_AGAIN)
+        print(BATCH_EDIT if pf.started_tasks(d) else BATCH_AGAIN)
     return rc
 
 
@@ -288,9 +288,12 @@ def cmd_edit_task(a) -> int:
     if e and a.depends == "":  # --depends "" clears the dependencies of the task (TASKS.md and its Depends line)
         e["depends"] = []
         e["depends_written"] = []
-    write_text(f, cli_plan_batch.apply_fields(d, ents, e, tid, zip(a.field, a.value, strict=False), read_text(f)))
-    if e:
-        pf.write_tasks(d, ents)
+    txt = cli_plan_batch.apply_fields(d, ents, e, tid, zip(a.field, a.value, strict=False), read_text(f))
+    with all_or_nothing(d):
+        write_text(f, txt)
+        if e:
+            pf.write_tasks(d, ents)
+        plan_ui.mark_ui(d, pf.paths_in(txt), project(a.dir))
     cli_plan_batch.after_depends(d, e, had_deps, a.depends is not None)
     return 0
 
@@ -301,17 +304,8 @@ def edit_task_fields(stage, d, n, fields, values) -> int:
 
 
 def cmd_amend(a) -> int:
-    """Amend the phase, then print what the feature check finds: exit 2 only when the change brought an error that was not there before."""
     _need_plan(a)
-    d = pf.feature_dir(a)
-    earlier = set(plan_check.errors_of(plan_check_feature.check_feature(a, d)[1]))
-    amend_phase(a, pf.read_phases(a))
-    n, probs = plan_check_feature.check_feature(a, d)
-    rc = cli_plan_check.report_check(d, n, probs)
-    if rc and earlier.issuperset(plan_check.errors_of(probs)):
-        print(f"phase {a.phase} is amended; the errors above were there before this change")
-        return 0
-    return rc
+    return plan_amend.amend(a)
 
 
 def _need_plan(a) -> None:

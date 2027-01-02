@@ -50,12 +50,17 @@ class PlanNumbers(unittest.TestCase):
         cells = plan_numbers.cells(self.numbers(ROWS))
         self.assertEqual(cells["cost"], "$2.00 (20% of the total)")
         self.assertEqual(cells["on sonnet"], "$1.50, 2 sessions")
-        self.assertEqual(cells["failed plan commands"], "1 of 2")
-        self.assertEqual(cells["characters the planner read"], "100, 50 of them pipeline source")
+        self.assertEqual(cells["failed plan commands"], "1 of 2 (partial: 1 of 2 transcripts)")
+        self.assertEqual(cells["characters the planner read"], "100, 50 of them pipeline source (partial: 1 of 2 transcripts)")
+        cells = plan_numbers.cells(self.numbers([ROWS[0], ROWS[2]]))
+        self.assertEqual((cells["failed plan commands"], cells["characters the planner read"]), ("1 of 2", "100, 50 of them pipeline source"))
 
     def test_no_planning_and_no_transcript(self):
         self.assertEqual(plan_numbers.cells(self.numbers(ROWS[3:])), {})
         self.assertEqual(list(plan_numbers.cells(self.numbers(ROWS[2:3]))), ["cost", "on haiku"])
+        for rows in (ROWS[1:2], [{**ROWS[1], "sid": None}]):
+            cells = plan_numbers.cells(self.numbers(rows))
+            self.assertEqual((cells["failed plan commands"], cells["characters the planner read"]), ("not recorded", "not recorded"))
 
 
 if __name__ == "__main__":

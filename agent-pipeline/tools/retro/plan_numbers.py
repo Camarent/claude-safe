@@ -6,6 +6,8 @@ import re
 from collections.abc import Callable, Iterable, Iterator
 
 from pipeline.configuration.paths import TOOLS_DIR
+from pipeline.configuration.verdicts import ARCHITECT
+from pipeline.pr_body import NOT_RECORDED
 from pipeline.session_totals import tool_results
 
 PLANNING_ID = "plan"  # the session ids of planning start with it: plan, plan-opus, plan-fix, plan-phase, plan-review
@@ -61,10 +63,11 @@ def numbers(rows: Iterable[dict], total_usd: float, model: Callable[[dict], str]
     if not mine:
         return {}
     usd = sum(float(r.get("cost_usd") or 0) for r in mine)
-    planners = dict.fromkeys(str(r.get("sid") or "") for r in mine if r.get("agent") == "architect")
-    paths = [path for sid in planners if sid and (path := find(sid))]
+    planners = dict.fromkeys(str(r.get("sid") or f"no id of row {n}") for n, r in enumerate(mine) if r.get("agent") == ARCHITECT)
+    paths = [path for sid in planners if (path := find(sid))]
     share = round(usd / total_usd, 3) if total_usd else None
-    return {"usd": round(usd, 2), "share": share, "by_model": _by_model(mine, model), "planner_transcripts": len(paths)} | _call_numbers(paths)
+    found = {"planner_sessions": len(planners), "planner_transcripts": len(paths)}
+    return {"usd": round(usd, 2), "share": share, "by_model": _by_model(mine, model)} | found | _call_numbers(paths)
 
 
 def cells(n: dict) -> dict[str, str]:
@@ -74,7 +77,9 @@ def cells(n: dict) -> dict[str, str]:
     share = "" if n["share"] is None else f" ({n['share']:.0%} of the total)"
     rows = {"cost": f"${n['usd']:.2f}{share}"}
     rows |= {f"on {model}": f"${r['usd']:.2f}, {r['sessions']} session{'' if r['sessions'] == 1 else 's'}" for model, r in n["by_model"].items()}
-    if n["planner_transcripts"]:
-        rows["failed plan commands"] = f"{n['plan_tool_failed']} of {n['plan_tool_calls']}"
-        rows["characters the planner read"] = f"{n['chars_read']}, {n['chars_pipeline_source']} of them pipeline source"
+    seen, planned = n["planner_transcripts"], n["planner_sessions"]
+    part = f" (partial: {seen} of {planned} transcripts)" if seen < planned else ""
+    if planned:
+        rows["failed plan commands"] = f"{n['plan_tool_failed']} of {n['plan_tool_calls']}{part}" if seen else NOT_RECORDED
+        rows["characters the planner read"] = f"{n['chars_read']}, {n['chars_pipeline_source']} of them pipeline source{part}" if seen else NOT_RECORDED
     return rows

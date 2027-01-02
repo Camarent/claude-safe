@@ -96,6 +96,10 @@ class ResearchTaskTest(unittest.TestCase):
         self.assertEqual((r["action"], r["role"]), ("dispatch", "script"))
         self.assertIn(f"testrun.py --stage s --task {TASK['id']}", r["prompt"])
 
+    def test_apply_done_without_a_test_line_ends_the_task(self):
+        self.task_file("# task-1: where is X\nType: research\nOutputs: docs/research/x.md\n")
+        self.assertIsNone(self.nxt(self.apply_run("DONE")))
+
     def test_apply_done_without_testrun_ends_the_task(self):
         Path(self.d, "pipeline.local.json").write_text(
             json.dumps({"worktrees": True, "gate": False, "testrun": False, "qualityrun": False, "gates": []}), encoding="utf-8"

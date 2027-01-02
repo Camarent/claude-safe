@@ -1,4 +1,4 @@
-"""plan_research.check_research: a research task has one tracked Outputs: path and a later task that depends on it names that path; code and report tasks are not checked."""
+"""plan_research.check_research: a research task has one tracked Outputs: path and a task that depends on it names that path; code and report tasks are not checked."""
 
 import os
 import shutil
@@ -96,29 +96,29 @@ class ResearchTest(unittest.TestCase):
         self.task(CONSUMER, "Type: code\n")
         probs = self.check(self.ents(consumer_depends=()))
         self.assertEqual(len(probs), 1)
-        self.assertIn(f"no later task depends on {RESEARCH} and names its output `{OUT}`", probs[0])
+        self.assertIn(f"no task depends on {RESEARCH} and names its output `{OUT}`", probs[0])
 
     def test_consumer_naming_other_path_fails(self):
         self.research()
         self.task(CONSUMER, f"Type: code\nDepends: {RESEARCH}\nRead docs/other.md.\n")
         probs = self.check(self.ents())
         self.assertEqual(len(probs), 1)
-        self.assertIn("no later task depends", probs[0])
+        self.assertIn("no task depends", probs[0])
 
     def test_path_named_without_depends_fails(self):
         self.research()
         self.task(CONSUMER, f"Type: code\nRead {OUT} first.\n")
         probs = self.check(self.ents(consumer_depends=()))
         self.assertEqual(len(probs), 1)
-        self.assertIn("no later task depends", probs[0])
+        self.assertIn("no task depends", probs[0])
 
-    def test_earlier_task_is_not_a_consumer(self):
+    def test_a_consumer_whose_row_stands_first_counts(self):
+        """Depends orders the tasks, not the place of a row; without the edge it is no consumer."""
         self.research()
-        ents = [{"id": CONSUMER, "depends": []}, {"id": RESEARCH, "depends": []}]
         self.task(CONSUMER, f"Type: code\nDepends: {RESEARCH}\nRead {OUT}.\n")
-        probs = plan_research.check_research(self.d, ents[1], ents, self.root)
-        self.assertEqual(len(probs), 1)
-        self.assertIn("no later task depends", probs[0])
+        for depends, want in (([RESEARCH], 0), ([], 1)):
+            ents = [{"id": CONSUMER, "depends": depends}, {"id": RESEARCH, "depends": []}]
+            self.assertEqual(len(plan_research.check_research(self.d, ents[1], ents, self.root)), want)
 
     def test_code_task_is_not_checked(self):
         self.task(RESEARCH, "Type: code\n")

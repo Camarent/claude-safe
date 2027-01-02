@@ -32,6 +32,7 @@ from .configuration import (
 )
 from .configuration.entry_flow import CRITERIA_RULE
 from .configuration.limits_run import PLAN_GAP_FIX_KEY
+from .configuration.plan_tool import OPUS_PLAN_NOTE
 from .configuration.publish import publish_words
 from .configuration.verdicts import PLAN_REVIEWER
 from .ctx import Ctx
@@ -58,6 +59,7 @@ from .util import TOOLS, read_text, swallowed, write_text
 from .verdicts import stricter_verdict, verdict
 
 PLAN = tool_cmd("plan.py")
+PLAN_OPUS = "plan-opus"  # session id of the planner on Opus
 PLAN_FIX = "plan-fix"  # plan-step name and session tag of one plan-fix architect round; the summary counts them
 PLAN_REVIEW = "plan-review"  # the plan step and the session id of a plan review
 LIVE_RUN_RULE = (  # the architect brief: the refusal is the plan run's job, not the architect's
@@ -253,9 +255,13 @@ def blocked_report(a) -> str:
     return f"plan: BLOCKED\n{read_text(os.path.join(feature_dir(a), 'OWNER.md')) or read_text(os.path.join(feature_dir(a), PLAN_REPORT_FILE))}".rstrip()
 
 
-def fix_goal(a, goal) -> str:
-    """The request as a plan-fix architect gets it: a 1024-byte digest of request.md and the feature's plan-context.md (absent: request only)."""
-    return brief_digest(goal, read_text(os.path.join(feature_dir(a), PLAN_CONTEXT_FILE)))
+def fix_goal(a, goal, c) -> str:
+    """The request as a plan-fix architect gets it: a 1024-byte digest of request.md and the feature's plan-context.md (absent: request only), and after an
+    Opus plan the files that hold its decisions."""
+    d = feature_dir(a)
+    files = [name for name in (PLAN_FILE, TASKS_FILE) if os.path.exists(os.path.join(d, name))]
+    note = OPUS_PLAN_NOTE.format(feature=a.feature, files=", ".join(files)) if any(s["id"] == PLAN_OPUS for s in c.sess) else ""
+    return brief_digest(goal, read_text(os.path.join(d, PLAN_CONTEXT_FILE))) + note
 
 
 def testrun_fix(a, c, model, goal, tr) -> tuple[int, list[str]]:
@@ -268,7 +274,7 @@ def testrun_fix(a, c, model, goal, tr) -> tuple[int, list[str]]:
             build_prompt(
                 a,
                 model,
-                fix_goal(a, goal),
+                fix_goal(a, goal, c),
                 "The plan you wrote passed `check`, but `testrun` rejects these Test lines; fix them through plan.py commands. "
                 + PLAN_FIX_RULE
                 + "\n"
@@ -297,7 +303,7 @@ def review_fix(a, c, model, goal, ask) -> None:
     before = plan_criteria.snapshot(d)
     extra = f"{ask} {CRITERIA_RULE} {PLAN_FIX_RULE}\n"
     with plan_fix_round(a):
-        session(a, c, model, build_prompt(a, model, fix_goal(a, goal), extra), PLAN_FIX)
+        session(a, c, model, build_prompt(a, model, fix_goal(a, goal, c), extra), PLAN_FIX)
     plan_criteria.note(d, stage_entries(a.dir, a.feature), before)
 
 
@@ -359,7 +365,7 @@ def escalation_note(a) -> str:
 
 def _architect_session(a, c, model, goal, extra):
     """Run the architect; a Sonnet ESCALATE reruns it once on Opus with the handoff. -> (model used, verdict)."""
-    v = session(a, c, model, build_prompt(a, model, goal, extra), "plan-opus" if model == MODEL_OPUS else "plan")
+    v = session(a, c, model, build_prompt(a, model, goal, extra), PLAN_OPUS if model == MODEL_OPUS else "plan")
     if v == "ESCALATE" and model == MODEL_SONNET:
         model = MODEL_OPUS
         hand = os.path.join(feature_dir(a), FEATURE_HANDOFF_FILE)
@@ -369,7 +375,7 @@ def _architect_session(a, c, model, goal, extra):
                 "trust its facts, and do not repeat its exploration.\n"
             )
         extra += escalation_note(a)
-        v = session(a, c, model, build_prompt(a, model, goal, extra), "plan-opus")
+        v = session(a, c, model, build_prompt(a, model, goal, extra), PLAN_OPUS)
     if v == "DONE":
         record_asked(feature_dir(a))
     return model, v
@@ -399,7 +405,7 @@ def _plan_fix(a, c, model, goal, probs):
             build_prompt(
                 a,
                 model,
-                fix_goal(a, goal),
+                fix_goal(a, goal, c),
                 "The plan you wrote failed `check`; fix it through plan.py commands. "
                 + PLAN_FIX_RULE
                 + "\n"

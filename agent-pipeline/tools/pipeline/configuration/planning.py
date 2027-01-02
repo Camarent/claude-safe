@@ -264,7 +264,7 @@ ABS_PATH_PREFIX = "outputs-abs:"
 IGNORED_DONE_FIELDS = ("Done", "Goal", "Test")  # the task fields whose path-like tokens plan_outputs scans
 IGNORED_DONE_URL = "://"  # a token with this mark is a URL, never a path
 IGNORED_DONE_TRIM = "`'\"()[]<>,;:."  # punctuation stripped from both ends of a token before the path test
-# error prefix of plan_research.check_research: a research task has one tracked Outputs: path and a later task that depends on it names that path
+# error prefix of plan_research.check_research: a research task has one tracked Outputs: path and a task that depends on it names that path
 RESEARCH_PREFIX = "research:"
 RESEARCH_HINT_PREFIX = "research-hint:"  # warning prefix of plan_research_hint.check_research_hint: a Goal/Done with a trigger word and no research dependency
 # error prefix of plan_research.check_research: a research task's Goal names a web source (scout has no web access: an ops step runs the researcher agent)

@@ -47,6 +47,22 @@ class PackTest(unittest.TestCase):
             self.assertIn(example, text)
             self.assertIn(f"VERDICT: {verdict}", report_write.task_report(example, ARCHITECT, "plan"))
 
+    def test_a_fact_the_project_does_not_name_reads_not_stated(self):
+        text = plan_pack.build(CFG, self.d, "goal", 0, self.ask)
+        self.assertIn("- The pipeline runs after each task: `make check`. No Test line runs it.\n", text)
+        self.assertIn("- The pipeline runs at each merge: not stated\n- The pipeline runs once at the end: not stated\n", text)
+        text = plan_pack.build({"max_tasks": 30, "phase_size": 20}, self.d, "goal", 0, self.ask)
+        self.assertEqual(text.count(": not stated"), 4)
+        self.assertIn("- The command that runs a test file: not stated", text)
+
+    def test_no_machine_path_is_shown(self):
+        homes = ["/" + "home/someone", os.path.expanduser("~")]
+        cmds = [f"{self.d}/tools/check.sh {self.d} {self.d}-other", *(f"{home}/bin/tool --all" for home in homes)]
+        text = plan_pack.build({**CFG, "gates": [{"name": "g", "cmd": cmd} for cmd in cmds]}, self.d, "goal", 0, self.ask)
+        self.assertIn(f"`tools/check.sh . {self.d}-other`, `~/bin/tool --all`, `~/bin/tool --all`", text)
+        for home in homes:
+            self.assertNotIn(home, text)
+
     def test_it_is_capped_and_the_rules_stay(self):
         goal = " ".join(f"src/store.py:{n}" for n in range(1, 60)) * 2
         with mock.patch.object(plan_pack, "PLAN_PACK_SLICE_LINES", 400):

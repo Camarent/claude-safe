@@ -11,7 +11,7 @@ import re
 
 from . import plan_files as pf
 from .cli_plan_batch import add_depends, after_depends
-from .configuration import TASK_FILE_RE, TASK_FILES_FAIL
+from .configuration import TASK_FILE_RE, TASK_FILES_FAIL, project
 from .plan_check_task import check_test_refs
 from .plan_edges import task_conflict, test_commands
 from .plan_finding_fmt import MENTIONS_RE
@@ -19,6 +19,7 @@ from .plan_phases import PlanError
 from .plan_pins import pinning_tests, with_pins
 from .plan_rows import entries_to_write
 from .plan_rules_gates import predicted_weight, transitive_deps
+from .plan_ui import declared_ui, mark_ui
 from .stagedir import workspace_of
 from .util import read_text, write_text
 
@@ -61,6 +62,16 @@ def _shared_depends(d, grown) -> list[str]:
     return notes
 
 
+def _ui_flag(d) -> list[str]:
+    """Give stage folder D the `ui` flag that its `UI: yes` tasks need (plan_ui.mark_ui). -> the report line, [] when nothing changed."""
+    before, cfg = read_text(pf.tasks_path(d)), project(workspace_of(d))
+    for tid in pf.task_file_ids(d):
+        text = read_text(os.path.join(d, f"{tid}.md"))
+        if declared_ui(text) == "yes":
+            mark_ui(d, pf.paths_in(text), cfg, declared=True)
+    return [f"flags: the stage now has the ui flag ({pf.TASKS_FILE})"] if read_text(pf.tasks_path(d)) != before else []
+
+
 def fix_stage_report(d, repo) -> tuple[list[str], list[str]]:
     """-> (ids of the tasks of stage folder D whose Predicted paths grew, in file order; the report lines: `split:`, `depends:` and `note:`). REPO is the repo the tasks run in."""
     fixed, notes = [], []
@@ -85,7 +96,7 @@ def fix_stage_report(d, repo) -> tuple[list[str], list[str]]:
         write_text(path, grown)
         fixed.append(tid)
     depends = _shared_depends(d, set(fixed)) if fixed else []
-    notes += depends
+    notes += depends + _ui_flag(d)
     return fixed, notes
 
 

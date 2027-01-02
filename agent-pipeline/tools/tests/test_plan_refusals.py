@@ -9,11 +9,13 @@ import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_allowed, plan_files, plan_problem, plan_refusal
+from pipeline import cli_plan, plan_allowed, plan_files, plan_insert, plan_problem, plan_refusal
 from pipeline.configuration.plan_tool import KIND_RULES, REFUSAL_RULES, RULES_HEAD
 from pipeline.plan_phases import PlanError
+from pipeline.tasks import parse_flags
 from tests.isolated import isolate_cwd
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -63,6 +65,20 @@ class PlanToolCase(unittest.TestCase):
 
     def text(self, n):
         return (self.stage / f"task-{n}.md").read_text(encoding="utf-8")
+
+    def good(self, n, **more):
+        """An entry the check has nothing against."""
+        return {**self.entry(n, test=f"cs-qrun -- make t{n}", done="C1: it works"), **more}
+
+    def chain(self, n):
+        """N entries the check has nothing against, each one reading the file of the one before it."""
+        return [self.good(1), *(self.good(k, depends=f"{k - 1}", inputs=f"src/n{k - 1}.py") for k in range(2, n + 1))]
+
+    def files(self):
+        return {path.name: path.read_bytes() for path in self.stage.iterdir()}
+
+    def assert_passes(self, n):
+        self.assertEqual(self.p("check", "--stage", "s"), (0, f"OK {n} tasks\n", ""))
 
     def depends(self):
         return {e["id"]: e["depends"] for e in plan_files.read_entries(str(self.stage))}
@@ -148,12 +164,6 @@ class FilledByTheTool(PlanToolCase):
         self.batch(*entries)
         self.assertEqual(list(self.depends()), ["task-1", "task-2", "task-3", "task-4"])
 
-    def test_a_started_task_is_not_replaced(self):
-        self.batch(self.entry(1))
-        (self.stage / "orch.jsonl").write_text('{"ev": "dispatch", "task": "task-1", "id": "a1"}\n', encoding="utf-8")
-        self.batch(self.entry(1, paths="src/other.py"))
-        self.assertEqual(list(self.depends()), ["task-1", "task-2"])
-
     def test_a_cycle_in_a_batch_is_named(self):
         rc, _, err = self.batch(self.entry(1, depends="2"), self.entry(2, depends="3"), self.entry(3, depends="2"))
         self.assertEqual(rc, 2)
@@ -223,6 +233,109 @@ class FilledByTheTool(PlanToolCase):
         self.assertEqual(list(self.depends()), ["task-2"])
 
 
+class ABatchSentAgain(PlanToolCase):
+    """What a second batch replaces, adds, keeps and refuses. A refused one leaves the stage as it was, byte for byte."""
+
+    def refused(self, *entries, says):
+        was = self.files()
+        rc, _, err = self.batch(*entries)
+        self.assertEqual(rc, 2)
+        for part in says:
+            self.assertIn(part, err)
+        self.assertEqual(self.files(), was)
+
+    def test_the_kept_tasks_stand_in_the_graph_of_the_new_ones(self):
+        """Task 1 now shares a file with task 3, which waits for it through task 2: an edge 1 after 3 would be a cycle."""
+        self.batch(*self.chain(3))
+        rc, out, err = self.batch(self.good(1, paths="src/n1.py,src/n3.py"), self.chain(2)[1])
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.depends(), {"task-1": [], "task-2": ["task-1"], "task-3": ["task-2"]})
+        self.assertIn("replaced task-1, task-2\nkept, not in this file: task-3 (cs-plan drop-task removes one)\n", out)
+        self.assertNotIn("added as", out)
+        self.assert_passes(3)
+
+    def test_a_batch_that_closes_a_cycle_with_a_kept_task_is_refused(self):
+        self.batch(*self.chain(3))
+        self.refused(self.good(1, depends="3"), says=["cycle: task-1 waits for task-3 waits for task-2 waits for task-1"])
+        self.assert_passes(3)
+
+    def test_a_stage_that_has_started_replaces_nothing(self):
+        self.batch(self.good(1), self.good(2))
+        (self.stage / "orch.jsonl").write_text('{"ev": "dispatch", "task": "task-1", "id": "a1"}\n', encoding="utf-8")
+        self.refused(self.good(1), self.good(2), self.good(3), says=["task #1 would replace task-1, but the stage has started", "task #2 would replace task-2"])
+        rc, out, err = self.batch(self.entry(3, test="bash -c 'a && b'"))
+        self.assertEqual(rc, 0, err)
+        self.assertIn("use edit-task. The stage has started", out)
+        self.assertEqual(list(self.depends()), ["task-1", "task-2", "task-3"])
+
+    def test_a_task_with_a_finding_an_entry_or_an_addendum_stays(self):
+        self.batch(self.good(1))
+        clean = self.text(1)
+        for mark, why in (
+            ("Answers: audit-sec-1/S1", "the task carries `Answers:`"),
+            ("Origin: audit-sec", "the task carries `Origin:`"),
+            ("Entry: L7", "the task carries `Entry:`"),
+            ("## ADDENDUM\nmore", "the task has an addendum"),
+        ):
+            with self.subTest(mark):
+                text = f"{clean}\n{mark}\n" if mark.startswith("#") else clean.replace("UI: no\n", f"UI: no\n{mark}\n")
+                (self.stage / "task-1.md").write_text(text, encoding="utf-8")
+                self.refused(self.good(1, done="C1: other"), says=[f"task #1 would replace task-1, but {why}", "cs-plan edit-task"])
+                self.refused(self.good(5, id=1), says=[why])
+
+    def test_a_title_stands_for_one_task(self):
+        self.refused(self.good(1), self.good(2), {**self.good(3), "title": "T1"}, says=["task #3 has the title of task #1"])
+        self.batch(self.good(1), {**self.good(2), "title": "T1", "id": 2})
+        self.assertEqual(list(self.depends()), ["task-1", "task-2"])  # an id says which one is meant
+        self.refused(self.good(1), says=["task #1 has the title of task-1 and task-2", "may name it by its id"])
+        self.assert_passes(2)
+
+    def test_a_corrected_title_needs_the_id(self):
+        self.batch(self.good(1), self.good(2))
+        rc, out, _ = self.batch({**self.good(1), "title": "New", "id": 1})
+        self.assertEqual((rc, out.splitlines()[:2]), (0, ["replaced task-1", "kept, not in this file: task-2 (cs-plan drop-task removes one)"]))
+        self.assertTrue(self.text(1).startswith("# task-1: New\n"))
+        rc, out, _ = self.batch({**self.good(2), "title": "Newer"})
+        self.assertEqual((rc, out.splitlines()[:2]), (0, ["added as task-3", "kept, not in this file: task-1, task-2 (cs-plan drop-task removes one)"]))
+
+    def test_a_failed_entry_brings_the_replaced_tasks_back(self):
+        self.batch(self.good(1), self.good(2, depends="1"))
+        self.refused(self.good(1, paths="src/other.py"), self.good(2, depends="9"), says=["depends on unknown task-9"])
+
+
+class AnInsertIsWholeOrNothing(PlanToolCase):
+    def setUp(self):
+        super().setUp()
+        self.batch(*self.chain(2))
+
+    def insert(self, *more):
+        return self.p("task", "--stage", "s", "--before", "1", "--title", "First", "--paths", "src/x.py", "--done", "C1: it works", *more)
+
+    def test_a_missing_test_is_refused_before_any_rename(self):
+        was = self.files()
+        rc, _, err = self.insert("--covers", "nonsense", "--mode", "x")
+        self.assertEqual(rc, 2)
+        for part in ("missing --test", "covers 'nonsense'", "mode 'x'"):
+            self.assertIn(part, err)
+        self.assertEqual(self.files(), was)
+        self.assert_passes(2)
+
+    def test_a_write_that_fails_midway_brings_every_file_back(self):
+        was = self.files()
+        with mock.patch.object(plan_insert.plan_ui, "mark_ui", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            self.insert("--test", "cs-qrun -- make t")
+        self.assertEqual(self.files(), was)
+        self.assertEqual(self.insert("--test", "cs-qrun -- make t")[0], 0)
+        self.assertEqual(sorted(self.depends()), ["task-1", "task-2", "task-3"])
+        self.assert_passes(3)
+
+    def test_an_edit_that_fails_midway_brings_every_file_back(self):
+        was = self.files()
+        with mock.patch.object(plan_insert.plan_ui, "mark_ui", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            self.p("edit-task", "--stage", "s", "--id", "2", "--field", "title", "--value", "Other")
+        self.assertEqual(self.files(), was)
+
+
 class EditsKeepTheHeader(PlanToolCase):
     def edit(self, field, value):
         rc, _, err = self.p("edit-task", "--stage", "s", "--id", "1", "--field", field, "--value", value)
@@ -233,8 +346,41 @@ class EditsKeepTheHeader(PlanToolCase):
         self.task()
         self.assertIn("UI: no\n", self.text(1))
         self.assertIn("UI: yes\n", self.edit("paths", "src/x.py, web/page.html"))
-        self.assertNotIn("ui-flag:", self.p("check", "--stage", "s")[1])
         self.assertIn("UI: no\n", self.edit("paths", "src/x.py"))
+
+    def flag(self):
+        return parse_flags(str(self.stage / "TASKS.md"))["ui"]
+
+    def test_an_edit_that_brings_a_ui_file_sets_the_flag_of_the_stage(self):
+        """Without the flag the web test and the UX audit do not run, and no rule asks for an end-to-end task."""
+        for field, value in (("paths", "src/n1.py, web/page.html"), ("done", "C1: web/page.html shows it"), ("also", "web/page.html")):
+            with self.subTest(field):
+                self.p("stage-init", "--stage", "s", "--goal", "g")
+                self.batch(self.good(1))
+                self.assertFalse(self.flag())
+                self.assertIn("UI: yes\n", self.edit(field, value))
+                self.assertTrue(self.flag())
+                rc, out, _ = self.p("check", "--stage", "s")
+                self.assertEqual((rc, out.count("[error]")), (2, 1), out)
+                self.assertIn("[error] e2e: ui stage", out)
+                self.assertEqual(self.p("edit-task", "--stage", "s", "--id", "1", "--field", "covers", "--value", "e2e")[0], 0)
+                self.assert_passes(1)
+
+    def test_a_ui_task_in_a_stage_without_the_flag_is_an_error(self):
+        self.batch(self.good(1, paths="web/page.html", covers="e2e"))
+        self.assert_passes(1)
+        tasks = self.stage / "TASKS.md"
+        text = tasks.read_text(encoding="utf-8")
+        tasks.write_text(text.replace("flags:  ui", "flags: ").replace("UI: yes\n", ""), encoding="utf-8")
+        rc, out, _ = self.p("check", "--stage", "s")
+        self.assertEqual((rc, out.count("[error]")), (2, 1))
+        self.assertIn("[error] ui-flag: task-1: UI: yes but the stage has no ui flag", out)
+        rc, out, _ = self.p("check", "--stage", "s", "--fix")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("flags: the stage now has the ui flag", out)
+        self.assertTrue(self.flag())
+        tasks.write_text(text.replace("flags:  ui", "flags: no-ui").replace("UI: yes\n", ""), encoding="utf-8")
+        self.assert_passes(1)
 
     def test_a_ui_line_the_paths_do_not_explain_stays(self):
         self.task()
@@ -258,6 +404,22 @@ class ResearchTask(PlanToolCase):
     def entries(self, **more):
         reader = self.entry(2, depends="1", inputs="docs/found.md")
         return {"title": "look", "type": "research", "outputs": "docs/found.md", "done": "the file lists the callers", **more}, reader
+
+    def test_it_passes_the_whole_check_without_a_test_line_in_any_order(self):
+        look = {**self.entries()[0], "done": "C1: the file lists the callers"}
+        self.assertEqual(self.batch(look, self.good(2, depends="1", inputs="docs/found.md"))[0], 0)
+        self.assertNotIn("Test:", self.text(1))
+        self.assert_passes(2)
+        self.p("stage-init", "--stage", "s", "--goal", "g")
+        for path in self.stage.glob("task-*.md"):
+            path.unlink()
+        self.assertEqual(self.batch(self.good(1, depends="2", inputs="docs/found.md"), look)[0], 0)
+        self.assertEqual(self.depends(), {"task-1": ["task-2"], "task-2": []})
+        self.assert_passes(2)
+        self.p("edit-task", "--stage", "s", "--id", "1", "--field", "inputs", "--value", "src/x.py")
+        rc, out, _ = self.p("check", "--stage", "s")
+        self.assertEqual(rc, 2)
+        self.assertIn("[error] research: task-2: no task depends on task-2", out)
 
     def test_it_has_no_test_line_and_passes_the_check(self):
         for more in ({}, {"test": ""}):

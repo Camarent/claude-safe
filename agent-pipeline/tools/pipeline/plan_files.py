@@ -209,6 +209,11 @@ def task_file_ids(d) -> list[str]:
     return [f.removesuffix(".md") for f in os.listdir(d) if re.fullmatch(r"task-\d+\.md", f)]
 
 
+def by_number(ids) -> list[str]:
+    """-> the task ids IDS by their number."""
+    return sorted(ids, key=lambda tid: int(tid.rpartition("-")[2]))
+
+
 def tasks_path(d) -> str:
     return os.path.join(d, TASKS_FILE)
 

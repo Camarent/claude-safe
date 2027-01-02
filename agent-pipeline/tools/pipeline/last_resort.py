@@ -15,6 +15,7 @@ from .ask_cause import cause_of
 from .classify import STOP, classify_test_run, nothing_selected
 from .configuration import (
     AGENT_RETRY_KEY,
+    BLOCKED_FILE,
     CAUSE_TEST_RUN,
     DEV,
     ENV_FIXER_CHILD,
@@ -22,6 +23,7 @@ from .configuration import (
     EV_REPORT,
     EV_RETRY,
     FAIL,
+    FIXER_FALLBACK_ASK,
     FIXER_KEY,
     FIXER_MAX_RUNS_KEY,
     FIXER_RETRY_NOTE_PREFIX,
@@ -53,6 +55,7 @@ from .configuration.ask_causes import (
     RUNG_MERGER,
     RUNG_NEVER,
     RUNG_UNKNOWN,
+    SIZE_ASK_LINE,
     STATE_DECISION,
     STATE_LINE,
     STATE_MISSING,
@@ -68,6 +71,7 @@ from .event_cause import cause, script_ids
 from .feature_entries import entry_of_step
 from .fix_cover import answered_by, round_texts
 from .fix_round import round_tasks, since_lead_reset
+from .graph_problems import LIMIT_ASK
 from .open_findings import ref
 from .plan_files import task_paths
 from .rungs import sessions_ran
@@ -85,13 +89,14 @@ class Rung(NamedTuple):
 
 class Case(NamedTuple):
     """Why a fixer session may start on an ask (CASE_PIPELINE, CASE_LAST_RESORT), or "" with the line for the lead. MISSING: a rung never took a
-    turn, so nobody has to decide anything yet."""
+    turn, so nobody has to decide anything yet. RESTART: a new start of the run is an answer (a plan far over `max_tasks`)."""
 
     case: str
     rungs: tuple[Rung, ...] = ()
     line: str = ""
     missing: bool = False
     stop: str = ""  # what the stop of the driver after a red check says: what failed, and what each rung tried (steps_red.stop)
+    restart: bool = False
 
     def tried(self) -> str:
         """-> the text on what was tried: that of the stop, else a line from the rungs."""
@@ -294,9 +299,21 @@ def no_dev_helps(folder: str, evs: list[dict], ask: str, event: dict) -> bool:
     return classify_test_run(text, folder, ask, root)[0] in STOP or nothing_selected(text, task_paths(folder, ask))
 
 
+def _size_ask(folder: str, ask: str) -> str:
+    """-> what the block of FOLDER says about a plan far over `max_tasks`; "" when ASK, the ask of a block that names no step, is about something else."""
+    line = next((x for x in read_text(os.path.join(folder, BLOCKED_FILE)).splitlines() if LIMIT_ASK in x), "") if ask == FIXER_FALLBACK_ASK else ""
+    return line.partition(" (setting")[0].strip()
+
+
 def case_of(folder: str | os.PathLike[str], ask: str) -> Case:
     """-> whether a fixer session may start on ASK in the block folder FOLDER, and as what."""
     folder = os.fspath(folder)
+    size = _size_ask(folder, ask)
+    return Case("", line=SIZE_ASK_LINE.format(asked=size), restart=True) if size else _case_of_step(folder, ask)
+
+
+def _case_of_step(folder: str, ask: str) -> Case:
+    """-> the case of ASK by its reports and its escalations."""
     evs = [e for e in read_jsonl(os.path.join(folder, ORCH_LOG)) if "ev" in e]  # a damaged row must not stop the recovery
     kind, event = cause_of(evs, ask, folder)
     if kind == ASK_DECISION:

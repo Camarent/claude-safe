@@ -33,16 +33,18 @@ class PlanRunHardeningTest(unittest.TestCase):
         os.makedirs(self.folder)
         self.report = os.path.join(self.folder, PLAN_REVIEW_REPORT_FILE)
         self.printed = []
+        self.started = []
         self.metrics = Ctx(Run(stage="f", dir=self.d)).metrics
 
     def fake_claude(self, args, cwd, timeout=None, role=None, env_extra=None):
+        self.started.append(args)
         if any(x.startswith("Review the plan") for x in args):
             with open(self.report, "w") as f:
                 f.write("VERDICT: DONE\n")
         return {**dict.fromkeys(claude.SUMS, 0), "error": False, "result": "VERDICT: DONE"}
 
-    def run_plan(self, check_now):
-        args = argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=False, model="sonnet", usage="")
+    def run_plan(self, check_now, model="sonnet"):
+        args = argparse.Namespace(dir=self.d, feature="f", prompt_file=self.pf, dry_run=False, model=model, usage="")
         with (
             mock.patch.object(session_mod, "session", side_effect=self.fake_claude),
             mock.patch.object(plan_run, "code_context", return_value=""),
@@ -81,6 +83,21 @@ class PlanRunHardeningTest(unittest.TestCase):
         self.assertEqual(self.printed[-1], f"{PHASE_SIZE}\nsize: task-1: big\nOK 22 tasks (plan-fix rounds: 0)")
         over = [e["findings"] for e in read_jsonl(self.metrics) if e["ev"] == PLAN_OVER_EVENT]
         self.assertEqual(over, [[PHASE_SIZE]])
+
+    def test_a_plan_fix_after_opus_is_sent_to_the_decisions_of_that_plan(self):
+        for name in ("Plan.md", "TASKS.md", "plan-last.md"):  # the report goes before the next session starts, so it is not named
+            with open(os.path.join(self.folder, name), "w") as f:
+                f.write("x\n")
+        for model in ("opus", "sonnet"):
+            with self.subTest(model):
+                self.started.clear()
+                answers = [(3, ["duplicate: task-1: x"]), (3, [])]
+                with mock.patch.object(plan_run, "script_repair", return_value=False), mock.patch.object(plan_run, "review_plan", return_value=(3, [], [])):
+                    self.assertEqual(self.run_plan(lambda a, goal="", answers=answers: answers.pop(0), model), 0)
+                plan, fix = (" ".join(args) for args in self.started)
+                self.assertIn("--model sonnet", fix)
+                note = "Opus wrote this plan. Its decisions stand in .work/f/: Plan.md, TASKS.md, and in the task files."
+                self.assertEqual((note in fix, note in plan), (model == "opus", False), fix[-3000:])
 
     def test_the_plan_reviewer_has_its_metrics_row(self):
         self.run_plan(lambda a, goal="": (3, []))

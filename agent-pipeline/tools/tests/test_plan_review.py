@@ -111,17 +111,17 @@ class ReviewModelTest(unittest.TestCase):
             pr.review_model("nope")
 
 
-class CoverBlockedTest(unittest.TestCase):
+class CoverOverTest(unittest.TestCase):
     def test_equal_is_allowed(self):
-        self.assertFalse(pr.cover_blocked(20, 10, 20, extra=10))
+        self.assertFalse(pr.cover_over(20, 10, 20, extra=10))
 
-    def test_over_limit_plus_extra_is_blocked(self):
-        self.assertTrue(pr.cover_blocked(20, 11, 20, extra=10))
+    def test_over_limit_plus_extra_is_over(self):
+        self.assertTrue(pr.cover_over(20, 11, 20, extra=10))
 
     def test_default_extra_comes_from_settings(self):
         limit = 20
-        self.assertFalse(pr.cover_blocked(limit, PLAN_EXTRA_TASKS_ALLOWED, limit))
-        self.assertTrue(pr.cover_blocked(limit, PLAN_EXTRA_TASKS_ALLOWED + 1, limit))
+        self.assertFalse(pr.cover_over(limit, PLAN_EXTRA_TASKS_ALLOWED, limit))
+        self.assertTrue(pr.cover_over(limit, PLAN_EXTRA_TASKS_ALLOWED + 1, limit))
 
 
 class RunReviewTest(unittest.TestCase):
@@ -187,11 +187,16 @@ class RunReviewTest(unittest.TestCase):
         self.assertEqual(res.verdict, "BLOCKED")
         self.assertEqual(rec.fixed, [])
 
-    def test_blocked_by_limit_on_cover_has_no_fix(self):
+    def test_size_never_blocks_a_finished_plan(self):
+        """A last phase of 41 tasks with no gap was blocked though its reviewer said DONE."""
+        rec = Recorder("GAP-TASKS: 0\nVERDICT: DONE")
+        with self.assertLogs(pr.logger, "WARNING") as said:
+            res = pr.run_review(pr.KIND_COVER, rec.dispatch, rec.fix, n_tasks=41, limit=30)
+        self.assertEqual((res.verdict, res.rounds, rec.fixed), ("DONE", 0, []))
+        self.assertIn("41 tasks and 0 for the gaps are over the limit of 30; the plan is kept", said.output[0])
         rec = Recorder("GAP-TASKS: 50\nGAP: many\nVERDICT: FAIL")
         res = pr.run_review(pr.KIND_COVER, rec.dispatch, rec.fix, n_tasks=20, limit=20)
-        self.assertEqual(res.verdict, "BLOCKED")
-        self.assertEqual(rec.fixed, [])
+        self.assertEqual((res.verdict, res.rounds), ("FAIL", pr.PLAN_REVIEW_ROUNDS))
 
     def test_cover_within_limit_fails_then_fixes(self):
         rec = Recorder("GAP-TASKS: 2\nGAP: a\nGAP: b\nVERDICT: FAIL")

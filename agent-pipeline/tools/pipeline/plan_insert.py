@@ -5,13 +5,17 @@ A task counts as started when orch.jsonl has a dispatch or skip event for it (do
 When N itself has started the new task cannot go ahead of it: it takes the next free id and gets no edge on N, and the output lists the tasks that started before it.
 """
 
+import functools
 import os
 import re
 
 from . import plan_check_stage, plan_check_task, plan_derive, plan_rows, plan_ui
 from . import plan_files as pf
 from .configuration import project
+from .plan_covers import covers_text
 from .plan_edges import state_need, task_conflict, test_commands
+from .plan_refusal import all_of
+from .plan_undo import all_or_nothing
 from .util import read_text, write_text
 
 TASK_REF = re.compile(r"(?<=/)task-\d+(?=/)|\btask-(\d+)\b")  # a path segment `/task-N/` (a worktree dir) keeps its name: group 1 is None for it
@@ -178,7 +182,12 @@ def insert_task(a) -> tuple[int, list[str]]:
     if a.id:
         raise pf.PlanError("--before picks the id itself: leave out --id")
     ents = plan_rows.entries_to_write(d)
-    paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
+    paths, *_ = all_of(
+        lambda: plan_derive.task_paths(a, plan_check_task.repo_of(d)),
+        lambda: plan_derive.need_test(a),
+        lambda: covers_text(getattr(a, "covers", "")),
+        *(functools.partial(pf.mode_line, x) for x in getattr(a, "mode", None) or []),
+    )
     new, ren = _plan(a, d, ents, int(a.before), paths)
     a.affected = plan_derive.affected_value(a, paths)
     began = sorted((t for t in pf.started_tasks(pf.stage_dir(a)) if TASK_ID.fullmatch(t) and t != new["id"]), key=lambda t: int(t[5:]))
@@ -192,12 +201,11 @@ def insert_task(a) -> tuple[int, list[str]]:
             f"note: a task from task-{a.before} up has started, so nothing is renumbered; "
             f"the new task is {new['id']} and task-{a.before} waits for it; started before it: {', '.join(began)}"
         )
-    _rename_files(d, ren)
-    write_text(
-        os.path.join(d, new["id"] + ".md"),
-        plan_derive.render_task(new, a, paths, project(a.dir)),
-    )
-    pf.write_tasks(d, [*ents, new])
-    plan_ui.mark_ui(d, paths, project(a.dir))
-    _report_insert(d, [*ents, new], new["id"], ren.get(f"task-{a.before}", f"task-{a.before}"))
+    text = plan_derive.render_task(new, a, paths, project(a.dir))
+    with all_or_nothing(d):
+        _rename_files(d, ren)
+        write_text(os.path.join(d, new["id"] + ".md"), text)
+        pf.write_tasks(d, [*ents, new])
+        plan_ui.mark_ui(d, paths, project(a.dir))
+        _report_insert(d, [*ents, new], new["id"], ren.get(f"task-{a.before}", f"task-{a.before}"))
     return plan_check_stage.check_stage(d)

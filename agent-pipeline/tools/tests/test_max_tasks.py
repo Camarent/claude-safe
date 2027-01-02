@@ -125,6 +125,22 @@ class RunnerLimit(OrchHarness):
         self.assertIn("The plan is kept", r["message"])
         self.assertEqual(self.go("next")["action"], "dispatch")
 
+    def asked_then(self, n):
+        """-> the action on N tasks after the ask about 41 of them was answered by a new start."""
+        self.rows(31 + PLAN_EXTRA_TASKS_ALLOWED)
+        self.assertEqual(self.go("next")["action"], "ask_main")
+        self.rows(n)
+        return self.go("next")
+
+    def test_it_asks_again_only_when_the_plan_grew_by_more_than_the_margin(self):
+        self.assertEqual(self.asked_then(31 + 2 * PLAN_EXTRA_TASKS_ALLOWED)["action"], "dispatch")
+
+    def test_a_plan_that_grew_past_the_margin_is_asked_about_again(self):
+        again = self.asked_then(32 + 2 * PLAN_EXTRA_TASKS_ALLOWED)
+        self.assertEqual(again["action"], "ask_main")
+        self.assertIn("has 52 tasks not yet started", again["message"])
+        self.assertEqual(self.go("next")["action"], "dispatch")
+
     def test_a_raised_limit_runs(self):
         self.rows(41)
         self.config(max_tasks=40)

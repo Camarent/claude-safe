@@ -67,8 +67,8 @@ class RereviewTest(unittest.TestCase):
         self.assertEqual(len(rec.fixed), 2)
         self.assertEqual(len(rec.dispatched), 3)
 
-    def test_rereview_on_cover_blocked_by_limit(self):
-        rec = ScriptedReviewer(["GAP-TASKS: 2\nGAP: a\nVERDICT: FAIL", "GAP-TASKS: 50\nGAP: many\nVERDICT: FAIL"])
+    def test_rereview_on_cover_blocked_by_the_reviewer(self):
+        rec = ScriptedReviewer(["GAP-TASKS: 2\nGAP: a\nVERDICT: FAIL", "GAP-TASKS: 2\nGAP: many\nVERDICT: BLOCKED"])
         res = pr.run_review(pr.KIND_COVER, rec.dispatch, rec.fix, n_tasks=20, limit=20)
         self.assertEqual(res.verdict, "BLOCKED")
         self.assertEqual(res.rounds, 1)
