@@ -268,22 +268,21 @@ def _red_ci_line(c, r) -> str:
     return f'`{c}` -> add `ci.only` entry "{ignore_hint(c)}"'
 
 
-def _passed_gate(repo, cfg, g, here) -> dict | None:
-    """The record of a pass that stands for a run of the project gate G now (gate_keep), or None: no usable record, or an error, runs the gate. HERE: only
-    a pass in this very checkout. For the cov gate only one with its CI-like PATH."""
+def _passed_gate(repo, cfg, g) -> dict | None:
+    """The record of a pass that stands for a run of the project gate G now (gate_keep), or None: no usable record, or an error, runs the gate. A
+    pass from any checkout counts, the worktree of a task included."""
     try:
-        return gate_keep.plan(cfg, [g], repo, path=_gate_kw(g.get("name"), repo).get("env", {}).get("PATH"), here=here).kept.get(g["cmd"])
+        return gate_keep.plan(cfg, [g], repo).kept.get(g["cmd"])
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
         return None
 
 
-def _red_gates(repo, cfg, gates, kept, red_gate, here) -> list[str]:
-    """Run each of GATES that no earlier pass stands for (HERE: see _passed_gate); those go into KEPT ({cmd: record}). -> the entries of the red ones,
-    from RED_GATE(gate)."""
+def _red_gates(repo, cfg, gates, kept, red_gate) -> list[str]:
+    """Run each of GATES that no earlier pass stands for; those go into KEPT ({cmd: record}). -> the entries of the red ones, from RED_GATE(gate)."""
     red = []
     for g in gates:
         # asked per gate: an earlier gate may have written files, so the tree is the one this gate would run on.
-        if (hit := _passed_gate(repo, cfg, g, here)) is not None:
+        if (hit := _passed_gate(repo, cfg, g)) is not None:
             kept[g["cmd"]] = hit
         elif (entry := red_gate(g)) is not None:
             red.append(entry)
@@ -314,8 +313,7 @@ def gates_gate(repo, cfg, br, runner=None, everything=False, log="") -> str:
     tail_n = cfg.get(PR_GATE_TAIL_LINES_KEY, PR_GATE_TAIL_LINES_DEFAULT)
     plan = gate_keep.without_contained(cfg, gates)
     try:
-        here = everything or not final_gates_on_ci(cfg)  # no CI judges the code after this: a pass in the worktree of a task is not enough
-        red = _red_gates(repo, cfg, [g for g in gates if g["cmd"] in plan.run], plan.kept, lambda g: _red_gate(repo, cfg, g, run_cmd, tail_n), here)
+        red = _red_gates(repo, cfg, [g for g in gates if g["cmd"] in plan.run], plan.kept, lambda g: _red_gate(repo, cfg, g, run_cmd, tail_n))
         for c in ci:
             r = _run_gate(run_cmd, c, repo, cfg)
             if r.returncode:

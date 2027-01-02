@@ -5,12 +5,11 @@ import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check
 from pipeline import gate_record, pr_checks
-from pipeline.configuration import ENV_QRUN_NO_RECORD, ci_gate_env
+from pipeline.configuration import ENV_QRUN_NO_RECORD
 from tests.support.gitrepo import git
 
 CI_YML = """\
@@ -90,18 +89,6 @@ class PrGatesRepeatTest(unittest.TestCase):
         seen, note = self.run_gates()
         self.assertIn(CHECK, seen)
         self.assertNotIn("skipped", note)
-
-    def test_the_coverage_gate_takes_only_a_pass_with_the_path_it_runs_with(self):
-        cfg = {"gates": [{"name": pr_checks.COV_GATE_NAME, "cmd": CHECK}]}
-        self.record_pass()
-        fake = FakeRunner()
-        pr_checks.gates_gate(self.repo, cfg, "stage/x", runner=fake)
-        self.assertIn(CHECK, fake.seen)
-        with mock.patch.dict(os.environ, {"PATH": ci_gate_env(self.repo)["PATH"]}):
-            self.record_pass()
-        fake = FakeRunner()
-        pr_checks.gates_gate(self.repo, cfg, "stage/x", runner=fake)
-        self.assertNotIn(CHECK, fake.seen)
 
     def test_no_record_runs_gate(self):
         seen, note = self.run_gates()

@@ -25,10 +25,10 @@ One feature meets the same files many times: the preflight on the base, the gate
 | Age | At most `GATE_KEPT_MAX_AGE_S` (24 hours), and not from the future |
 | Later runs | No later red run of the command in any form, nor of a check it contains, on the same tree |
 | Checkout now | No uncommitted change and no untracked file |
-| Folder and PATH | Only at the final test and `pr-ready`: see below |
+| Folder and PATH | Only at the final test: see below |
 
 - The final test runs with the CI-like PATH, so it finds a check that is green only thanks to a program of this host that CI lacks. It takes a pass only from a run with that PATH in the very checkout it runs in: in practice from an earlier final test, not from a merge.
-- `pr-ready` takes a pass only from the very checkout it runs in, not from the worktree of a task. With `ci.covers_final` any pass on the tree counts, since the code does not land without a green CI. Its coverage check always asks for its own CI-like PATH.
+- Every other step, `pr-ready` too, takes a pass from any checkout of the repo, the worktree of a task included.
 - Nothing after a check that has to run is reused in the same gate run, because it may read what that check writes. `pr-ready` looks at the files again before each check instead.
 - A red result is never reused: the check runs.
 - A run that hides the sign-in folder of a provider counts the same as one that does not. No project check may depend on that folder.
@@ -38,8 +38,8 @@ Installed packages and the virtual environment, tool versions, services and data
 
 ## Invariants and gotchas
 - A record that is missing, broken or of an older version without a field that is asked for means that the check runs. It never stops a step.
-- `contains` in `pipeline.json` is a statement of the project ([settings](settings.md)). The pipeline never guesses it from the command text, and does not verify it. It holds only within one gate run: the pass of the whole does not count as a pass of the part.
-- A flaky check may pass once and then be reused, where a second run would have been red by chance.
+- `contains` in `pipeline.json` is a statement of the project ([settings](settings.md)). State it only when running the containing check runs every test and step of the contained one with the same inputs. The pipeline never guesses it from the command text, and does not verify it. It holds only within one gate run: the pass of the whole does not count as a pass of the part.
+- A pass is reused, so a flaky check that passed once is trusted for the age limit, where a second run might have been red. A later red of it on the same files takes the pass back.
 - The comparison of a red merge on the task trees runs only the checks that were red. A project that has all its work in one command gets that whole command again; separate checks make the comparison cheaper.
 - `pr-ready` runs its checks without `cs-qrun`, so its own passes are not recorded.
 

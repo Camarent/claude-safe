@@ -22,7 +22,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
-- gates: a run with skipped tests, or with no test, is red for its own step and no longer counts as a pass for a later gate
+- gates: a wrong green is gone: `cs-qrun` ends with exit 3 for a run with skipped tests or with no test, but recorded it with exit 0. A gate that was red for its own step so counted as passed for a later gate on the same files. The record now holds the exit code the step saw
 - providers: the connectors of the Mistral account are off in a Vibe session
 - settings: `pipeline.json` holds only the keys of `docs/modules/settings.md`. Any other name stops every command with one error line per name: an old name with the key that replaces it, a setting of the pipeline with "delete it", an unknown name with the nearest key. The reader of the old form, the advisory lines, `cs-prepare-repo --migrate` and `--add-worktrees`, and the old `publish` map of artifact addresses are gone. Before the update, rewrite a file that still has old names; a top-level `docs_links_cmd` becomes an entry named `links` in `checks`, which then also runs as a check
 - settings: parallel tasks always work in a checkout of their own; only `pipeline.local.json` can switch that off. An unknown name there, or in `PIPELINE_OVERRIDES`, is an error that gives the nearest name; a name that is gone is left out, and one line names it

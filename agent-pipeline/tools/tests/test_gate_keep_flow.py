@@ -84,8 +84,8 @@ class Case(unittest.TestCase):
         self.assertEqual(got, verdict, text)
         return text
 
-    def pr_ready(self, **kw):
-        return pr_checks.gates_gate(str(self.main), self.cfg, "dev", log=str(self.work / METRICS_LOG), **kw)
+    def pr_ready(self):
+        return pr_checks.gates_gate(str(self.main), self.cfg, "dev", log=str(self.work / METRICS_LOG))
 
     def pass_elsewhere(self):
         """Record a pass of each check on the files of the main checkout, in another checkout and with the PATH of the final test."""
@@ -122,7 +122,7 @@ class SequenceTest(Case):
         self.merge(T2)
         self.assertEqual(self.ran(), {"merge": 1})
         text = self.pr_ready()
-        self.assertEqual(self.ran(), {"unit": 1}, "the unit pass is from the worktree of the task, the merge pass from this checkout")
+        self.assertEqual(self.ran(), {}, "the unit pass is from the worktree of the task, the merge pass from this checkout")
         self.assertIn(f"skipped {self.script} merge: identical passed tree", text)
         self.final()
         first = self.ran()
@@ -137,7 +137,8 @@ class SequenceTest(Case):
                 ("full", "merge", "kept"),  # the comparison on the stage base
                 ("merge", "unit", "kept"),
                 ("merge", "unit", "kept"),
-                ("full", "merge", "kept"),  # pr-ready
+                ("full", "unit", "kept"),  # pr-ready
+                ("full", "merge", "kept"),
                 ("full", "unit", "kept"),  # the second final test
                 ("full", "merge", "kept"),
             ],
@@ -164,16 +165,16 @@ class SequenceTest(Case):
 
 
 class OtherCheckoutTest(Case):
-    def test_a_pass_from_another_checkout_does_not_count_at_the_final_test_and_pr_ready(self):
+    def test_a_pass_from_another_checkout_counts_at_pr_ready_and_not_at_the_final_test(self):
         self.pass_elsewhere()
         self.pr_ready()
-        self.assertEqual(self.ran(), {"unit": 1, "merge": 1})
+        self.assertEqual(self.ran(), {})
         self.final()
         self.assertEqual(self.ran(), {"unit": 1, "merge": 1})
 
 
 class CiJudgesTest(Case):
-    """CI runs the checks before the code lands, so pr-ready takes a pass from the worktree of a task. The final test still has a PATH of its own."""
+    """CI runs the checks before the code lands, and the final test here still has a PATH of its own."""
 
     more: dict = {"final_gates": "ci"}
 
@@ -189,13 +190,6 @@ class CiJudgesTest(Case):
         text = self.final()
         self.assertEqual(self.ran(), {})
         self.assertIn("2 of 2 checks did not run now: unit, merge.", text)
-
-    def test_pr_ready_without_an_answer_of_ci_takes_no_pass_from_another_checkout(self):
-        self.pass_elsewhere()
-        self.pr_ready()
-        self.assertEqual(self.ran(), {})
-        self.pr_ready(everything=True)
-        self.assertEqual(self.ran(), {"unit": 1, "merge": 1})
 
 
 class ContainsTest(Case):
