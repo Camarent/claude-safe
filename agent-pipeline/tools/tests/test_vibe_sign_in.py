@@ -34,14 +34,14 @@ from pipeline.configuration.vibe_sign_in import ENV_SIGN_IN_HOME, SIGN_IN_ENTRY,
 from tests.support.sandbox_tree import SESSION_ENV, TreeCase
 from tests.support.tmpdirs import tracked_mkdtemp
 
-ID_TOKEN = ".".join(("eyJ" + "a" * 20, "eyJ" + "b" * 30, "c" * 40))  # the form of a token, no token
+PLANTED = ".".join(("eyJ" + "a" * 20, "eyJ" + "b" * 30, "c" * 40))  # the form of a token, no token
 REFRESH, ACCESS = ("-".join((name, "secret", "fake")) for name in ("refresh", "access"))  # joined here: a search for them never finds this file
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ADVICE = "VIBE_TOKEN_STORE=file vibe --setup"
 ROUTE = {"provider": VIBE_PROVIDER, "model": "m", "max_turns": 3, "time_limit": 9}
 
 
-def bundle(id_token=ID_TOKEN, life=900.0):
+def bundle(id_token=PLANTED, life=900.0):
     """The fields Vibe 3.2 saves for a sign-in."""
     now = time.time()
     return {
@@ -61,7 +61,7 @@ def bundle(id_token=ID_TOKEN, life=900.0):
     }
 
 
-def put_token(_cmd, place, id_token=ID_TOKEN, life=900.0):
+def put_token(_cmd, place, id_token=PLANTED, life=900.0):
     """Stands in for vibe_sign_in.write_token."""
     found = bundle(id_token, life)
     writer_mod.write(place, writer_mod.session_text(found, SIGN_IN_ENTRY, SIGN_IN_FILE_BYTES))
@@ -198,7 +198,7 @@ class WriterTest(unittest.TestCase):
         for secret in (REFRESH, ACCESS):
             self.assertNotIn(secret, text)
         kept = json.loads(json.loads(text)["entries"][SIGN_IN_ENTRY])
-        self.assertEqual((kept["id_token"], kept["refresh_token"], kept["access_token"]), (ID_TOKEN, None, ""))
+        self.assertEqual((kept["id_token"], kept["refresh_token"], kept["access_token"]), (PLANTED, None, ""))
         self.assertEqual(kept["expires_at"], kept["id_token_expires_at"], "the life of the ID token, not the longer one of the access token")
         self.assertEqual(list(found), ["expires_at"])
         self.assertFalse({"session_id", "nonce"} & set(kept), "the session needs neither")
@@ -225,7 +225,7 @@ class WriterTest(unittest.TestCase):
 
     def test_a_shorter_token_leaves_nothing_of_the_one_before_in_the_same_file(self):
         before = os.stat(self.place).st_ino
-        put_token((), self.place, ID_TOKEN + "x" * 50)
+        put_token((), self.place, PLANTED + "x" * 50)
         put_token((), self.place, "short")
         self.assertEqual(os.stat(self.place).st_ino, before)
         self.assertNotIn("xxx", Path(self.place).read_text())
@@ -286,7 +286,7 @@ class WriteTokenTest(unittest.TestCase):
 
     def test_an_error_of_the_writer_loses_its_token(self):
         with self.assertRaises(vibe_sign_in.SignInError) as caught:
-            vibe_sign_in.write_token(self.fake_python(json.dumps({"error": f"bad {ID_TOKEN}"})), self.place)
+            vibe_sign_in.write_token(self.fake_python(json.dumps({"error": f"bad {PLANTED}"})), self.place)
         self.assertEqual(str(caught.exception), f"bad {SIGN_IN_REDACTED}")
 
     def test_one_writer_at_a_time_on_the_host_and_none_for_a_session_that_ended(self):
@@ -320,7 +320,7 @@ class WriteTokenTest(unittest.TestCase):
         for pipe in (ready, go, done):
             os.mkfifo(pipe)
         python = self.tmp / "python-fake"
-        python.write_text(f"#!/bin/sh\ncat > /dev/null\necho {ID_TOKEN} >&2\necho up > {ready}\nread -r _ < {go}\necho saved > {done}\n")
+        python.write_text(f"#!/bin/sh\ncat > /dev/null\necho {PLANTED} >&2\necho up > {ready}\nread -r _ < {go}\necho saved > {done}\n")
         python.chmod(0o755)
         code = "import sys; sys.path.insert(0, sys.argv[1]); from pipeline import vibe_sign_in; vibe_sign_in.write_token((sys.argv[2],), sys.argv[3])"
         argv = [sys.executable, "-I", "-c", code, TOOLS, *self.vibe(python), self.place]
@@ -338,7 +338,7 @@ class WriteTokenTest(unittest.TestCase):
             assert driver.stderr is not None
             err = driver.stderr.read()
         self.assertIn("KeyboardInterrupt", err)
-        self.assertNotIn(ID_TOKEN, err)
+        self.assertNotIn(PLANTED, err)
 
     def test_an_interrupted_call_does_not_kill_the_writer(self):
         started, go, saved = self.tmp / "started", self.tmp / "go", self.tmp / "saved"
@@ -454,18 +454,18 @@ class KeptTest(unittest.TestCase):
 
 class RedactTest(unittest.TestCase):
     def test_a_token_that_was_cut_is_taken_out_too(self):
-        head, payload, _ = ID_TOKEN.split(".")
-        for part in (ID_TOKEN, f"{head}.{payload}", f"{head}.{payload[:5]}", f"{head}.", head):
+        head, payload, _ = PLANTED.split(".")
+        for part in (PLANTED, f"{head}.{payload}", f"{head}.{payload[:5]}", f"{head}.", head):
             self.assertEqual(vibe_sign_in.redacted(f"a {part} b"), f"a {SIGN_IN_REDACTED} b")
-        self.assertEqual(vibe_sign_in.redacted({"k": [f"x{ID_TOKEN}", 1, None]}), {"k": [f"x{SIGN_IN_REDACTED}", 1, None]})
+        self.assertEqual(vibe_sign_in.redacted({"k": [f"x{PLANTED}", 1, None]}), {"k": [f"x{SIGN_IN_REDACTED}", 1, None]})
 
     def test_a_link_is_not_followed(self):
         folder = tracked_mkdtemp()
         real, link = Path(folder, "real"), Path(folder, "link")
-        real.write_text(ID_TOKEN)
+        real.write_text(PLANTED)
         link.symlink_to(real)
         vibe_sign_in.redact_file(str(link))
-        self.assertEqual(real.read_text(), ID_TOKEN)
+        self.assertEqual(real.read_text(), PLANTED)
         vibe_sign_in.redact_file(str(real))
         self.assertEqual(real.read_text(), SIGN_IN_REDACTED)
 
@@ -542,15 +542,15 @@ class RunTest(unittest.TestCase):
         (signed_in(self.home) / ".env").write_text("MISTRAL_API_KEY=fake\n")
         res = self.run_vibe()
         seen = json.loads((self.tmp / "seen").read_text())
-        self.assertNotIn(ID_TOKEN, json.dumps(seen))
+        self.assertNotIn(PLANTED, json.dumps(seen))
         self.assertIn(SIGN_IN_TOKENS, seen["home"])
         self.assertNotIn(".env", seen["home"], "Vibe does not use the key beside a sign-in, so the session does not get it")
         self.assertEqual((res["clean_failure"], res["result"]), (False, f"ok {SIGN_IN_REDACTED}"))
         self.assertEqual(len(res["refused"]), 1)
-        self.assertNotIn(ID_TOKEN, json.dumps(res))
+        self.assertNotIn(PLANTED, json.dumps(res))
         self.assertEqual(self.report.read_text(), f"VERDICT: DONE\n{SIGN_IN_REDACTED}\n")
         self.assertEqual((self.tmp / "output").read_text(), SIGN_IN_REDACTED)
-        left = [p for p in self.tmp.rglob("*") if p.is_file() and ID_TOKEN in p.read_text(errors="replace")]
+        left = [p for p in self.tmp.rglob("*") if p.is_file() and PLANTED in p.read_text(errors="replace")]
         self.assertEqual(left, [self.home / ".vibe" / SIGN_IN_TOKENS], "only the file of the user's own Vibe")
 
     def test_a_token_that_ended_during_the_session_is_a_clean_failure_of_its_own_kind(self):
@@ -558,7 +558,7 @@ class RunTest(unittest.TestCase):
         res = self.run_vibe("crash", partial(put_token, life=-1))
         self.assertEqual((res["clean_failure"], res["failure_kind"]), (True, "sign_in"))
         self.assertIn("expired while the session ran", res["error"])
-        self.assertNotIn(ID_TOKEN, json.dumps(res))
+        self.assertNotIn(PLANTED, json.dumps(res))
 
     def test_an_error_text_is_cleaned_before_it_is_cut(self):
         signed_in(self.home)
@@ -653,7 +653,7 @@ class SandboxedTest(TreeCase):
             out, _ = self.inside(
                 f"cat {self.token}; echo; ls -A {self.home}/.vibe; cat {self.home}/.vibe/*; grep -rs -e {REFRESH} -e {ACCESS} {self.home} {self.root} /tmp /proc/1/root{self.home}"
             )
-        self.assertIn(ID_TOKEN, out)
+        self.assertIn(PLANTED, out)
         for secret in (REFRESH, ACCESS):
             self.assertNotIn(secret, out)
         self.assertNotIn(SIGN_IN_TOKENS, out)

@@ -23,7 +23,7 @@ from pipeline.verdicts import BLOCKED, DONE, FAIL
 from tests.support.tmpdirs import tracked_mkdtemp
 from tests.support.vibe_home import without_sign_in
 
-SECRET = "opaque-refresh-value"
+PLANTED = "-".join(("opaque", "fake", "value"))  # made up; no known form, so only the hiding can keep it out
 BOXED = unittest.skipUnless(sandbox_host.host().state == sandbox_host.BOXED, "this host starts no sandbox")
 
 
@@ -32,7 +32,7 @@ class HideTest(unittest.TestCase):
         self.home = Path(without_sign_in(self))
         self.store = self.home / ".vibe" / "oidc_tokens.json"
         self.store.parent.mkdir()
-        self.store.write_text(SECRET)
+        self.store.write_text(PLANTED)
         self.cwd = tracked_mkdtemp()
         gate_hide._works.cache_clear()
         self.addCleanup(gate_hide._works.cache_clear)
@@ -48,13 +48,13 @@ class HideTest(unittest.TestCase):
         verdict, note = testrun._run_line(self.cwd, line, testrun._run_group, gate_slots.Slots(0))
         self.assertEqual(verdict, FAIL)
         self.assertIn("FileNotFoundError", note)
-        self.assertNotIn(SECRET, note)
-        self.assertEqual(self.store.read_text(), SECRET)
+        self.assertNotIn(PLANTED, note)
+        self.assertEqual(self.store.read_text(), PLANTED)
 
     @BOXED
     def test_only_the_sign_in_folders_are_hidden(self):
         own = Path(tracked_mkdtemp())
-        (own / "oidc_tokens.json").write_text(SECRET)
+        (own / "oidc_tokens.json").write_text(PLANTED)
         (self.home / "other").write_text("seen")
         with mock.patch.dict(os.environ, {ENV_SIGN_IN_HOME: str(own)}):
             runs = self.both(["sh", "-c", f"cat {self.store} {own}/oidc_tokens.json; cat ~/other; pwd; touch here; exit 7"])
