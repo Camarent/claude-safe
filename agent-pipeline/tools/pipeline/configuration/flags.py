@@ -46,6 +46,9 @@ QRUN_PIPE_TAIL: tuple[str, ...] = (
     "tail",
     "wc",
 )  # the only command that may end a pipe after qrun (`cs-qrun -- x | tail -5`): it only trims or counts the output (pipeline/qrun_chain.py pipe_tail_ok)
+QRUN_STATUS_WORDS = frozenset(
+    {"true", "false", ":", "exit", "return", "exec", "trap", "kill", "set", "eval", "then", "else", "elif", "fi", "do", "done", "esac"}
+)  # shell words that may not follow a qrun call: they set the exit status, end the shell, run text the guard does not read, or belong to a compound whose output may go elsewhere (pipeline/qrun_chain.py plain_part)
 QRUN_HEAD_WRAPPERS = frozenset(
     {"env", "nohup", "time", "exec", "command", "nice", "builtin"}
 )  # words dropped before the command head (pipeline/qrun_chain.py strip_prefix); `timeout DURATION` is handled apart
@@ -57,10 +60,18 @@ SED_PRINT_ALLOW = (
     "sed -n *"  # `sed -n 'A,Bp' file` only: cmd_guard denies every other sed form (-i, -e, -f, w/e/r commands) before it runs; owner decision 2026-11-17
 )
 SED_ADDR = r"(?:\d+(?:~\d+)?|\$|/[^/$`\\*?\[\]{}()|&;<>'\"\n]*/)"  # one sed address: line N, step N~M, last line $, or /regex/ (no shell-expanded or glob or newline characters in the regex: a `$(...)` or backtick would run before sed)
-SED_PRINT_CMD = rf"(?:{SED_ADDR}(?:,{SED_ADDR})?)?p"  # one sed command allowed: print the addressed lines (no address = all lines)
-SED_PRINT_SCRIPT = (
-    rf"{SED_PRINT_CMD}(?:[;\n]{SED_PRINT_CMD})*"  # a sed script: print commands joined by ; or a newline (SED_ADDR has no ; or newline, so the split is exact)
-)
+SED_QUOTED_ADDR = r"(?:\d+(?:~\d+)?|\$|/(?:[^/\\\n]|\\[^\n])*/I?)"  # the same with any regex: only for a command in which the shell expands nothing
+
+
+def _sed_print_script(addr: str) -> str:
+    """-> the pattern of a sed script that only reads: print commands joined by ; or a newline, each with one or two addresses ADDR (the second also as
+    `+N` or `~N`) or none, and each `p` or a block `{...}` that holds only `p` and `d` commands. ADDR takes a whole regex, so a ; inside one joins nothing."""
+    span = rf"(?:{addr}(?:,(?:{addr}|[+~]\d+))? ?)?"
+    return rf"{span}(?:p|{{{span}[pd](?:[;\n]{span}[pd])*}})(?:[;\n]{span}(?:p|{{{span}[pd](?:[;\n]{span}[pd])*}}))*"
+
+
+SED_PRINT_SCRIPT = _sed_print_script(SED_ADDR)  # also safe without quotes
+SED_QUOTED_SCRIPT = _sed_print_script(SED_QUOTED_ADDR)
 BUSY_LOOP_NOOP = frozenset(
     {":", "true", "continue"}
 )  # shell words that do no work: a loop whose body holds only these (and nothing else) spins the CPU; cmd_guard_rules.busy_loop_why denies it

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """cmd_guard: PreToolUse hook for Bash. Denies four always-wrong command shapes with a clear message (rule 4 is rewritten when that is safe).
 
-1. A pipe, `||`, `;` or newline AFTER `qrun.py` (the pipe returns the other command's status and hides a red or empty run; a second
-   command runs outside qrun). `&&` is fine when the next segment is itself a qrun call (a chain of qruns keeps the exit status honest) or a read-only command (configuration QRUN_CHAIN_READ_ONLY). A `cd dir && python3 -I qrun.py -- cmd` prefix is fine. `sh -c '...'` / `bash -c "..."` bodies are checked too.
+1. What hides or changes the result of a `qrun.py` call: a pipe (except one last pipe into QRUN_PIPE_TAIL), `||`, `&`, a `{...}` or `(...)` group,
+   a part that sets or reads the exit status (QRUN_STATUS_WORDS, `$?`), a part with a redirect or a substitution, and a `;` or newline after a run whose
+   output goes to a file (then neither the output nor the exit status shows). Plain sequencing is fine (`;`, `&&`, newline): qrun prints
+   `FAIL exit N` itself. `sh -c '...'` / `bash -c "..."` bodies are checked too.
 2. An `env`, `VAR=value` or `export` before a test command (qrun.py, node --test, pytest, cargo test, npm test, ctest, make test ...; list = configuration TEST_RUNNERS or the setting `test_runners`), also behind `timeout N`:
    headless agents are denied anyway and qrun injects the test env itself.
 
@@ -48,19 +50,17 @@ try:
     )
     from pipeline.configuration import (
         CLEANUP_WT_DIR,
-        QRUN_CHAIN_READ_ONLY,
         QRUN_PATTERN,
         QRUN_PIPE_TAIL,
         SERVE_HOST,
         TOOLS_DIR,
     )
-    from pipeline.qrun_chain import REDIRECT, SUBSTITUTION, is_qrun, pipe_tail_ok, read_only_tail, strip_prefix
+    from pipeline.qrun_chain import REDIRECT, SUBSTITUTION, is_qrun, pipe_tail_ok, plain_part, strip_prefix
     from pipeline.shellwords import join_continuations, quote_masked, split_commands, strip_heredocs
 except ImportError as err:  # fail closed: the guard cannot split commands, so it denies them all with a clear reason
     IMPORT_FAILURE = f"cmd_guard: cannot import the pipeline package ({err}); every Bash command is denied until it imports again. Restore the tools directory."
     QRUN_PATTERN = r"(?:python3?\s+(?:-\w+\s+)*)?[\"']?\S*qrun\.py[\"']?|(?:\S*/)?cs-qrun"  # placeholder, never used for a verdict
     SERVE_HOST = "127.0.0.1"
-    QRUN_CHAIN_READ_ONLY = ()  # placeholder: verdict() denies everything first
     QRUN_PIPE_TAIL = ()  # placeholder: verdict() denies everything first
     SUBSTITUTION = re.compile(r"(?!)")  # placeholder: never matches, verdict() denies everything first
     REDIRECT = re.compile(r"(?!)")  # placeholder, same reason
@@ -71,7 +71,7 @@ except ImportError as err:  # fail closed: the guard cannot split commands, so i
         """Placeholder used only when pipeline.qrun_chain cannot be imported (verdict() denies first)."""
         return False
 
-    def read_only_tail(head: str, text: str) -> bool:
+    def plain_part(head: str, text: str) -> bool:
         """Placeholder used only when pipeline.qrun_chain cannot be imported (verdict() denies first)."""
         return False
 
@@ -161,20 +161,27 @@ def serve_why(seg):
 
 
 OPERATORS = re.compile(r"(\|\||&&|;|\||(?<![<>])&(?!>)|\n)")
+STREAM_JOIN = re.compile(r"\s\d?>&\d\b")  # `2>&1`: the output of the run still shows
 QRUN_MSG = (
     "Run `cs-qrun -- <command>` alone (a leading `cd dir &&` is fine): one qrun per Bash call. "
-    f"No pipe, `||`, `;`, `&` or newline after qrun.py, except one last pipe into {', '.join(QRUN_PIPE_TAIL)}: a pipe hides the test exit status (a red or empty run looks green) "
-    "and a second command runs outside qrun. To see the result, run the command bare and read the exit code. "
-    f"After qrun, `&&` is allowed only before another qrun call or a read-only command ({', '.join(QRUN_CHAIN_READ_ONLY)}). "
-    "qrun already trims the output."
+    f"This form hides the test result (a red or empty run looks green): no pipe except one last pipe into {', '.join(QRUN_PIPE_TAIL)}, no `||`, `&`, group or `$?`, "
+    "no redirect or `$(...)` in another part, no `;` after a run whose output goes to a file. "
+    "To see the result, run the command bare and read the exit code; qrun already trims the output and prints `FAIL exit N`."
 )
 
 
+def _in_group(segs, i):
+    """-> True when a `{` or `(` group opens at or before segment i: a pipe or redirect behind the group would take the output of the run."""
+    return any(seg.lstrip().startswith(("{", "(")) for seg in segs[: i + 1])
+
+
 def _chain_ok(segs, ops, i):
-    """-> True when every segment after qrun segment i is joined by `&&` and is another qrun call or one simple read-only command,
-    or is the last segment, joined by one `|`, and a pipe_tail_ok command (`| tail -5`: it only trims or counts the output).
+    """-> True when nothing after qrun segment i hides or changes the result of the run: every segment is joined by `&&`, `;` or a newline and is another
+    qrun call or a plain_part, or is the last segment, joined by one `|`, and a pipe_tail_ok command (`| tail -5`: it only trims or counts the output).
+    `;` and a newline need a run that is in no group and keeps its output in the reply.
     A blank segment is ignored only after a newline: after `&` (background) or `&&` it is a deny."""
     last = len(segs) - 1
+    sequence = {"&&"} if _in_group(segs, i) or REDIRECT.search(STREAM_JOIN.sub(" ", segs[i])) else {"&&", ";", "\n"}
     for k, (op, seg) in enumerate(zip(ops[i:], segs[i + 1 :], strict=True), start=i + 1):  # equal length: one op before each later segment
         if not seg.strip() and op == "\n":
             continue
@@ -182,18 +189,20 @@ def _chain_ok(segs, ops, i):
             if k != i + 1 or k != last or not pipe_tail_ok(parse(seg)[1], seg):
                 return False
             continue
-        if op != "&&":
+        if op == ";" and not seg.strip() and k == last:
+            continue  # `cs-qrun -- x;`
+        if op not in sequence:
             return False
         if is_qrun(parse(seg)[1]):
             if SUBSTITUTION.search(seg):
                 return False
-        elif not read_only_tail(parse(seg)[1], seg):
+        elif not plain_part(parse(seg)[1], BENIGN_REDIRECT.sub(" ", seg)):
             return False
     return True
 
 
 def qrun_why(text):
-    """-> deny reason when a qrun call is followed by anything but `&&` before another qrun call or a read-only command, else ''."""
+    """-> deny reason when something after a qrun call hides or changes its result (_chain_ok), else ''."""
     parts = OPERATORS.split(text)
     segs, ops = parts[0::2], parts[1::2]
     for i, seg in enumerate(segs):

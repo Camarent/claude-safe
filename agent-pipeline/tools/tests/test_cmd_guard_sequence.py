@@ -1,0 +1,105 @@
+"""cmd_guard, commands around a qrun call: plain sequencing passes, and each form that hides or changes the result of the run is refused."""
+
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import cmd_guard
+
+RUN = "cs-qrun -- scripts/dev.sh test"
+RUN_FORMS = (RUN, "python3 -I /opt/tools/qrun.py -- pytest", "/opt/bin/cs-qrun -- pytest", "nice cs-qrun -- pytest", "timeout 5 cs-qrun -- pytest")
+
+HIDES = (  # what follows the run, or stands around it
+    "{run} | grep ok",
+    "{run} | tee log",
+    "{run} 2>&1 | grep ok",
+    "{run} | tail -5; ls",
+    "{run} | tail -5 | grep ok",
+    "{run}\n| grep ok",
+    "{run} || true",
+    "{run} || echo failed",
+    "{run}; ls || true",
+    "{run} && ls || true",
+    "{run} &",
+    "{run} & ls",
+    "{run}; tail -f log &",
+    "{run}; true",
+    "{run}; :",
+    "{run}; exit 0",
+    "{run}\nexit 0",
+    "{run}; /bin/true",
+    "{run}; command true",
+    "{run}; rc=$?",
+    "{run}; echo $?",
+    "{run}; test $? -lt 9",
+    '{run}; echo "${{PIPESTATUS[0]}}"',
+    "{run} > /dev/null; echo ok",
+    "{run} > out.txt; echo ok",
+    "{run} &> out.txt\necho ok",
+    "{run} 2>&1 > out.txt && ls; echo ok",
+    "{run} >/dev/null 2>&1; git status --short",
+    "{{ {run}; echo a; }} | grep a",
+    "{{ {run}; echo a; }} > out.txt",
+    "({run}; echo a) > out.txt",
+    "(ls; {run}; echo a) > out.txt",
+    "for i in 1 2; do ls; {run}; done > /dev/null",
+    "if ls; then ls; {run}; fi >/dev/null",
+    "{run} 2>/dev/null; ls",
+    "{run}; ls $(rm -rf d)",
+    "{run}; ls `rm -rf d`",
+    "git status; {run} | grep ok",
+    "{run}; {run} | grep ok",
+)
+SEQUENCES = (
+    "{run}; git status --short",
+    "{run} && git status --short",
+    "{run}\ngit status --short",
+    "{run}; git log --oneline -1; git diff --stat",
+    "{run}; {run}",
+    "{run}; wc -l a.py",
+    "{run}; echo ---; {run}",
+    "git status --short; {run}",
+    "cd d && {run}; ls",
+    "{run} 2>&1; git status --short",
+    "{run}; ls d 2>/dev/null",
+    "{run} > out.txt",
+    "{run} | tail -5",
+)
+
+
+class SequenceTest(unittest.TestCase):
+    def test_what_hides_or_changes_the_result_is_refused(self):
+        for run in RUN_FORMS:
+            for form in HIDES:
+                cmd = form.format(run=run)
+                with self.subTest(cmd):
+                    self.assertEqual(cmd_guard.verdict_rule(cmd)[0], "qrun")
+
+    def test_the_same_forms_inside_a_shell_body_are_refused(self):
+        for shell in ("bash -c '{}'", "sh -lc '{}'", "env bash -c '{}'", "/bin/bash -c '{}'", "ls; bash -c '{}'"):
+            for form in HIDES:
+                cmd = shell.format(form.format(run=RUN))
+                with self.subTest(cmd):
+                    self.assertEqual(cmd_guard.verdict_rule(cmd)[0], "qrun")
+
+    def test_plain_sequencing_passes(self):
+        for run in RUN_FORMS:
+            for form in SEQUENCES:
+                cmd = form.format(run=run)
+                with self.subTest(cmd):
+                    self.assertEqual(cmd_guard.verdict(cmd), "")
+
+    def test_another_rule_still_judges_what_follows_the_run(self):
+        self.assertEqual(cmd_guard.verdict_rule(f"{RUN}; cd /w/x && git status")[0], "cd_git")
+        self.assertEqual(cmd_guard.verdict_rule(f"{RUN}; sed -n '1w x' f")[0], "sed")
+        self.assertIn("env", cmd_guard.verdict(f"{RUN}; X=1 pytest"))
+
+    def test_the_text_still_says_alone_and_names_what_is_refused(self):
+        why = cmd_guard.verdict(f"{RUN} | grep ok")
+        self.assertIn("alone", why)
+        self.assertIn("hides", why)
+
+
+if __name__ == "__main__":
+    unittest.main()
