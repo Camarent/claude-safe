@@ -88,8 +88,16 @@ class NumbersTest(unittest.TestCase):
         got = exam_session_numbers.numbers(sessions)
         self.assertEqual((got["sessions"], got["entries"], got["usd_per_entry"], got["usd_most"], got["missed"]), (3, 3, 0.53, 0.7, 1))
         self.assertEqual(got["fixes_by_place"], {"1": {"looks": 3, "fixes": 1}, "2": {"looks": 1, "fixes": 0}})
+        self.assertEqual((got["answers_per_entry_median"], got["answers_per_entry_all_looks"]), (10, 13.3))
+        self.assertEqual(exam_session_numbers.numbers(sessions[:1])["answers_per_entry_all_looks"], 10)
         said = exam_session_numbers.line(got)
-        for text in ("$0.53 per entry with reruns (most $0.70)", "end context 100k (most 100k)", "1 missed", "1 of 3 at place 1, 0 of 1 at place 2"):
+        for text in (
+            "$0.53 per entry with reruns (most $0.70)",
+            "end context 100k (most 100k)",
+            "answers per entry 10.0 a look, 13.3 with reruns",
+            "1 missed",
+            "1 of 3 at place 1, 0 of 1 at place 2",
+        ):
             self.assertIn(text, said)
 
     def test_no_such_session_is_no_line(self):
