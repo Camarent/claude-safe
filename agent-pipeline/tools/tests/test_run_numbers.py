@@ -69,8 +69,8 @@ EVENTS = [
 METRICS = [
     session("plan", "architect", "sonnet", 0.5, verdict="ESCALATE"),
     session("plan-opus", "architect", "opus", 4.0, verdict="DONE"),
-    session("a1", "dev", "haiku", 0.1, sid="dev-one"),
-    session("a3", "dev", "haiku", 0.2, sid="dev-two"),
+    session("a1", "dev", "haiku", 0.1, sid="dev-one", provider_skipped="vibe"),
+    session("a3", "dev", "haiku", 0.2, sid="dev-two", provider_skipped="vibe"),
     session("a10", "dev", "sonnet", 0.3, provider="vibe"),
     session("a5", "reviewer", "sonnet", 0.4),
     session("a6", "script", None, 0),
@@ -140,6 +140,12 @@ class RunNumbersTest(unittest.TestCase):
             },
         )
         self.assertEqual(list(cost["by_model"]), ["opus", "fixer, model not recorded", "sonnet", "haiku", "sonnet on vibe"])
+
+    def test_sessions_skipped_at_a_usage_limit_are_counted_by_provider(self):
+        self.assertEqual(self.found["skipped_at_usage_limit"], {"vibe": 2})
+        folder = Path(tracked_mkdtemp())
+        out, _ = self.printed(write_stage(folder / ".work" / "demo"))
+        self.assertRegex(out, r"Skipped at a usage limit(.|\n)*vibe\W+2 sessions")
 
     def test_time_counts_finished_steps_and_the_share_with_two_tasks(self):
         self.assertEqual(self.found["time"]["wall_hours"], round(100 / 60, 2))

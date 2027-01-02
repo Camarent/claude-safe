@@ -4,14 +4,15 @@ in a record beside it (red_record.py) for the steps that act on it."""
 
 import os
 import re
+import shlex
 import subprocess
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from . import gate_slots, red_allowance, red_record, worktree_base, worktree_marks
+from . import gate_hide, gate_slots, red_allowance, red_record, worktree_base, worktree_marks
 from .changed_select import BLOCKED_EXIT
-from .configuration import FAIL, TEST_TIMEOUT_EXIT, WORK_DIR, project, test_env
+from .configuration import DRYRUN_SHELL, FAIL, TEST_TIMEOUT_EXIT, WORK_DIR, project, test_env
 from .configuration.red_brief import (
     RED_COMPARE_LIMIT_S,
     RED_ELSEWHERE,
@@ -59,6 +60,13 @@ def _keys(names, lines) -> dict[str, str]:
     return {name: name for name in names} or {NUMBER_RE.sub("", line): line for line in lines}
 
 
+def _hidden(cmd: str, wt: str, d: str) -> str:
+    """-> the shell line that runs CMD in WT, a checkout of the project in D, as the gate steps run it: with the sign-in folders hidden (gate_hide)."""
+    argv = [*DRYRUN_SHELL, cmd]
+    words = gate_hide.words(argv, wt, folder=d)
+    return cmd if words == argv else shlex.join(words)
+
+
 def _outputs(job: _Job, tools: Tools, until: float, ref: str, cmds: list[str]) -> dict[str, tuple[int, str]]:
     """-> {command: (exit, output)} of CMDS in a throwaway checkout of REF, its setup included before UNTIL; a command with no slot or no time left
     gets TEST_TIMEOUT_EXIT."""
@@ -71,7 +79,8 @@ def _outputs(job: _Job, tools: Tools, until: float, ref: str, cmds: list[str]) -
             wait = gate_slots.WaitBudget(max(0.0, until - tools.clock()))
             with gate_slots.held(job.slots.normal, heavy_n=job.slots.heavy, budget=wait) as got:
                 left = until - tools.clock()
-                out[cmd] = tools.run(wt, cmd, env, left) if got and left > 0 else (TEST_TIMEOUT_EXIT, "")
+                code, output = tools.run(wt, _hidden(cmd, wt, job.d), env, left) if got and left > 0 else (TEST_TIMEOUT_EXIT, "")
+            out[cmd] = (code, gate_hide.masked(output))  # like the red report it is compared with
     return out
 
 

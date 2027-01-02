@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
-from pipeline import gate_mode, gate_record, gate_timing, pipeline_moved
+from pipeline import gate_hide, gate_mode, gate_record, gate_timing, pipeline_moved
 from pipeline.configuration import (
     DONE,
     ENV_GATE_KIND,
@@ -103,6 +103,16 @@ def run_group(cmd, **kw):
     return subprocess.CompletedProcess(cmd, p.returncode, out, err)
 
 
+def run_gate(cmd, **kw):
+    """run_group for a gate command, which runs code of the project: the sign-in folders of the host are hidden, and its output is masked (gate_hide)."""
+    try:
+        done = run_group(gate_hide.words(cmd, kw.get("cwd"), kw.get("env")), **kw)
+    except subprocess.TimeoutExpired as e:
+        e.cmd = cmd  # the error names the command of the gate
+        raise
+    return subprocess.CompletedProcess(cmd, done.returncode, gate_hide.masked(done.stdout), gate_hide.masked(done.stderr))
+
+
 def _fetch_failed(rc, text):
     """True when a red gate's output shows a network/db fetch failure (cargo-audit advisory-db), not a real finding."""
     from pipeline.configuration import FETCH_FAIL_MARKS
@@ -177,7 +187,7 @@ def _units(cmds, groups):
     return units
 
 
-def run_all(cmds, repo, env, runner=run_group, groups=None, workspace=None):
+def run_all(cmds, repo, env, runner=run_gate, groups=None, workspace=None):
     """-> [(cmd, returncode, seconds, qrun text)] in config order. Every command runs, red or not, so the report lists all reds together (`report`
     names the gates). Commands in the same GROUPS ({cmd: group}) entry run concurrently; output is collected per command, so results stay deterministic.
     WORKSPACE: the project folder whose limits hold; None = the settings of the cwd, and the group size of the workspace REPO is in."""
@@ -263,7 +273,7 @@ def _second_result(first, second, repo, before):
     return second
 
 
-def rerun_red(results, repo, env, before, groups=None, runner=run_group):
+def rerun_red(results, repo, env, before, groups=None, runner=run_gate):
     """-> (results, flaky commands). Each red command runs once more in REPO, unchanged; a timeout or `cannot run` (WARN_BAD_RC) never does. Green then is
     a flake, and every gate after it runs again too: its first run may have read what the red run left behind. The last run of a command counts, with its
     seconds. A green rerun is no proof, and the command stays red, when the files are not as in BEFORE (gate_record.tree_state)."""
@@ -279,7 +289,7 @@ def rerun_red(results, repo, env, before, groups=None, runner=run_group):
     return last, flaky
 
 
-def run_gates(cfg, cmds, repo, env, groups=None, runner=run_group):
+def run_gates(cfg, cmds, repo, env, groups=None, runner=run_gate):
     """-> (results, flaky commands) of the gate commands CMDS in REPO: run_all, then rerun_red unless the project turned `gate_flake_rerun` off.
     The exit codes alone decide."""
     if not cfg.get(GATE_FLAKE_RERUN_KEY, True):
@@ -340,7 +350,7 @@ def _run_final_gates(a, cfg, repo, cmds, gates) -> tuple[list[tuple], list[str]]
             os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG), GATE_KIND_FULL, results, gates, marks=marks_of(flaky), limits=cfg[GATE_TIME_WARN_KEY]
         ):
             print(w, file=sys.stderr)  # a slow gate is a warning line; the report and the exit code stay as they are
-    return results, flaky_lines(flaky, gates)
+    return results, [*flaky_lines(flaky, gates), *filter(None, (gate_hide.note(repo),))]
 
 
 def _lines(a, cfg, repo) -> tuple[list[tuple], list[str]]:
@@ -370,6 +380,7 @@ def _verify(a) -> str:
     if verdict or a.lines_only:  # CI ran the gates, not the Test lines
         results, notes = _lines(a, cfg, repo)
         head = report(results) if results else f"VERDICT: {DONE}"
+        notes = [*notes, *filter(None, (gate_hide.note(repo) if results else "",))]
         return "\n".join([head, *([ci_text] if ci_text else []), *notes])
     cmds = commands(cfg, merge=True, final=True)
     if not cmds and ci_text:  # there is no code to fix: the lead must see why CI gave no answer

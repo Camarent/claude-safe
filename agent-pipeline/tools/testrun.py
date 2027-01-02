@@ -24,6 +24,7 @@ from pipeline import (
     dev_gate_audit,
     file_commands,
     gate_artifacts,
+    gate_hide,
     gate_paths,
     gate_record,
     gate_secrets,
@@ -59,12 +60,8 @@ from pipeline.configuration import (
     DONE,
     FAIL,
     GATE_ARTIFACT_LINE,
-    GATE_HEAVY_SLOTS_DEFAULT,
-    GATE_HEAVY_SLOTS_KEY,
     GATE_NOT_START_MARK,
     GATE_NOT_START_RC,
-    GATE_SLOTS_DEFAULT,
-    GATE_SLOTS_KEY,
     GATE_TEST_WORKERS_MIN,
     GATE_TIMEOUT_S,
     NO_TEST_NOTE,
@@ -85,6 +82,7 @@ from pipeline.configuration import (
 from pipeline.configuration.pr_gates import CACHED_GREEN_NOTE
 from pipeline.configuration.red_brief import RED_RECORD_FLAG
 from pipeline.empty_tests import empty_test_findings
+from pipeline.gate_slots import slots_of
 from pipeline.plan_check_task import LEAD_MARK, is_lead_verified
 from pipeline.plan_files import task_affected_tests, task_type_of
 from pipeline.plan_testcmd import bare_part
@@ -94,8 +92,6 @@ from pipeline.util import command_timeout, read_text
 TIMEOUT_S = GATE_TIMEOUT_S
 CLOCK = time.monotonic
 SCAN_NOTE_PREFIXES = ("secret scan error:", "gitleaks exit ")  # gate_secrets.scan_diff reports its own failures as lines of these forms: notes, never findings
-# a `Heavy: yes` line in the task brief: its gate runs take a heavy slot first (_slots_of)
-HEAVY_YES_RE = re.compile(r"^[ \t]*Heavy[ \t]*:[ \t]*yes\b", re.I | re.M)
 
 
 def _test_cmds(text, lead):
@@ -204,7 +200,7 @@ def job_base(cwd, d, stage):
 def gate_findings(cwd, d, stage):
     """Secret scan and path-dependent asserts of the task diff in cwd, against the job base -> finding lines and scanner note lines."""
     base = job_base(cwd, d, stage)
-    return gate_secrets.scan_diff(cwd, base) + gate_paths.path_dependent_tests(cwd, base)
+    return gate_secrets.scan_diff(cwd, base, strict=gitx.session_worked(cwd)) + gate_paths.path_dependent_tests(cwd, base)
 
 
 class _FileRun(NamedTuple):
@@ -247,6 +243,12 @@ def _gate(cwd, d, stage, scan):
     return [x for x in lines if not x.startswith(SCAN_NOTE_PREFIXES)], notes
 
 
+def _scanned(cwd, d, stage, scan):
+    """-> ((verdict, note) that ends the task or None, note lines) of _gate."""
+    findings, notes = _gate(cwd, d, stage, scan)
+    return gate_secrets.refusal(findings, notes, bool(notes) and gitx.session_worked(cwd)), notes
+
+
 def _affected_files(text, cwd="."):
     """-> (files to run, {path: reason} of the entries that exist but do not run, note) of the task's `Affected tests:` line (see affected_entry); the
     note counts the entries that name nothing in the tree."""
@@ -254,14 +256,6 @@ def _affected_files(text, cwd="."):
     gone = sum(not path for path, _why in entries)
     files = list(dict.fromkeys(path for path, why in entries if path and not why))
     return files, {path: why for path, why in entries if why}, not_run_note(gone) if gone else ""
-
-
-def slots_of(text, cfg) -> gate_slots.Slots:
-    """-> the slots the gate runs of one step take, with one new wait budget for all of them: call it once per step. A task is heavy when its brief has a `Heavy: yes` line; a heavy run takes one of the `gate_heavy_slots` heavy slots first, None when not heavy."""
-    heavy = bool(HEAVY_YES_RE.search(text))
-    slots = cfg.get(GATE_SLOTS_KEY)  # None: not set by the project, so the default is cut to the CPUs; a project count is kept
-    normal = gate_slots.fit_cpus(GATE_SLOTS_DEFAULT, os.cpu_count()) if slots is None else slots
-    return gate_slots.Slots(normal, cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT) if heavy else None)
 
 
 def _run_line(cwd, c, runner, slots, notes=None, files=None):
@@ -317,18 +311,19 @@ def _kill_group(pgid):
 
 
 def _run_group(argv, **kw):
-    """subprocess.run stand-in (keywords cwd, capture_output, text, errors, timeout): the command leads its own process group. A timeout or any interruption kills the group, reaps and re-raises; a normal exit kills the group too, so a stray child dies."""
+    """subprocess.run stand-in (keywords cwd, capture_output, text, errors, timeout): the command sees no sign-in folder, its output is masked (gate_hide), and it leads its own process group. A timeout or any interruption kills the group, reaps and re-raises; a normal exit kills the group too, so a stray child dies."""
     pipe = subprocess.PIPE if kw.pop("capture_output", False) else None
     timeout = kw.pop("timeout", None)
     env, started = kw.pop("env", None) or slow_suite.child_env(), time.monotonic()  # this runner writes the slow-pass row itself
-    with subprocess.Popen(argv, stdout=pipe, stderr=pipe, start_new_session=True, env=env, **kw) as proc:
+    with subprocess.Popen(gate_hide.words(argv, kw.get("cwd"), env), stdout=pipe, stderr=pipe, start_new_session=True, env=env, **kw) as proc:
+        proc.args = argv  # the error of a timeout names the Test line
         try:
             out, err = proc.communicate(timeout=timeout)
         finally:
             _kill_group(proc.pid)
     if proc.returncode == 0:
         slow_suite.note_step_pass(kw.get("cwd") or os.getcwd(), time.monotonic() - started)
-    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+    return subprocess.CompletedProcess(argv, proc.returncode, gate_hide.masked(out), gate_hide.masked(err))
 
 
 def _red_with_artifacts(red, cwd, d, stage, task, started, cfg):
@@ -349,6 +344,8 @@ def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=worktree_
         return refused
     cwd = workdir(d, stage, task)
     if not test_lines(text) and not lead_lines(text):  # nothing to verify the task with; its changed tests still run or are listed
+        if cwd and gitx.session_worked(cwd) and (refused := _scanned(cwd, d, stage, scan)[0]):
+            return refused
         red, notes = _extra_checks(cwd, d, stage, task, text, _FileRun(runner, slots_of(text, project(d)), _tree(cwd), [])) if cwd else (None, [])
         return red or (DONE, "\n".join([NO_TEST_NOTE, *notes]))
     if cwd is None:
@@ -380,9 +377,9 @@ def _run_lines(cwd, d, stage, task, text, runner, scan, diff_fn):
     cmds, leads = test_lines(text), lead_lines(text)
     cfg = project(d)
     slots = slots_of(text, cfg)
-    findings, gate_notes = _gate(cwd, d, stage, scan)
-    if findings:
-        return FAIL, "\n".join(["secret or path gate: findings in the task diff", *findings])
+    refused, gate_notes = _scanned(cwd, d, stage, scan)
+    if refused:
+        return refused
     tree = _tree(cwd)  # taken once, before any line runs: each line is keyed on the tree the dev left
     started = time.time()  # the gate artifacts are the files the Test lines write in the job worktree from here on
     red, skipped = _run_cmds(cwd, cmds, tree, runner, slots, cfg.get(TEST_ENV_KEY) or {})
@@ -473,7 +470,8 @@ def main(argv=None):
         return 0
     d = os.path.abspath(a.dir)
     v, note = run(a.stage, a.task, d)
-    print(f"VERDICT: {v}\n{red_origin.with_origin(v, note, (d, a.stage, a.task), slots_of(brief_text(d, a.stage, a.task), project(d)), a.origin)}")
+    note = red_origin.with_origin(v, note, (d, a.stage, a.task), slots_of(brief_text(d, a.stage, a.task), project(d)), a.origin)
+    print("\n".join(filter(None, (f"VERDICT: {v}\n{note}", gate_hide.note(a.dir)))))
     return 0
 
 

@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 if __name__ == "__main__":
+    from functools import partial
     from io import TextIOWrapper
     from pathlib import Path
 
@@ -23,6 +24,7 @@ if __name__ == "__main__":
         live_log,  # the tee of a run's output into its live log file (the run notice opens it for the first process)
         routed_session,  # the composition root: only a real run builds the routed session (Mistral for the routed roles)
         run_notice,  # the start and end message of every driver run; the composition root gives the real post and secrets path
+        vibe_sign_in,  # the browser sign-in of Mistral Vibe: only a real run renews the user's token
     )
     from pipeline.backlog_send import http_post
     from pipeline.cli_feature import add_feature_command
@@ -57,7 +59,12 @@ if __name__ == "__main__":
         runs = args[:1] and args[0] in WAVE_MODES and fixer_launch.DRY_RUN_FLAG not in args
         if (runs or early) and install_gate.enter(queue=not (early or os.environ.get(ENV_AGENT_SESSION))):
             driver_reexec.replace_process(sys.argv, os.environ)  # the tools changed after this process loaded them
-        code = main(extra_commands=(add_feature_command,), session=routed_session.session, host=Host(), reexec=driver_reexec.replace_process)
+        code = main(
+            extra_commands=(add_feature_command,),
+            session=partial(routed_session.session, sign_in=vibe_sign_in.kept),
+            host=Host(),
+            reexec=driver_reexec.replace_process,
+        )
         if code == EXIT_BLOCKED:  # the fixer off: no supervise reports the block, so this run does
             notify()
         return code

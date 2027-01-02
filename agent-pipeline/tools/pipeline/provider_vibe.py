@@ -3,13 +3,15 @@
 run(route, prompt, cwd, timeout, env_extra, agent_tools) starts the vibe command headless: the route limits, the enabled tools and
 the add-dirs of vibe_guard, and the job config that vibe_guard.confine writes (VIBE_HOME points at its dir). Transient failures (HTTP 429,
 5xx, a network drop) retry VIBE_RETRIES times, VIBE_BACKOFF_S apart. At most VIBE_MAX_PARALLEL vibe runs go at once.
-The API key is never read, passed or logged here: vibe takes it from its own environment.
+No credential is read, passed or logged here: vibe takes the API key from its own environment, and a run on the browser sign-in gets its
+short-lived token through the option sign_in (vibe_sign_in.kept).
 
 clean_failure True: the run failed with no work to judge (crash, retries spent, no export, config error); the caller may fall back.
 A time limit (exit 3, stopped 'time_limit') and a diff violation are not clean: the gates judge the work, not the exit code.
 """
 
 import collections
+import contextlib
 import functools
 import json
 import os
@@ -22,8 +24,8 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 
-from . import gitx, prices, vibe_guard, vibe_log
-from .agent_sandbox import Box, Start, output_files, starter, unboxed
+from . import gitx, prices, vibe_guard, vibe_log, vibe_sign_in
+from .agent_sandbox import Box, Start, output_files, report_files, starter, unboxed
 from .configuration import (
     BRIEF_TURNS_RE,
     ENV_AGENT_KIND,
@@ -43,25 +45,30 @@ from .configuration import (
     VIBE_REPORT_ONLY_CAP_S,
     VIBE_REPORT_ONLY_NOTE,
     VIBE_RETRIES,
-    VIBE_STOP_NOTICE,
     VIBE_TIME_CAP_S,
     VIBE_TURN_CAP_MARK,
+    VIBE_USAGE_LIMIT_MARK,
+    VIBE_USAGE_LIMIT_RE,
 )
 from .configuration.handoff import TASK_TEXT_MARK
+from .configuration.vibe_sign_in import SIGN_IN_ENV, SIGN_IN_FAILED_MARK, SIGN_IN_UNBOXED
 from .report_input import start_clean
 from .secret_mask import masked
 from .verdicts import has_bold_verdict_line
-from .vibe_confine import PATH_KEYS
+from .vibe_journal import ERROR_MAX, with_journal
 from .vibe_prompt import work_dirs
 
 PROMPT_FILE_NAME = "prompt.txt"  # the prompt file of one run, inside its temp output dir
 TIME_LIMIT_EXIT = 3  # vibe exit code of a session that hit its time limit
 TRANSIENT_RE = re.compile(r"\b(429|5\d\d)\b|rate.?limit|network|connection (?:reset|refused|error|aborted|dropped)", re.IGNORECASE)
 LP_CALL_RE = re.compile(r"^\s*lp\s+(?:nav|find)\b")
+USAGE_LIMIT = "usage_limit"  # the failure kind of a plan that is used up: provider_pause.py skips the provider for a while
 FAIL_KIND_PREFIXES = (  # (error text prefix, failure kind): the first match names why a clean failure failed; see failure_kind
     (VIBE_BLOCKED_MARK, "blocked"),
     (VIBE_TURN_CAP_MARK, VIBE_FAILURE_TURN_CAP),
+    (VIBE_USAGE_LIMIT_MARK, USAGE_LIMIT),
     ("vibe config:", "config"),
+    (SIGN_IN_FAILED_MARK, "sign_in"),
     ("vibe timed out", "cap_timeout"),
     ("vibe did not start", "no_start"),
     ("vibe transient failure", "transient"),
@@ -71,7 +78,6 @@ FAIL_KIND_PREFIXES = (  # (error text prefix, failure kind): the first match nam
 )
 FAIL_KIND_OTHER = "crash"  # a non-zero exit with stderr text that no prefix names
 SLOTS = threading.BoundedSemaphore(VIBE_MAX_PARALLEL)  # vibe runs at once, process-wide
-ERROR_MAX = 300  # chars of a vibe stderr kept in the error text
 
 
 def _work_root(read_dirs):
@@ -112,6 +118,7 @@ class VibeOptions:
     clock: Callable = time.monotonic
     environ: Mapping[str, str] = field(default_factory=lambda: os.environ)  # the environment the sandbox start is read from, under the run's own
     sandbox: Callable[[Box], AbstractContextManager[Start]] | None = None  # agent_sandbox.entered; None: no sandbox, the text guard bounds the session
+    sign_in: Callable[..., AbstractContextManager[vibe_sign_in.Token | None]] | None = None  # vibe_sign_in.kept; None: the run knows only the API key
 
 
 def _grants(agent_tools, read_dirs) -> list[str]:
@@ -171,71 +178,22 @@ def _run_once(cmd, route, prompt, cwd, timeout, env, grants, started=unboxed):
             err = f"vibe did not start: {e}"
         except RuntimeError as e:  # the sandbox could not be built, or the session left a branch that is not taken over
             rc, err = None, f"vibe sandbox: {e}"
-        return {"rc": rc, "err": err, "export": _with_journal(_read_export(outdir), journal), "seconds": round(time.monotonic() - start, 3)}
+        # before anything is cut: a token cut in two has no form to find
+        err, journal, export = vibe_sign_in.redacted((err, journal, _read_export(outdir)))
+        return {"rc": rc, "err": err, "export": with_journal(export, journal), "seconds": round(time.monotonic() - start, 3)}
 
 
-def _dict(value):
-    """-> VALUE when it is a dict, else {}."""
-    return value if isinstance(value, dict) else {}
-
-
-def _message_text(entry):
-    """-> the text of one assistant message entry (all its text parts joined)."""
-    return "".join(c.get("text", "") for c in entry.get("content") or [] if isinstance(c, dict))
-
-
-def _call_row(entry):
-    """-> the {tool, command, status, why} row of one effect entry; status is denied when the call was skipped or refused; why is the denial text (the error message, '' when none)."""
-    detail, state = _dict(entry.get("detail")), _dict(entry.get("state"))
-    error = _dict(state.get("error"))
-    denied = state.get("status") == "skipped" or error.get("code") == "tool_denied"
-    tool_input = _dict(detail.get("input"))
-    # a shell call keeps its command; a write call keeps its path (the first PATH_KEYS value that is set)
-    target = tool_input.get("command") or next((tool_input[k] for k in PATH_KEYS if tool_input.get(k)), "")
-    return {
-        "tool": str(detail.get("toolName", "?")),
-        "command": str(target),
-        "status": "denied" if denied else str(state.get("status", "")),
-        "why": str(error.get("message") or "")[:ERROR_MAX],
-    }
-
-
-def _journal(text):
-    """-> (final assistant text, tool call rows) of the stdout of `vibe --output json`: a JSON list of journal entries. Each effect entry is one tool call;
-    ("", []) when the text is not that list."""
-    try:
-        entries = json.loads(text)
-    except ValueError:
-        return "", []
-    if not isinstance(entries, list):
-        return "", []
-    final, calls = "", []
-    for e in (x for x in entries if isinstance(x, dict)):
-        if e.get("role") == "assistant" and e.get("type") == "message":
-            final = _message_text(e) or final
-        elif e.get("type") == "effect":
-            calls.append(_call_row(e))
-        elif e.get("type") == "notice" and str(e.get("message", "")).startswith(VIBE_STOP_NOTICE):
-            final = str(e["message"])[len(VIBE_STOP_NOTICE) :]  # a stop hook ended the run: its reason is the answer, whatever the model said before
-    return final, calls
-
-
-def _with_journal(export, journal):
-    """-> EXPORT with the result text and the tool calls of the stdout journal filled in where the export lacks them (the real export has neither)."""
-    if export is None:
-        return None
-    final, calls = _journal(journal)
-    out = dict(export)
-    if final and (not out.get("result") or final.startswith(VIBE_BLOCKED_MARK)):  # a stop hook's answer wins over any earlier text
-        out["result"] = final
-    if not out.get("tool_calls") and calls:
-        out["tool_calls"] = calls
-    return out
+def _usage_limit(res) -> str:
+    """-> the error of a run that ended because the usage of the plan is used up (VIBE_USAGE_LIMIT_RE), "" for any other. Vibe ends such a run with
+    a non-zero exit code and the text on stderr."""
+    ended = res["rc"] not in (None, 0, TIME_LIMIT_EXIT) or (res["rc"] == 0 and not (res["export"] or {}).get("result"))
+    found = re.search(VIBE_USAGE_LIMIT_RE, res["err"], re.IGNORECASE) if ended else None
+    return f"{VIBE_USAGE_LIMIT_MARK} {res['err'][max(found.start() - ERROR_MAX // 2, 0) :][:ERROR_MAX].strip()}" if found else ""
 
 
 def _is_transient(res):
-    """True for a failure a retry may fix: a non-time-limit exit whose stderr names HTTP 429, a 5xx or a network drop."""
-    return res["rc"] not in (None, 0, TIME_LIMIT_EXIT) and bool(TRANSIENT_RE.search(res["err"]))
+    """True for a failure a retry may fix: a non-time-limit exit whose stderr names HTTP 429, a 5xx or a network drop, and no used-up plan."""
+    return not _usage_limit(res) and res["rc"] not in (None, 0, TIME_LIMIT_EXIT) and bool(TRANSIENT_RE.search(res["err"]))
 
 
 def failure_kind(error) -> str:
@@ -311,6 +269,8 @@ def _failed_run(route, res, retries, shape):
     """The clean-failure _result for a last attempt RES that produced no export (transient, crash, no export), else None."""
     seconds, rc, export = res["seconds"], res["rc"], res["export"]
     err = masked(res["err"])[:ERROR_MAX]  # it goes into the log, and into the prompt of the session that follows
+    if limit := _usage_limit(res):
+        return _result(route, {}, seconds, masked(limit), True, "", shape)
     if _is_transient(res):
         return _result(route, {}, seconds, f"vibe transient failure after {retries} retries: {err}", True, "", shape)
     if rc is None or rc not in (0, TIME_LIMIT_EXIT):
@@ -362,7 +322,7 @@ def _no_verdict_reruns(out, spent, cap, plan_of, rerun_of, outcome_of):
     return out
 
 
-def _confine_for(cwd, home, env_extra, read_dirs, sandboxed, turns):
+def _confine_for(cwd, home, env_extra, read_dirs, sandboxed=False, signed_in=False, turns=0):
     """The confine config of one run (vibe_guard.confine): the private Vibe home file of the job, scratch dir, report and output
     paths from env_extra; TURNS: the turn cap it warns of."""
     return vibe_guard.confine(
@@ -371,7 +331,13 @@ def _confine_for(cwd, home, env_extra, read_dirs, sandboxed, turns):
         (env_extra or {}).get(ENV_SCRATCH_DIR),
         VIBE_MAX_DENIALS,
         VIBE_BLOCKED_MARK,
-        vibe_guard.OwnReport((env_extra or {}).get(ENV_REPORT_FILE, ""), (env_extra or {}).get(ENV_AGENT_KIND, ""), sandboxed, turns),
+        vibe_guard.OwnReport(
+            path=(env_extra or {}).get(ENV_REPORT_FILE, ""),
+            agent=(env_extra or {}).get(ENV_AGENT_KIND, ""),
+            sandboxed=sandboxed,
+            turns=turns,
+            signed_in=signed_in,
+        ),
         _work_root(read_dirs),
         output_files(env_extra),
     )
@@ -454,39 +420,64 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
     shape: the claude.usage of the caller (session.py session passes it); this module does not import claude, which imports it.
     base: the git base the job diff is checked against (vibe_guard.diff_check); None skips the check. vibe_cmd: the command, split (default VIBE_CMD).
     sleep, clock: the wait between retries and the clock the time cap counts by (injected by tests)."""
-    shape, read_dirs, sleep, clock = opts.shape, opts.read_dirs, opts.sleep, opts.clock
+    shape, read_dirs = opts.shape, opts.read_dirs
     cmd = tuple(opts.vibe_cmd) if opts.vibe_cmd is not None else tuple(VIBE_CMD.split())
     home = os.path.expanduser("~")
+    signed_in = vibe_sign_in.uses_sign_in(home)
+    if signed_in and opts.sandbox is None:  # the refresh token in the home folder would be open to it, whoever calls
+        return _result(route, {}, 0.0, f"{SIGN_IN_FAILED_MARK} {SIGN_IN_UNBOXED}", True, "", shape)
+    signed_in = signed_in and opts.sign_in is not None
     try:
-        config = _confine_for(cwd, home, env_extra, read_dirs, opts.sandbox is not None, route["max_turns"])
+        config = _confine_for(cwd, home, env_extra, read_dirs, opts.sandbox is not None, signed_in, route["max_turns"])
     except (OSError, ValueError) as e:
         return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)
     session_home = os.path.dirname(config)  # the private Vibe home of this run: config, hooks and the logs of the hooks
-    env = {**_vibe_env(), vibe_guard.VIBE_HOME_ENV: session_home, **(env_extra or {})}
-    reads = (read_dirs, vibe_guard.read_only_files(session_home, home))
-    started = starter(opts.sandbox, cmd, cwd, {**opts.environ, **env}, home, reads, (session_home, vibe_log.HOOK_LOGS), PROVIDER_API_HOSTS[VIBE_PROVIDER])
-    cap = min(timeout, VIBE_TIME_CAP_S)  # the time cap spans all attempts and backoffs: a run past it is killed (a timeout reruns on claude)
+    env = {**_vibe_env(), vibe_guard.VIBE_HOME_ENV: session_home, **(SIGN_IN_ENV if signed_in else {}), **(env_extra or {})}
+    reads = (read_dirs, vibe_guard.read_only_files(session_home, home, signed_in))
+    own, hosts = (session_home, vibe_log.HOOK_LOGS), PROVIDER_API_HOSTS[VIBE_PROVIDER]
+    started = starter(opts.sandbox, cmd, cwd, {**opts.environ, **env}, home, reads, own, hosts)
+    attempt_for = functools.partial(_attempt_for, cmd, route, cwd, env, _grants(agent_tools, read_dirs), started, env_extra)
+    try:
+        with opts.sign_in(cmd, home, session_home) if opts.sign_in and signed_in else contextlib.nullcontext() as token:
+            out = _session(route, prompt, cwd, min(timeout, VIBE_TIME_CAP_S), env_extra, opts, attempt_for)
+            expired = token.error() if token else ""
+        if expired and out["clean_failure"]:
+            out = {**out, "error": f"{expired} ({out['error']})", "failure_kind": failure_kind(expired)}
+        # the refused calls of the run in full, read before the home goes
+        return vibe_sign_in.redacted({**out, "refused": vibe_log.refused_calls(session_home)})
+    except vibe_sign_in.SignInError as e:
+        return _result(route, {}, 0.0, vibe_sign_in.failure(e), True, "", shape)
+    finally:
+        vibe_guard.remove_home(session_home)
 
-    def attempt_for(text):
-        def attempt(seconds):
-            start_clean(env_extra)
-            begun = time.time()
-            return {**_run_once(cmd, route, text, cwd, seconds, env=env, grants=_grants(agent_tools, read_dirs), started=started), "started": begun}
 
-        return attempt
+def _attempt_for(cmd, route, cwd, env, grants, started, env_extra, text):
+    """-> the function that runs one vibe process with the prompt TEXT for at most the seconds it is given.
+    No token stays in the reports and the listed outputs it wrote; what the sandbox brings out is clean already (agent_sandbox)."""
+
+    def attempt(seconds):
+        start_clean(env_extra)
+        begun = time.time()
+        try:
+            return {**_run_once(cmd, route, text, cwd, seconds, env=env, grants=grants, started=started), "started": begun}
+        finally:
+            for path in (*report_files(env_extra), *output_files(env_extra)):
+                vibe_sign_in.redact_file(path)
+
+    return attempt
+
+
+def _session(route, prompt, cwd, cap, env_extra, opts, attempt_for):
+    """The attempts of one run -> its usage dict. CAP: the seconds all attempts and backoffs may take: a run past it is killed (a timeout reruns on
+    claude); it is in the result as cap_s, to compare with its seconds. attempt_for(text): see _attempt_for."""
 
     def rerun_of(text, rerun_cap):
-        return _with_retries(attempt_for(text), VIBE_RETRIES, VIBE_BACKOFF_S, sleep, rerun_cap, clock)
+        return _with_retries(attempt_for(text), VIBE_RETRIES, VIBE_BACKOFF_S, opts.sleep, rerun_cap, opts.clock)
 
     def outcome_of(res):
         return {**_outcome(route, res, VIBE_RETRIES, cwd, opts, (env_extra or {}).get(ENV_REPORT_FILE, "")), "started": res["started"]}
 
-    try:
-        head_before = _head(cwd)
-        res = _with_retries(attempt_for(prompt), VIBE_RETRIES, VIBE_BACKOFF_S, sleep, cap, clock)
-        plan_of = functools.partial(_rerun_plan, cwd, head_before, prompt)
-        out = _no_verdict_reruns(outcome_of(res), res["seconds"], cap, plan_of, rerun_of, outcome_of)
-        # the kill cap of the run (a metrics field, to compare with its seconds) and its refused calls in full, read before the home goes
-        return {**out, "cap_s": cap, "refused": vibe_log.refused_calls(session_home)}
-    finally:
-        vibe_guard.remove_home(session_home)
+    head_before = _head(cwd)
+    res = rerun_of(prompt, cap)
+    plan_of = functools.partial(_rerun_plan, cwd, head_before, prompt)
+    return {**_no_verdict_reruns(outcome_of(res), res["seconds"], cap, plan_of, rerun_of, outcome_of), "cap_s": cap}

@@ -26,7 +26,19 @@ from dataclasses import dataclass, replace
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
 import testrun
 from audit import final_check
-from pipeline import ci_drift, gate_record, gate_slots, merge_commit, merged_tests, task_tree, worktree_base, worktree_marks, worktree_merge, worktree_refresh
+from pipeline import (
+    ci_drift,
+    gate_hide,
+    gate_record,
+    gate_slots,
+    merge_commit,
+    merged_tests,
+    task_tree,
+    worktree_base,
+    worktree_marks,
+    worktree_merge,
+    worktree_refresh,
+)
 from pipeline.configuration import (
     BATCH_KEY_PREFIX,
     BLOCKED,
@@ -140,7 +152,7 @@ def _task_red(run, results, env, lines) -> dict[str, bool]:
     if not red:
         return {}
     started = CLOCK()
-    runner, groups = run.runner or final_check.run_group, final_check.gate_groups(run.cfg, merge=True)
+    runner, groups = run.runner or final_check.run_gate, final_check.gate_groups(run.cfg, merge=True)
 
     def run_in(root, cmds):
         done = final_check.run_all(cmds, root, {**env, ENV_QRUN_NO_RECORD: "1"}, runner=runner, groups=groups)
@@ -265,6 +277,7 @@ def _ci_drift_step(a_dir, stage, tasks, cfg, lines):
 
 def _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines):
     """Run the merge gate commands of the merged tree, then the CI drift check, notes into LINES. -> (verdict, text) to stop with, else None."""
+    lines += filter(None, (gate_hide.note(repo),))
     cmds = final_check.commands(cfg, merge=True)  # the merge gate also runs `gates_merge`
     if not cmds:
         lines.append("no `checks.task` or `checks.merge` in pipeline.json: nothing was run")

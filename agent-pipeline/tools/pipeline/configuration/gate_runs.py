@@ -130,6 +130,13 @@ GITLEAKS_TOOL = "gitleaks"  # the secret scanner binary (gate_secrets.scan_diff)
 GITLEAKS_CLEAN_RC = 0  # gitleaks exit code: no leak found
 GITLEAKS_LEAKS_RC = 1  # gitleaks exit code: at least one leak found
 SECRET_SCAN_TIMEOUT_S = 120  # seconds for one gitleaks run over the task diff
+GATE_HIDDEN_DIRS = (".vibe",)  # home-relative folders with a sign-in: empty for every Test line and gate command, which run code a session wrote (gate_hide.py)
+GATE_HIDE_TIMEOUT_S = 10  # seconds the try of that may take before it counts as not usable on this host
+GATE_NOT_HIDDEN_NOTE = "sign-in not hidden ({why}): the Test lines and gate commands could read {folders}; to keep your own sign-in out of it, see "
+GATE_NOT_HIDDEN_NOTE += "`PIPELINE_VIBE_HOME` (vibe-sign-in.md of the pipeline docs)"
+GATE_NO_SANDBOX = "no sandbox here"  # the reasons in that line
+GATE_OWN_SANDBOX_BROWSER = "the project has browser tests, and a browser cannot start its own sandbox inside"
+GATE_OWN_SANDBOX_PIPELINE = "the sandbox tests of the pipeline cannot start one inside"
 
 GATE_REUSE_KEY = "gate_reuse"  # the PROJECT_DEFAULTS key above
 EMPTY_TEST_MARKER_MIN_LINE = 2  # first 1-based def line that has a line above it for the marker

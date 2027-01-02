@@ -64,6 +64,35 @@ class TestScanDiff(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, {"PATH": empty_bin.name}):
             self.assertEqual(G.scan_diff(self.root, "HEAD"), [])
 
+    def commit(self, name, text):
+        self.write(name, text)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", name)
+
+    @requires_binary("gitleaks")
+    def test_a_strict_scan_finds_a_key_that_a_later_commit_removes(self):
+        self.commit("creds.txt", f"aws_key = {FAKE_KEY}\n")
+        self.commit("creds.txt", "aws_key = none\n")
+        self.assertEqual(G.scan_diff(self.root, "HEAD~2"), [])
+        found = G.scan_diff(self.root, "HEAD~2", strict=True)
+        sha = git(self.root, "rev-parse", "HEAD~1").strip()
+        self.assertEqual([line.split(":")[0] for line in found], [f"commit-{sha}/creds.txt"])
+        self.assertEqual(G.scan_diff(self.root, "HEAD", strict=True), [], "nothing after the base")
+
+    def test_a_strict_scan_without_gitleaks_is_an_error(self):
+        empty_bin = tempfile.TemporaryDirectory()
+        self.addCleanup(empty_bin.cleanup)
+        with unittest.mock.patch.dict(os.environ, {"PATH": empty_bin.name}):
+            self.assertEqual(G.scan_diff(self.root, "HEAD", strict=True), ["secret scan error: gitleaks is not installed"])
+
+    @requires_binary("gitleaks")
+    def test_a_strict_scan_that_cannot_read_the_commits_is_an_error(self):
+        self.write("notes.txt", "x\n")
+        with unittest.mock.patch.object(G, "raw_out", side_effect=subprocess.CalledProcessError(128, "git")):
+            found = G.scan_diff(self.root, "HEAD", strict=True)
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0].startswith("secret scan error:"), found)
+
     @requires_binary("gitleaks")
     def test_temp_copy_is_removed(self):
         self.write("creds.txt", f"aws_key = {FAKE_KEY}\n")

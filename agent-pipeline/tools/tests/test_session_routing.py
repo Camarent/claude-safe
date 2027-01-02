@@ -124,7 +124,7 @@ class SessionOf(unittest.TestCase):
     def test_the_entry_scripts_pass_the_routed_session_to_main(self):
         for name in ("wave.py", "plan.py"):
             with open(os.path.join(TOOLS, name), encoding="utf-8") as f:
-                self.assertIn("session=routed_session.session", f.read(), name)
+                self.assertIn("session=partial(routed_session.session, sign_in=vibe_sign_in.kept)", f.read(), name)
 
 
 class VibeRunReadDirs(unittest.TestCase):

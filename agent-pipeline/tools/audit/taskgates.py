@@ -17,7 +17,7 @@ import time
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
 import testrun
-from pipeline import gate_artifacts, gate_record, gate_slots, gitx, red_allowance, red_origin, worktree_base, worktree_marks
+from pipeline import gate_artifacts, gate_hide, gate_record, gate_slots, gitx, red_allowance, red_origin, worktree_base, worktree_marks
 from pipeline.configuration import (
     BASE_TIERS_LOCK_DIR,
     BASE_WHY_BRANCH,
@@ -316,7 +316,8 @@ def main(argv=None):
     d = os.path.abspath(a.dir)
     v, note = run(a.stage, a.task, d)
     slots = testrun.slots_of(testrun.brief_text(d, a.stage, a.task), project(d))
-    print(f"VERDICT: {v}\n{red_origin.with_origin(v, note, (d, a.stage, a.task), slots, a.origin)}")
+    note = red_origin.with_origin(v, note, (d, a.stage, a.task), slots, a.origin)
+    print("\n".join(filter(None, (f"VERDICT: {v}\n{note}", gate_hide.note(a.dir)))))
     return 0
 
 

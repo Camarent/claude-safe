@@ -369,6 +369,7 @@ SESS_SEARCH_CALLS = "search_calls"  # search calls of any tool in the session
 SESS_TASK_TYPE = "task_type"  # task kind of the session
 SESS_VIBE_FAILURE_KIND = "vibe_failure_kind"  # why the vibe run that this claude row reran failed (provider_vibe.failure_kind)
 SESS_VIBE_FAILURE_ERROR = "vibe_failure_error"  # first chars of that failure's error text
+SESS_PROVIDER_SKIPPED = "provider_skipped"  # the provider the session was routed to and did not run on, because its usage limit was reached
 VIBE_ERROR_KEEP = 300  # chars of a vibe failure error kept in a metrics row or event
 SESS_VIBE_REFUSED = "vibe_refused"  # every refused call of the failed vibe run as {tool, command, why}, in full (no VIBE_ERROR_KEEP cut)
 VIBE_LOG_TEXT_MAX = 4000  # chars of a command or refusal reason kept in the vibe logs: a safety cap far above any real command

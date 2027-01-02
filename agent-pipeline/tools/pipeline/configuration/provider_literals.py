@@ -62,6 +62,8 @@ PROVIDER_PRICES = (
     (MISTRAL_FLASH, 0.21, 0.025, 0.60),
     (MISTRAL_NANO, 0.105, 0.0125, 0.30),
 )
+PROVIDER_PAUSE_FILE = "provider-limit.json"  # in the work folder of a feature: until when the usage of a provider is used up (provider_pause.py)
+PROVIDER_PAUSE_S = 3600  # seconds a provider at its usage limit is skipped when its error names no reset time
 VIBE_CMD = "vibe"  # the vibe command the adapter runs, split on spaces (provider_vibe.py)
 VIBE_BACKOFF_S = 5  # seconds the vibe adapter waits before a retry (provider_vibe.py)
 VIBE_RETRIES = 2  # retries of a vibe run after a transient failure (provider_vibe.py)
@@ -79,6 +81,13 @@ VIBE_BLOCKED_MARK = "vibe blocked"  # the first words of the answer a stopped ru
 VIBE_TURN_CAP_MARK = "vibe ended without a final answer"
 # the end of the warning a vibe session gets from TURN_WARN_SHARE of its turn cap on, in the output of each tool call (vibe_confine.py)
 VIBE_TURN_WARN_TEXT = "Commit finished work first if the assignment asks for a commit. Name in the report what is not done or not run."
+# the error texts of Vibe 3.2.10 for a plan that is used up, a spending limit, no credit or no plan (HTTP 402; a 403 only when it speaks of a quota).
+# "Rate limit exceeded" is none of them: that one is retried
+VIBE_USAGE_LIMIT_RE = (
+    r"\b402\b|payment (?:required|failure)|usage[_ ]limit|billing_|out of (?:vibe allowance|usage|credits?)\b|no credit left|budget exhausted"
+    r"|vibe limit reached|used your included|usage is used up|spending limit|needs? a (?:subscription|plan)\b|(?<!disk )quota"
+)
+VIBE_USAGE_LIMIT_MARK = "vibe usage limit:"  # the first words of the error of such a run
 # the path rule of the vibe prompt and of the planning brief (vibe_prompt.py, plan_run.py)
 VIBE_PATH_RULE = (
     "Write absolute paths in every command and file argument, never a shell variable (`$WT`) or `~`: the guard cannot expand them, so the call is refused. "

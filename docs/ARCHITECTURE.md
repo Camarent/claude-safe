@@ -27,6 +27,8 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 - [examiner](modules/examiner.md) - the examiner of backlog entries: packs, sessions that hold several entries, triage in shadow, proof scripts, the second look.
 - [providers](modules/providers.md) - provider routing per role: the route table, the usage-limit and clean-failure fallback, the vibe confinement.
 - [rework](modules/rework.md) - what follows a red check or a failed session: dev ladder, rework brief, second-provider handover.
+- [vibe-sign-in](modules/vibe-sign-in.md) - the credential of a Mistral Vibe session: the API key, or a short-lived token of the browser sign-in; the sign-in folders hidden from Test lines and gates
+- [provider-pause](modules/provider-pause.md) - the second provider at its usage limit: skipped until the reset
 - [fixer](modules/fixer.md) - auto-fixer pause hook: one fixer session clears a driver block with open asks, then the driver relaunches; fix reports, backlog.md line, metrics.
 - [haiku.py](../agent-pipeline/tools/haiku.py) - Haiku fallback of the local-model call sites: a pipeline-side module (it imports `pipeline.*`); `search/local.py` lazy-imports its `haiku_fn` for the default fallback.
 - [report marks](../agent-pipeline/tools/pipeline/report_marks.py) - the facts a report carries (counts, PLAN-ERROR, NO FIX, gate veto), read from its text or its status block and kept on the report event; `marks` is the one reader.

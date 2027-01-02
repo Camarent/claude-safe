@@ -30,6 +30,7 @@ from pipeline.configuration import (
     REVIEWER,
 )
 from pipeline.turn_caps import TurnCap
+from tests.support.routes import patch_settings
 
 
 def dispatch(sid, role, model=MODEL_HAIKU, why=None):
@@ -77,14 +78,6 @@ VIBE_ROW = ("dev", 2, "vibe", MISTRAL_LARGE, "medium", 40, 900)
 SESSION_ARGS = ["-p", "--model", MODEL_HAIKU, "--", "PROMPT"]
 LIMIT = {"is_error": True, "result": "You've hit your 5-hour limit · resets in 2 hours"}
 DONE = {"is_error": False, "result": "done", "num_turns": 3}
-
-
-def patch_settings(case, **values):
-    """Patch what the router reads for the test CASE: the setting PROVIDERS and the constants named in VALUES; the rest keep their values."""
-    enabled = mock.patch.object(providers, "tool_setting", return_value=values.pop("PROVIDERS"))
-    for patch in (enabled, *(mock.patch.object(providers, name, value) for name, value in values.items())):
-        patch.start()
-        case.addCleanup(patch.stop)
 
 
 def vibe_usage(clean=False, error="", stopped=""):

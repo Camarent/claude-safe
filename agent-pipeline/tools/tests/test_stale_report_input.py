@@ -13,6 +13,7 @@ from pipeline import claude, feature_review, fixer_hook, plan_review, plan_run, 
 from pipeline import provider_vibe as pv
 from pipeline.configuration import CLAUDE_PROVIDER, ENV_REPORT_FILE, ENV_SCRATCH_DIR, PLAN_REVIEW_REPORT_FILE, report_input_path
 from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.vibe_home import without_sign_in
 
 # a fake model command: logs whether the input file is there when it starts, leaves one, then ends as the next word of the plan file says
 FAKE = """#!{python} -I
@@ -39,6 +40,7 @@ ROUTE = {"provider": "vibe", "model": "m", "reasoning": "medium", "max_turns": 5
 
 class StaleReportInputTest(unittest.TestCase):
     def setUp(self):
+        without_sign_in(self)
         self.tmp = Path(tracked_mkdtemp(prefix="stale-input-")).resolve()
         self.log, self.plan = self.tmp / "log", self.tmp / "plan"
         env = mock.patch.dict(os.environ, {"PATH": f"{self.tmp}{os.pathsep}{os.environ['PATH']}", ENV_SCRATCH_DIR: str(self.tmp / "scratch")})

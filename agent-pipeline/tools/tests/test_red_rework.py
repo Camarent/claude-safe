@@ -31,6 +31,7 @@ from pipeline.configuration.red_brief import (
     RED_UNKNOWN,
 )
 from pipeline.plan_testrun import CheckoutError
+from tests.support.vibe_home import without_sign_in
 
 TASK = {"id": "task-1"}
 TEST_RED = 'VERDICT: FAIL\n`run-tests a` exited 1:\nok 1 - fine\nFAIL: test_old (t.Case)\n  File "t/a.x", line 12, in test_old\nAssertionError: 2 != 1\n3 passed, 0 failed\n'
@@ -95,6 +96,9 @@ class OriginTest(unittest.TestCase):
 
     parts: tuple[tuple[str, str, str], ...] = (("", "/repo", "/wt"),)
     checkout_error = ""
+
+    def setUp(self):
+        without_sign_in(self)
 
     def origin(self, report, changed="", **results):
         seen = []
@@ -216,6 +220,7 @@ class RealCheckoutTest(unittest.TestCase):
         return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
 
     def setUp(self):
+        without_sign_in(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.repo = Path(tmp.name)

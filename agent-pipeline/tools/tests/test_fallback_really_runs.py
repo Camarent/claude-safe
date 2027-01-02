@@ -35,6 +35,7 @@ from pipeline.secret_mask import REMOVED
 from pipeline.steps_history import history, sonnet_dev_dispatched
 from pipeline.util import read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.vibe_home import without_sign_in
 
 CAP = 3
 PLANTED = "sk-" + "a1" * 12  # has the shape of a key and opens nothing
@@ -73,6 +74,7 @@ def _git(root, *args):
 
 class FallbackRunsTest(unittest.TestCase):
     def setUp(self):
+        without_sign_in(self)
         self.tmp = Path(tracked_mkdtemp(prefix="fallback-")).resolve()
         self.repo, self.report, self.log = self.tmp / "repo", self.tmp / "report-a54.md", self.tmp / "claude.json"
         self.repo.mkdir()

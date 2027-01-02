@@ -22,6 +22,7 @@ from pipeline.configuration import (
     WORK_DIR,
 )
 from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.vibe_home import without_sign_in
 
 ROW = {"role": "dev", "tier": 2, "provider": "vibe", "model": "m"}
 BLOCKED = {"provider": "vibe", "clean_failure": True, "error": VIBE_BLOCKED_MARK + ": approvals", "result": VIBE_BLOCKED_MARK + ": approvals", "stopped": ""}
@@ -71,6 +72,7 @@ class RefusalLogKept(unittest.TestCase):
     def test_every_refused_call_of_a_failed_vibe_run_is_kept_in_the_stage_folder_after_the_run_home_is_gone(self):
         # a stubbed blocked vibe run writes its refusals into its session home and answers 'vibe blocked'; the real run removes the home,
         # then the driver keeps every refusal in the stage folder, in full, tagged with the dispatch
+        without_sign_in(self)
         stage = tracked_mkdtemp(prefix="stage-")
         os.makedirs(os.path.join(stage, WORK_DIR, "s"))
         cwd = tracked_mkdtemp(prefix="cwd-")

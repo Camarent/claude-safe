@@ -719,7 +719,6 @@ E501	agent-pipeline/tools/pipeline/progress.py	status_line	1
 E501	agent-pipeline/tools/pipeline/prompt_move.py	<module>	1
 E501	agent-pipeline/tools/pipeline/prompt_move.py	is_prompt_note	1
 E501	agent-pipeline/tools/pipeline/prompt_move.py	move_prompt_notes	1
-E501	agent-pipeline/tools/pipeline/provider_vibe.py	_call_row	1
 E501	agent-pipeline/tools/pipeline/provider_vibe.py	_no_verdict_reruns	2
 E501	agent-pipeline/tools/pipeline/provider_vibe.py	_rerun_plan	1
 E501	agent-pipeline/tools/pipeline/provider_vibe.py	_result	1
@@ -1033,7 +1032,6 @@ E501	agent-pipeline/tools/testrun.py	outside_verdict	1
 E501	agent-pipeline/tools/testrun.py	outside_writes	1
 E501	agent-pipeline/tools/testrun.py	run	1
 E501	agent-pipeline/tools/testrun.py	run_merged_lines	1
-E501	agent-pipeline/tools/testrun.py	slots_of	1
 E501	agent-pipeline/tools/testrun.py	workdir	1
 E501	agent-pipeline/tools/ux_run.py	<module>	1
 E501	agent-pipeline/tools/ux_run.py	_serve_and_shoot	1

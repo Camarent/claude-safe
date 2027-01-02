@@ -44,6 +44,12 @@ def _marked(git_folder) -> list[str] | None:
     return found
 
 
+def session_worked(folder) -> bool:
+    """-> whether a sandboxed session worked in the checkout FOLDER: a second provider made at least a part of its changes."""
+    own = _git_folder(folder)
+    return bool(own) and _marked(own) is not None
+
+
 def _running_marks(git_folder) -> list[tuple[bool, list]]:
     """-> (whether its session still runs, the entries it keeps) of each running mark in GIT_FOLDER. The driver of a session holds a lock on its mark,
     and the system drops that lock with the process: a mark nobody holds is left from a driver that was killed."""
