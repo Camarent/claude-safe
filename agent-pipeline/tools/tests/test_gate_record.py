@@ -11,7 +11,7 @@ import unittest.mock
 TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
 from pipeline import gate_record as G
-from tests.support.gate_record import gate_run, make_repo
+from tests.support.gate_record import gate_pass, gate_run, make_repo
 
 IDENT = ("-c", "user.name=t", "-c", "user.email=t@t")
 
@@ -24,7 +24,7 @@ class TestStrictLog(unittest.TestCase):
     def test_a_line_that_is_no_record_is_skipped_and_never_raises(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "log")
-            good = b'{"cmd": ["a"], "tree": "1", "rc": 0}'
+            good = b'{"cmd": ["a"], "tree": "1", "rc": 0, "ts": 1}'
             junk = [
                 b'{"cmd": ["\xed\xa0\x80"], "tree": "1"}',
                 b'{"cmd": ["\\ud800"], "tree": "1"}',
@@ -33,6 +33,7 @@ class TestStrictLog(unittest.TestCase):
                 b'{"cmd": "a", "tree": "1"}',
                 b'{"cmd": [1], "tree": "1"}',
                 b'{"cmd": ["a"]}',
+                b'{"cmd": ["a"], "tree": "1", "ts": "now"}',
                 b"[1]",
                 b"",
             ]
@@ -207,19 +208,22 @@ class TestRecord(unittest.TestCase):
         for i, (green, red, gate) in enumerate(pairs):
             with self.subTest(green=green, red=red):
                 env = {"case": str(i)}  # each case has its own records
-                gate_run(self.repo, green, 0, env=env)
-                self.assertIn(gate, G.passed_gates(self.repo, [gate], env))
+                G.record(self.repo, green, 0, env=env)
+                self.assertTrue(gate_pass(self.repo, gate, env=env))
+                self.assertIsNotNone(G.passed_run(self.repo, [[gate]], env))
+                self.assertIsNotNone(G.find_passed(self.repo, green, env=env))
                 gate_run(self.repo, red, 1, env=env)
-                self.assertEqual(G.passed_gates(self.repo, [gate], env), {})
+                self.assertIsNone(G.passed_run(self.repo, [[gate]], env))
                 self.assertIsNone(G.find_passed(self.repo, green, env=env))
-                gate_run(self.repo, green, 0, env=env)
-                self.assertIn(gate, G.passed_gates(self.repo, [gate], env))
+                gate_pass(self.repo, gate, env=env)
+                self.assertIsNotNone(G.passed_run(self.repo, [[gate]], env))
 
     def test_red_of_another_command_leaves_the_green(self):
-        gate_run(self.repo, ["make", "check"], 0)
+        gate_pass(self.repo, "make check")
         for red in (["make", "test"], ["sh", "-c", "make check && make test"], ["sh", "make", "check"], ["sh", "-c"], ["sh", "-c", "make 'check"], []):
             gate_run(self.repo, red, 1)
-        self.assertIn("make check", G.passed_gates(self.repo, ["make check"]))
+        self.assertIsNotNone(G.passed_run(self.repo, [["make check"]]))
+        self.assertIsNotNone(G.find_passed(self.repo, ["make", "check"]))
 
     def test_green_is_not_reused_for_a_form_that_reads_differently(self):
         greens = [
@@ -233,7 +237,9 @@ class TestRecord(unittest.TestCase):
         for argv, gate in greens:
             with self.subTest(argv=argv, gate=gate):
                 gate_run(self.repo, argv, 0)
-                self.assertEqual(G.passed_gates(self.repo, [gate]), {})
+                self.assertIsNone(G.find_passed(self.repo, G.shell_argv(gate)))
+                started = G.Started(self.repo, [[gate]], "one gate run", "task", G.tree_hash(self.repo), 0.0, {}, None)
+                self.assertFalse(G.record_finished(started))
 
 
 if __name__ == "__main__":

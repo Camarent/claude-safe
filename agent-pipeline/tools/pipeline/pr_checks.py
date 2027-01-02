@@ -1,5 +1,6 @@
 """CI, check-run and PR-alert gates of a stage PR before its merge: poll the checks, read the alerts, refuse a squash the repo forbids."""
 
+import contextlib
 import functools
 import json
 import os
@@ -23,6 +24,8 @@ from .configuration import (
     PR_GATE_TAIL_LINES_KEY,
     QRUN_TMP_BASE,
     SCRATCH_ENV,
+    TEST_ENV_KEY,
+    TEST_TIMEOUT_EXIT,
     all_gates_of,
     ci_gate_env,
     final_gates_of,
@@ -276,11 +279,38 @@ def _gate_plan(repo, cfg, gates) -> gate_keep.Plan:
         return gate_keep.without_contained(cfg, gates)
 
 
+def _recording_reds(run_cmd, repo, cfg):
+    """-> the runner RUN_CMD that also writes each red run, a timed-out one too, to the gate-run record: these commands run without cs-qrun, and a red one must
+    take back an earlier pass on the same files. The files are those of the start: a command may leave new ones."""
+    tree = None
+    with contextlib.suppress(OSError, ValueError, TypeError, subprocess.SubprocessError):
+        tree = gate_record.tree_hash(repo)
+
+    def note(args, rc) -> None:
+        with contextlib.suppress(OSError, ValueError, TypeError, subprocess.SubprocessError):
+            gate_record.record(repo, args, rc, tree=tree, kind=GATE_KIND_FULL, env=cfg.get(TEST_ENV_KEY) or {})
+
+    def run(args, cwd, timeout, **kw):
+        try:
+            result = run_cmd(args, cwd, timeout, **kw)
+        except BlockedError as e:
+            if isinstance(e.__cause__, subprocess.TimeoutExpired):
+                note(args, TEST_TIMEOUT_EXIT)
+            raise
+        if result.returncode:
+            note(args, result.returncode)
+        return result
+
+    return run
+
+
 def _count_line(plan, ran) -> str:
     """-> how many commands RAN green here, and how many of the gate_keep.Plan PLAN did not run, with what stands for them."""
+    if plan.kept and not ran:
+        return f"{PR_GATES_STEP}: {plan.kept_line()}"
     parts = [f"{ran} ran green"]
     if plan.kept:
-        parts.append(f"{len(plan.kept)} kept from {gate_record.passed_at(max(plan.kept.values(), key=lambda rec: rec['ts']))}")
+        parts.append(f"{len(plan.kept)} kept from {gate_record.passed_at(next(iter(plan.kept.values())))}")
     inside = list(plan.contained.values())
     parts += [f"{inside.count(by)} contained in {by}" for by in dict.fromkeys(inside)]
     return f"{PR_GATES_STEP}: {', '.join(parts)}"
@@ -301,7 +331,7 @@ def _log_not_run(log, plan) -> None:
 
 def gates_gate(repo, cfg, br, runner=None, everything=False, log="") -> str:
     """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO; where CI judges the final gates (ci_judges), `gates_final` and those lines are left to it unless EVERYTHING; the gates are skipped, named and logged in the metrics file LOG when one earlier gate run passed them all on the identical tree, and so is a gate that another one here contains. A red gate runs once more: green on the retry is a flake and counts green; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `pr_base.run`."""
-    run_cmd = runner or pr_base.run
+    run_cmd = _recording_reds(runner or pr_base.run, repo, cfg)
     on_ci = not everything and ci_judges(repo, cfg)
     gates = [*gates_of(cfg), *merge_gates_of(cfg)] if on_ci else all_gates_of(cfg)
     ci = [] if on_ci else ci_commands(repo, cfg)

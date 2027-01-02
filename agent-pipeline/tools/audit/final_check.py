@@ -227,6 +227,8 @@ def log_gate_cmds(path, kind, results, names, task="", marks=None, limits=None, 
                 "concurrent": _concurrent.pop(cmd, 1),
                 "skipped": skipped,
             }
+            if rc is None:
+                del rec["rc"]
             rec.update((marks or {}).get(cmd, {}))
             append_jsonl(path, rec)
             if limits is not None and (w := gate_timing.warn(level, secs, limits)):
@@ -235,9 +237,9 @@ def log_gate_cmds(path, kind, results, names, task="", marks=None, limits=None, 
 
 
 def log_not_run(path, kind, plan, task="") -> None:
-    """One `gate_cmd` record (rc 0, 0 seconds, `skipped`) per command of the gate_keep.Plan PLAN that does not run, with the reason in `why` and, for a
-    kept result, the time and the seconds of the run that passed."""
-    log_gate_cmds(path, kind, [(c, 0, 0, "") for c in plan.not_run], plan.names, task, marks=plan.marks(), skipped=True)
+    """One `gate_cmd` record (0 seconds, `skipped`) per command of the gate_keep.Plan PLAN that does not run, with the reason in `why` and, for a kept result,
+    rc 0 and the time and the seconds of the run that passed. A contained one has no rc: the check that contains it may still be red."""
+    log_gate_cmds(path, kind, [(c, 0 if c in plan.kept else None, 0, "") for c in plan.not_run], plan.names, task, marks=plan.marks(), skipped=True)
 
 
 WARN_BAD_RC = (124, 127, *KILLED_EXITS)  # timeout, cannot run, killed (the memory limit): never a warning, never rerun
@@ -299,7 +301,7 @@ def report(results, gates=None):
         if not_started(results)
         else [f"VERDICT: {'FAIL' if bad else 'DONE'}"]
     )
-    lines = [*head, f"{len(results) - len(bad)} of {len(results)} commands passed"]
+    lines = [*head, f"{len(results) - len(bad)} of {len(results)} commands passed"] if results else head  # none ran: the caller says why
     lines += [_result_line(c, rc, secs, text, gates) for c, rc, secs, text in bad + [r for r in results if r[1] == 0]]
     return "\n".join(lines)
 
@@ -325,9 +327,12 @@ def _run_final_gates(a, cfg, repo) -> tuple[list[tuple], list[str]]:
     env = final_env(cfg, a.dir, repo)
     plan = gate_keep.plan(cfg, gates(cfg, merge=True, final=True), repo, path=env["PATH"], here=True)
     names = plan.names
+    run = gate_keep.begin(cfg, plan, repo, GATE_KIND_FULL, env)
     if a.stage:
-        env |= gate_keep.step_env(GATE_KIND_FULL)  # qrun records the run as a full gate run (gate_timing: full limit)
-    results, flaky = run_gates(cfg, plan.run, repo, env, groups=gate_groups(cfg, merge=True, final=True))
+        env = run.env  # qrun records the run as a full gate run (gate_timing: full limit)
+    results, flaky = run_gates(cfg, plan.run, repo, env, groups=plan.groups)
+    if a.stage:
+        run.finish(results)
     if a.stage:
         log = os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG)
         log_not_run(log, GATE_KIND_FULL, plan)

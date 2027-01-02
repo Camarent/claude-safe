@@ -96,13 +96,14 @@ def _run_preflight(a, cfg, repo, folder, head):
         **limit_env(a.dir),
         **os.environ,
         **test_env(cfg, a.dir),
-        **gate_keep.step_env(GATE_KIND_MERGE),
     }  # the gates get the script time limit, not the agent-tool cap (qrun _timeout)
+    run = gate_keep.begin(cfg, plan, repo, GATE_KIND_MERGE, env)
     results, _ = overload_wait.with_waits(
-        lambda: final_check.run_all(plan.run, repo, env, groups=final_check.gate_groups(cfg, merge=True), workspace=a.dir),
+        lambda: final_check.run_all(plan.run, repo, run.env, groups=plan.groups, workspace=a.dir),
         lambda rs: {r[1] for r in rs if r[1]} == {TEST_TIMEOUT_EXIT},
         overload_wait.host_of(a),
     )
+    run.finish(results)
     bad = [r for r in results if r[1] != 0]
     if head and not bad:
         os.makedirs(folder, exist_ok=True)

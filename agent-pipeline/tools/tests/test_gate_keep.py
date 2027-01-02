@@ -26,7 +26,7 @@ from pipeline.configuration import (
     ConfigError,
 )
 from pipeline.configuration.project import GATE_CONTAINS_KEY, gate_parts, project
-from tests.support.gate_record import gate_run, make_repo
+from tests.support.gate_record import gate_pass, gate_run, make_repo
 from tests.support.gitrepo import git
 
 UNIT, FULL = "make unit", "make full"
@@ -48,7 +48,11 @@ class Case(unittest.TestCase):
         self.repo = make_repo(str(self.tmp / "repo"), {"a.txt": "1", "b.txt": "1"})
         self.log = Path(self.repo, ".git", gate_record.RECORD_FILE)
 
-    def green(self, cmd=UNIT, rc=0, **kw):
+    def green(self, *cmds, **kw):
+        """A gate run that finished green."""
+        return gate_pass(self.repo, *(cmds or (UNIT,)), **kw)
+
+    def red(self, cmd=UNIT, rc=1, **kw):
         gate_run(self.repo, cmd, rc, **kw)
 
     def kept(self, cfg=None, repo=None, **kw):
@@ -146,10 +150,21 @@ class GateStepTest(Case):
         git(self.repo, "commit", "-qm", "a red check at the top, a green one of the same name below it")
         self.cfg = {"gates": [check("unit", self.SCRIPT)]}
 
+    def begin(self, *cmds, kind=GATE_KIND_TASK, folder=""):
+        """A gate run of CMDS at its start, in FOLDER of the repo."""
+        cfg = {"gates": [check(c, c) for c in cmds]}
+        return gate_keep.begin(cfg, gate_keep.without_contained(cfg, cfg["gates"]), str(Path(self.repo, folder)), kind, os.environ)
+
+    def gate_env(self, run):
+        return {k: run.env[k] for k in (ENV_GATE_KIND, ENV_GATE_RUN)}
+
     def test_a_run_below_the_top_folder_is_no_pass(self):
-        for env in ({}, gate_keep.step_env(GATE_KIND_TASK)):
-            with self.subTest(env=sorted(env)):
+        for step in (False, True):
+            with self.subTest(step=step):
+                run = self.begin(self.SCRIPT, folder="web")
+                env = self.gate_env(run) if step else {}
                 self.assertEqual(self.qrun("sh", "-c", self.SCRIPT, folder="web", **env), 0)
+                run.finish([(self.SCRIPT, 0)])
                 self.assertEqual(self.kept(), [])
         self.assertEqual({r["prefix"] for r in gate_record.records(self.repo)}, {"web/"})
         self.green(self.SCRIPT)
@@ -163,14 +178,15 @@ class GateStepTest(Case):
     def test_a_command_inside_a_gate_run_is_no_pass_of_its_own(self):
         """A check, or the done_when of a phase, may call `cs-qrun` itself with a variable before it."""
         inner = f"CODE=0 {sys.executable} {qrun.__file__} -- {self.SCRIPT}"
-        self.assertEqual(self.qrun("sh", "-c", inner, **gate_keep.step_env(GATE_KIND_FULL)), 0)
+        run = self.begin(inner, kind=GATE_KIND_FULL)
+        self.assertEqual(self.qrun("sh", "-c", inner, **self.gate_env(run)), 0)
+        run.finish([(inner, 0)])
         self.assertEqual([(r["rc"], bool(r["step"])) for r in gate_record.records(self.repo)], [(0, False), (0, True)])
         self.assertEqual(self.kept(), [])
         self.assertEqual(self.kept({"gates": [check("unit", inner)]}), [inner])
 
     def test_each_gate_run_has_an_id_of_its_own(self):
-        first, second = gate_keep.step_env(GATE_KIND_TASK), gate_keep.step_env(GATE_KIND_TASK)
-        self.assertNotEqual(first[ENV_GATE_RUN], second[ENV_GATE_RUN])
+        self.assertNotEqual(self.begin(self.SCRIPT).env[ENV_GATE_RUN], self.begin(self.SCRIPT).env[ENV_GATE_RUN])
 
     def test_the_kinds_of_the_gate_steps_count_and_no_other(self):
         for kind, found in ((GATE_KIND_TASK, 1), (GATE_KIND_MERGE, 1), (GATE_KIND_FULL, 1), (GATE_KIND_MUTATION, 0), (None, 0)):
@@ -187,6 +203,10 @@ class GateStepTest(Case):
                 self.assertEqual(self.kept(), [self.SCRIPT])
                 self.edit_record(**{field: None})
                 self.assertEqual(self.kept(), [])
+
+    def test_single_passes_stand_for_no_gate(self):
+        gate_run(self.repo, self.SCRIPT)
+        self.assertEqual(self.kept(), [])
 
     def test_a_red_run_of_a_session_takes_the_pass_back(self):
         self.green(self.SCRIPT)
@@ -214,15 +234,26 @@ class OnlyAPassTest(Case):
         for rc in (1, 3, 124, 126, 127, 137, -9, None):
             with self.subTest(rc):
                 self.log.unlink(missing_ok=True)
-                self.green(rc=rc)
+                self.red(rc=rc)
                 self.assertEqual(self.kept(), [])
 
     def test_a_later_red_takes_the_pass_back_and_a_still_later_pass_counts(self):
         self.green()
-        self.green(rc=1)
+        self.red()
         self.assertEqual(self.kept(), [])
         self.green()
         self.assertEqual(self.kept(), [UNIT])
+
+    def test_a_red_beside_the_gate_run_takes_it_back_though_the_run_ended_later(self):
+        gate = gate_keep.begin(self.cfg, gate_keep.without_contained(self.cfg, self.cfg["gates"]), self.repo, GATE_KIND_TASK, os.environ)
+        step = gate.env[ENV_GATE_RUN]
+        for run, found in (("another run", []), (step, [UNIT])):  # its own red before the green rerun is a flake
+            with self.subTest(run):
+                self.red(run=run)
+                gate_run(self.repo, UNIT, run=step)
+                gate.finish([(UNIT, 0)])
+                self.assertEqual(self.kept(), found)
+                self.log.unlink()
 
     def test_a_run_beside_an_edit_is_no_pass(self):
         before = gate_record.tree_hash(self.repo)
@@ -241,7 +272,7 @@ class OnlyAPassTest(Case):
 
     def test_a_run_whose_tests_were_skipped_is_recorded_as_the_caller_sees_it(self):
         with mock.patch.object(qrun, "_report_ok", return_value=(["SKIPPED"], 3)):
-            self.assertEqual(self.qrun("sh", "-c", "true", **gate_keep.step_env(GATE_KIND_TASK)), 3)
+            self.assertEqual(self.qrun("sh", "-c", "true", **{ENV_GATE_KIND: GATE_KIND_TASK, ENV_GATE_RUN: "x"}), 3)
         self.assertEqual([r["rc"] for r in gate_record.records(self.repo)], [3])
         self.assertEqual(self.kept({"gates": [check("unit", "true")]}), [])
 
@@ -339,6 +370,14 @@ class SubmoduleTest(Case):
         dot.mkdir()
         self.assertIsNone(gate_record.tree_hash(self.repo))
 
+    def test_a_pass_without_an_inner_submodule_is_none_with_it(self):
+        lib = Path(self.repo, self.PLACE)
+        git(lib, "submodule", "deinit", "-q", "-f", "deep")
+        self.green()
+        self.assertEqual(self.kept(), [UNIT])
+        git(self.repo, "submodule", "update", "-q", "--init", "--recursive")
+        self.assertEqual(self.kept(), [])
+
     def test_a_submodule_that_is_not_checked_out_hinders_nothing(self):
         git(self.repo, "submodule", "deinit", "-q", "-f", self.PLACE)
         self.green()
@@ -359,7 +398,7 @@ class UnreadableRecordTest(Case):
         self.green()
         with open(self.log, "ab") as f:
             f.write(b'{"cmd": ["sh"')
-        self.green(rc=1)
+        self.red()
         self.assertEqual([r["rc"] for r in gate_record.records(self.repo)], [0, 1])
         self.assertEqual(self.kept(), [])
 
@@ -386,32 +425,98 @@ class PlanTest(Case):
                 self.green(passed)
                 self.assertEqual(self.kept(), [])
                 self.assertEqual(gate_keep.plan(self.cfg, self.cfg["gates"], self.repo).run, [UNIT, FULL])
-        self.green(UNIT)
+        self.green(UNIT, FULL)
         self.assertEqual(self.kept(), [UNIT, FULL])
+        self.green(UNIT)
+        self.assertEqual(self.kept(), [UNIT, FULL], "a newer run of one check does not hide it")
 
-    def test_the_passes_must_be_of_one_gate_run(self):
-        self.green(FULL, run="a")  # beside a red `unit`: it may have read what an older run of `unit` wrote
-        self.green(UNIT, run="b")
+    def test_the_finished_run_has_the_same_commands_in_the_same_order_or_begins_with_them(self):
+        more = "make more"
+        for done, found in (
+            ([UNIT, FULL], True),
+            ([UNIT, FULL, more], True),  # nothing of `more` was there yet when these two passed
+            ([FULL, UNIT], False),
+            ([UNIT], False),
+            ([more, UNIT, FULL], False),
+            ([UNIT, more, FULL], False),
+            ([[UNIT, FULL]], False),  # at the same time, not one after the other
+            ([UNIT, [FULL, more]], False),
+        ):
+            with self.subTest(done):
+                self.log.unlink(missing_ok=True)
+                self.assertTrue(self.green(*done))
+                self.assertEqual(self.kept(), [UNIT, FULL] if found else [])
+
+    def test_a_run_with_a_rerun_stands_for_its_whole_list_alone(self):
+        more = "make more"
+        long = {"gates": [*self.cfg["gates"], check("more", more)]}
+        gate = gate_keep.begin(long, gate_keep.without_contained(long, long["gates"]), self.repo, GATE_KIND_TASK, os.environ)
+        for cmd, rc in ((UNIT, 1), (FULL, 0), (more, 0), (UNIT, 0), (FULL, 0), (more, 0)):  # these passes may need what `more` wrote
+            gate_run(self.repo, cmd, rc, run=gate.env[ENV_GATE_RUN])
+        gate.finish([(UNIT, 0), (FULL, 0), (more, 0)])
+        self.assertEqual(self.kept(long), [UNIT, FULL, more])
         self.assertEqual(self.kept(), [])
-        self.green(FULL, run="b")
-        self.green(UNIT, run="c")
-        self.assertEqual(self.kept(), [UNIT, FULL], "the run `b` passed both, a newer run of one check does not hide it")
 
-    def test_of_two_passes_in_one_run_the_last_one_is_named(self):
-        now = time.time()
-        for ago in (60, 30):  # a check after a flaky one runs again in the same gate run
-            self.green(UNIT, now=now - ago)
-            self.green(FULL, now=now - ago)
-        plan = gate_keep.plan(self.cfg, self.cfg["gates"], self.repo)
-        self.assertEqual([rec["ts"] for rec in plan.kept.values()], [now - 30] * 2)
+    def test_a_group_is_the_same_in_any_order(self):
+        cfg = {"gates": [check("unit", UNIT, parallel="g"), check("full", FULL, parallel="g")]}
+        self.green([FULL, UNIT])
+        self.assertEqual(self.kept(cfg), [UNIT, FULL])
+        self.assertEqual(self.kept(), [])
+
+    def finish(self, runs, results=((UNIT, 0), (FULL, 0))):
+        """A gate run of both checks that left the command records RUNS and gave RESULTS -> what is kept after it."""
+        self.log.unlink(missing_ok=True)
+        gate = gate_keep.begin(self.cfg, gate_keep.without_contained(self.cfg, self.cfg["gates"]), self.repo, GATE_KIND_TASK, os.environ)
+        for cmd, rc in runs:
+            gate_run(self.repo, cmd, rc, run=gate.env[ENV_GATE_RUN])
+        gate.finish(results)
+        return self.kept()
+
+    def test_only_a_run_that_ended_green_in_order_is_finished(self):
+        both = [(UNIT, 0), (FULL, 0)]
+        self.assertEqual(self.finish(both), [UNIT, FULL])
+        self.assertEqual(self.finish([(UNIT, 1), (FULL, 0), *both]), [UNIT, FULL], "a flake, and the rerun of all from it on")
+        for name, runs, results in (
+            ("red", [(UNIT, 0), (FULL, 1)], [(UNIT, 0), (FULL, 1)]),
+            ("the rerun of the second one was killed", [(UNIT, 1), (FULL, 0), (UNIT, 0)], [(UNIT, 0), (FULL, 137)]),
+            ("the same, and the caller did not see it", [(UNIT, 1), (FULL, 0), (UNIT, 0)], both),
+            ("partial", [(UNIT, 0)], [(UNIT, 0)]),
+            ("no record of one", [(UNIT, 0)], both),
+            ("the last record of one is red", [*both, (FULL, 1)], both),
+            ("nothing ran", [], []),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.finish(runs, results), [])
+
+    def test_a_run_whose_files_changed_is_not_finished(self):
+        before = gate_record.tree_hash(self.repo)
+        for when in ("before the last command", "after it"):
+            with self.subTest(when):
+                self.log.unlink(missing_ok=True)
+                gate = gate_keep.begin(self.cfg, gate_keep.without_contained(self.cfg, self.cfg["gates"]), self.repo, GATE_KIND_TASK, os.environ)
+                run = gate.env[ENV_GATE_RUN]
+                gate_run(self.repo, UNIT, run=run)
+                if when.startswith("before"):
+                    self.write("a.txt", "2")
+                gate_run(self.repo, FULL, run=run, tree=before)
+                self.write("a.txt", "1" if when.startswith("before") else "2")
+                gate.finish([(UNIT, 0), (FULL, 0)])
+                self.write("a.txt", "1")
+                self.assertEqual(self.kept(), [])
+
+    def test_an_error_while_it_is_written_stops_nothing(self):
+        with mock.patch.object(gate_record, "append_jsonl", side_effect=OSError("disk full")):
+            gate = gate_keep.begin(self.cfg, gate_keep.without_contained(self.cfg, self.cfg["gates"]), self.repo, GATE_KIND_TASK, os.environ)
+            with mock.patch.object(gate_record, "_seconds_in_order", return_value={}):
+                gate.finish([(UNIT, 0), (FULL, 0)])
+        self.assertEqual(self.kept(), [])
 
     def test_a_command_listed_twice_runs(self):
         self.green()
         self.assertEqual(self.kept({"gates": [check("one", UNIT), check("two", UNIT)]}), [])
 
     def test_gate_reuse_off_keeps_nothing(self):
-        self.green()
-        self.green(FULL)
+        self.green(UNIT, FULL)
         self.assertEqual(self.kept({**self.cfg, "gate_reuse": False}), [])
 
     def test_the_lines_and_marks_say_why_a_check_did_not_run(self):
@@ -421,7 +526,7 @@ class PlanTest(Case):
         self.assertEqual((plan.run, list(plan.kept), plan.contained), ([], [FULL], {UNIT: "full"}))
         lines = plan.lines(self.repo)
         self.assertEqual(len(lines), 3)
-        self.assertTrue(lines[0].startswith("2 of 2 checks did not run now: full, unit."), lines[0])
+        self.assertRegex(lines[0], r"^all 2 checks kept from the gate run at \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ; none ran now$")
         self.assertRegex(lines[1], r"^gate full: skipped, identical passed tree \w{40}, record .* passed at \d{4}-")
         self.assertEqual(lines[2], "gate unit: not run on its own, `full` contains it")
         marks = plan.marks()
@@ -456,7 +561,7 @@ class ContainsTest(Case):
     def test_a_later_red_of_a_part_takes_the_pass_of_the_whole_back(self):
         self.green(FULL)
         self.assertEqual(self.kept(), [FULL])
-        self.green(UNIT, rc=1)
+        self.red(UNIT)
         self.assertEqual(self.kept(), [])
 
     def test_a_name_that_is_no_check_and_a_circle_are_refused(self):

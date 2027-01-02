@@ -99,19 +99,21 @@ class _GateRun:
     runner: object
 
 
-def _gate_results(run, cmds, gates, lines):
-    """Run the merge gate commands CMDS (`gates`, `gates_merge`) in `run.repo`. -> the results; LINES gets the notes."""
+def _gate_results(run, plan, lines):
+    """Run the merge gate commands (`gates`, `gates_merge`) that the gate_keep.Plan PLAN runs in `run.repo`. -> the results; LINES gets the notes."""
     kw = {"runner": run.runner} if run.runner else {}
-    env = {**os.environ, **test_env(run.cfg, run.a_dir), **gate_keep.step_env(GATE_KIND_MERGE)}  # gate_timing: merge limit
+    env = {**os.environ, **test_env(run.cfg, run.a_dir)}
+    gates = plan.names
     slots = testrun.slots_of("", run.cfg)  # the merge has no brief, so it is not heavy
     started = CLOCK()
     with gate_slots.held(
         slots.normal, heavy_n=slots.heavy, budget=gate_slots.WaitBudget(MERGE_SLOT_WAIT_MAX_S)
     ):  # the merge gate takes a slot like a task test run; released on red or on an exception
         lines.append(f"gate slot wait: {CLOCK() - started:.1f}s")
-        results, flaky = final_check.run_gates(
-            run.cfg, cmds, run.repo, env, groups=final_check.gate_groups(run.cfg, merge=True), **kw
-        )  # no nested acquire: run_gates runs no slot taker
+        started_run = gate_keep.begin(run.cfg, plan, run.repo, GATE_KIND_MERGE, env)  # gate_timing: merge limit
+        env = started_run.env
+        results, flaky = final_check.run_gates(run.cfg, plan.run, run.repo, env, groups=plan.groups, **kw)  # no nested acquire: run_gates runs no slot taker
+        started_run.finish(results)
         task_red = _task_red(run, results, env, lines)
     for c, _rc, secs, _text in results:
         lines.append(f"gate {gates.get(c, c)}: {secs:.1f}s")
@@ -182,7 +184,7 @@ def _gate_step(a_dir, stage, tasks, cfg, repo, runner, lines):
     lines += plan.lines(repo)
     final_check.log_not_run(os.path.join(a_dir, WORK_DIR, stage, METRICS_LOG), GATE_KIND_MERGE, plan, ",".join(tasks))
     run = _GateRun(a_dir, stage, tasks, cfg, repo, runner)
-    results = _gate_results(run, plan.run, gates, lines)
+    results = _gate_results(run, plan, lines)
     if final_check.not_started(results):  # a gate that could not start is an infrastructure block, not red tests
         return BLOCKED, f"{GATE_NOT_START_MARK}: the merge gate did not run, fix the pipeline and relaunch\n" + "\n".join(lines) + "\n" + final_check.report(
             results, gates

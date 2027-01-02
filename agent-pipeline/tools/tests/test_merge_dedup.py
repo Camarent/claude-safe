@@ -10,7 +10,7 @@ TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
 from pipeline import gate_record as G
 from pipeline import worktree_merge
-from tests.support.gate_record import gate_run
+from tests.support.gate_record import gate_pass, gate_run
 
 IDENT = ("-c", "user.name=t", "-c", "user.email=t@t")
 
@@ -41,29 +41,29 @@ class PassedGatesTest(unittest.TestCase):
         self.repo = make_repo(os.path.join(tmp.name, "r"), {"x.txt": "1"})
 
     def test_green_tree_skips_even_when_head_moved(self):
-        gate_run(self.repo, ["t"], 0)  # green on tree T1, base = first commit
+        gate_pass(self.repo, "t")  # green on tree T1, base = first commit
         write(self.repo, "x.txt", "2")
         git(self.repo, "commit", "-q", "-am", "other")
         write(self.repo, "x.txt", "1")
         git(self.repo, "commit", "-q", "-am", "squash-like: same tree, new HEAD")
-        self.assertIn("t", G.passed_gates(self.repo, ["t"]))
+        self.assertIsNotNone(G.passed_run(self.repo, [["t"]]))
 
     def test_changed_tree_reruns(self):
-        gate_run(self.repo, ["t"], 0)
+        gate_pass(self.repo, "t")
         write(self.repo, "x.txt", "changed")
-        self.assertEqual(G.passed_gates(self.repo, ["t"]), {})
+        self.assertIsNone(G.passed_run(self.repo, [["t"]]))
 
     def test_failed_record_never_skips(self):
         gate_run(self.repo, ["t"], 1)
-        self.assertEqual(G.passed_gates(self.repo, ["t"]), {})
+        self.assertIsNone(G.passed_run(self.repo, [["t"]]))
 
     def test_shell_record_of_the_gate_is_reused(self):
-        gate_run(self.repo, G.shell_argv("t"), 0)
-        self.assertIn("t", G.passed_gates(self.repo, ["t"]))
+        gate_pass(self.repo, "t")
+        self.assertIsNotNone(G.passed_run(self.repo, [["t"]]))
 
     def test_direct_record_of_a_shell_gate_is_not_reused(self):
         gate_run(self.repo, ["echo", "$X"], 0)
-        self.assertEqual(G.passed_gates(self.repo, ["echo $X"]), {})
+        self.assertIsNone(G.find_passed(self.repo, G.shell_argv("echo $X")))
 
 
 class ConflictHunksTest(unittest.TestCase):

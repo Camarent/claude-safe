@@ -14,7 +14,7 @@ import merge_wave
 from audit import final_check, taskgates
 from pipeline import phases, phases_test, plan_check_feature
 from pipeline.configuration import MERGE_GATES_KEY, ConfigError, all_gates_of, gates_of, merge_gates_of, project
-from tests.support.gate_record import gate_run
+from tests.support.gate_record import gate_pass, gate_run
 from tests.support.gates_merge import Base
 
 
@@ -224,8 +224,8 @@ class RerunProofTest(Base):
         cwd = taskgates.testrun.workdir(self.t, "s", "task-1")
         for run in (self.task, self.merge):
             with self.subTest(run=run.__name__):
-                gate_run(cwd, build, 1)  # has to run
-                gate_run(cwd, check)  # green on the output of an earlier build
+                gate_pass(cwd, build, check)  # green on the output of an earlier build
+                gate_run(cwd, build, 1)  # a later red one: both have to run
                 self.assertEqual(run(), "FAIL")
 
     def test_a_command_listed_twice_keeps_a_result_for_each_place(self):

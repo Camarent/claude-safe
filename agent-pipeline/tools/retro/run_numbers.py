@@ -215,10 +215,10 @@ def _merges(stages: Sequence[Stage]) -> Numbers:
 def _task_gate_reds(stages: Sequence[Stage]) -> dict[str, bool]:
     """-> {gate name: whether the last task gate run of a task had it red} of the gates the task gates ran."""
     last = {
-        (str(r.get("gate")), n, r.get("task")): r.get("rc") or 0
+        (str(r.get("gate")), n, r.get("task")): r["rc"]
         for n, s in enumerate(stages)
         for r in s.metrics
-        if r.get("ev") == EV_GATE_CMD and r.get("kind") == GATE_KIND_TASK and r.get("rc") not in CANNOT_RUN_RCS
+        if r.get("ev") == EV_GATE_CMD and r.get("kind") == GATE_KIND_TASK and r.get("rc") not in (None, *CANNOT_RUN_RCS)
     }
     return {gate: any(rc for (name, _n, _task), rc in last.items() if name == gate) for gate, _n, _task in last}
 

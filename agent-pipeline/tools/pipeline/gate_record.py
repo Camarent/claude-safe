@@ -1,6 +1,6 @@
-"""Gate-run record: which command passed on which working tree. `tree_hash` names the tracked tree, nested repos included,
-through a temp index, so the real index is never touched; a tree with untracked files has no name. `record` appends one JSON line per gate run to
-<git common dir>/gate-runs.jsonl; `find_passed` looks up a green run of the same command on the same tree, `passed_gates` those of gate commands.
+"""Gate-run record: which command passed on which files (gate_tree.py names them). `record` appends one JSON line per command run to
+<git common dir>/gate-runs.jsonl, `record_finished` one when a whole gate run ended green. `find_passed` looks up a green run of one command on the same
+tree, `passed_run` a finished gate run: only that one stands for a gate.
 What decides whether a green run still counts: docs/modules/gates.md.
 Nothing here raises on a git or file error: a failure means "no record" (None)."""
 
@@ -10,16 +10,11 @@ import json
 import os
 import re
 import shlex
-import shutil
-import tempfile
 import time
 import uuid
-from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from pathlib import Path
 
-from . import worktree_base
 from .configuration import (
     ENV_GATE_RUN,
     GATE_KEPT_MAX_AGE_S,
@@ -32,7 +27,9 @@ from .configuration import (
     SHELL_RUNNER_WORDS,
     SHELL_SYNTAX_RE,
 )
-from .gitx import try_run
+from .gate_tree import git_text, head, is_clean
+from .gate_tree import tree_hash as tree_hash  # the names that callers of the record use
+from .gate_tree import tree_state as tree_state
 from .util import append_jsonl, strip_qrun_prefix
 
 RECORD_FILE = "gate-runs.jsonl"
@@ -43,116 +40,8 @@ SCRIPT_OPTION = "-c"
 SCRIPT_OPTION_RE = r"-[A-Za-z]*c"  # `-c`, alone or in a cluster (`-lc`, `-ec`)
 SHELL_ONLY_ESCAPE_RE = r"\\[$`\n]"  # an escape shlex and a shell read differently inside double quotes
 ENV_PREFIX_RE = r"""\s*(?:env\s+)?(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+)+"""  # `X=1 cmd`, `env X=1 cmd`
-INDEX_NAME = "index"
 PASSED_RC = 0
-GITLINK_MODE = "160000"  # the mode of a submodule in the output of `git ls-files -s`
-
-
-def _git(cwd, *args, env=None):
-    """git -C cwd args -> stdout (str) on exit 0, else None; a timeout, a missing git or a failed call is None."""
-    r = try_run(cwd, *args, env=env)
-    return r.stdout.strip() if r and r.returncode == 0 else None
-
-
-def tree_hash(cwd) -> str | None:
-    """Name of the repo state at cwd -> str, or None (not a repo, any git error, a submodule with changes, or an untracked file that is not
-    ignored: a tracked-only scan passes over it, so its green would not hold once it is committed).
-    The tracked files count, ignored ones included. A repo with nested repos gives a digest over its own tree and each
-    nested state (same rules), so a change the root tree cannot see changes the name."""
-    top = _git(cwd, "rev-parse", "--show-toplevel")
-    if not top or not _submodules_clean(top):
-        return None
-    nested = sorted(worktree_base.nested_repos(top))
-    parts = [_own_tree(top, nested)]
-    for rel in nested:
-        sub = tree_hash(os.path.join(top, rel))
-        parts.append(sub and f"{rel}:{sub}")
-    if None in parts:
-        return None
-    return hashlib.sha256("\n".join(map(str, parts)).encode("utf-8")).hexdigest() if nested else parts[0]
-
-
-def _submodules_clean(top) -> bool:
-    """True when each submodule that the index of TOP names, at any depth and in any folder, is at the commit of the index and has no changed or untracked
-    file. Git is asked, not the folder walk of nested_repos, which passes over some folders. False too when git cannot say."""
-    listed = _git(top, "ls-files", "-s", "-z")
-    if listed is None:
-        return False
-    for entry in listed.split("\0"):
-        if not entry.startswith(GITLINK_MODE):
-            continue
-        named, path = entry.split("\t", 1)
-        sub = os.path.join(top, path)
-        if not os.path.lexists(os.path.join(sub, ".git")):  # not checked out
-            continue
-        own = _git(sub, "rev-parse", "--show-toplevel")
-        if not own or os.path.realpath(own) != os.path.realpath(sub) or _head(sub) != named.split()[1]:
-            return False
-        if _git(sub, "status", "--porcelain", "--ignore-submodules=none") != "" or not _submodules_clean(sub):
-            return False
-    return True
-
-
-def _paths(top, *args) -> list[str] | None:
-    """`git ls-files -z ARGS` in TOP -> the paths, or None on a git error."""
-    r = try_run(top, "ls-files", "-z", *args)
-    return [p for p in r.stdout.split("\0") if p] if r and r.returncode == 0 else None
-
-
-def _file_state(path) -> bytes:
-    """The mode and content of the file or link at PATH; b"" when it is gone or a folder."""
-    try:
-        data = os.fsencode(os.readlink(path)) if os.path.islink(path) else Path(path).read_bytes()
-        return str(os.lstat(path).st_mode).encode() + hashlib.sha256(data).digest()
-    except OSError:
-        return b""
-
-
-def tree_state(cwd) -> str | None:
-    """Digest of the files of the repo at cwd and of the repos nested in it, as they are on disk: equal before and after a run when it changed none.
-    Untracked files count too, ignored ones do not. "" in no repo; None on a git error (nothing is known)."""
-    top = _git(cwd, "rev-parse", "--show-toplevel")
-    if not top:
-        return ""
-    digest = hashlib.sha256()
-    for rel in ("", *sorted(worktree_base.nested_repos(top))):
-        repo = os.path.join(top, rel)
-        index, changed = _git(repo, "ls-files", "-s"), _paths(repo, "--modified", "--others", "--exclude-standard")
-        if index is None or changed is None:
-            return None
-        digest.update(f"{rel}\0{index}\0".encode())
-        for path in changed:
-            digest.update(os.fsencode(path) + b"\0" + _file_state(os.path.join(repo, path)))
-    return digest.hexdigest()
-
-
-def _is_link_view(path) -> bool:
-    """True for a symlink wt.py puts into a job worktree: a shared folder (worktree_base.LINK) or a view of another repo."""
-    return os.path.islink(path) and (os.path.basename(path) in worktree_base.LINK or os.path.exists(os.path.join(path, ".git")))
-
-
-def _is_aside(top, nested, path) -> bool:
-    """True for an untracked PATH of TOP that is no work of TOP: a repo of NESTED, a linked worktree of TOP itself or a link view."""
-    return path.rstrip("/") in nested or worktree_base.is_own_worktree(top, path) or _is_link_view(os.path.join(top, path))
-
-
-def _own_tree(top, nested) -> str | None:
-    """Tree sha of the files of the repo at TOP (NESTED repos and its own linked worktrees aside) -> str, or None (untracked file, git error)."""
-    untracked = _paths(top, "--others", "--exclude-standard")
-    ignored = _paths(top, "--cached", "--ignored", "--exclude-standard")
-    if untracked is None or ignored is None or any(not _is_aside(top, nested, p) for p in untracked):
-        return None
-    tmp = tempfile.mkdtemp(prefix="gate-tree-")
-    try:
-        env = {**os.environ, "GIT_INDEX_FILE": os.path.join(tmp, INDEX_NAME)}
-        if _git(top, "add", "-A", env=env) is None:
-            return None
-        tracked = [p for p in ignored if os.path.lexists(os.path.join(top, p))]  # `add -A` leaves them out of a new index
-        if tracked and _git(top, "--literal-pathspecs", "add", "-f", "--", *tracked, env=env) is None:
-            return None
-        return _git(top, "write-tree", env=env) or None
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+UNITS = "units"  # the field that only the record of a finished gate run has: its commands, one list per step of it
 
 
 def cmd_key(argv) -> list[str]:
@@ -174,11 +63,11 @@ def env_key(env) -> str | None:
 
 @dataclass(frozen=True, slots=True)
 class Terms:
-    """What a green record must share with the run it stands for, beside the command, the tree and the test_env setting."""
+    """What a finished gate run must share with the run it stands for, beside the commands, the tree and the test_env setting."""
 
     path: str | None = None  # the PATH; None: any
     place: str | None = None  # a folder of the checkout it ran in; None: any checkout of the repo
-    parts: tuple[str, ...] = ()  # the gate commands that the command contains: a later red of one takes its green back
+    parts: tuple[str, ...] = ()  # the gate commands that its commands contain: a later red of one takes the run back
 
 
 ANY = Terms()
@@ -191,33 +80,19 @@ def _digest(text) -> str | None:
 
 def _place(cwd) -> str | None:
     """The digest of the checkout that cwd is in."""
-    top = _git(cwd, "rev-parse", "--show-toplevel")
+    top = git_text(cwd, "rev-parse", "--show-toplevel")
     return _digest(top and os.path.realpath(top))
-
-
-def is_clean(cwd) -> bool:
-    """True when no tracked file of the repo at cwd, or of a repo nested in it, differs from its last commit; False too when git cannot say.
-    Untracked files are the matter of tree_hash, which gives such a tree no name."""
-    top = _git(cwd, "rev-parse", "--show-toplevel")
-    if not top:
-        return False
-    asked = ("status", "--porcelain", "--untracked-files=no", "--ignore-submodules=none")
-    return all(_git(os.path.join(top, rel), *asked) == "" for rel in ("", *worktree_base.nested_repos(top)))
 
 
 def _prefix(cwd) -> str | None:
     """The folder of cwd below the top folder of its checkout: "" at the top, None outside a repo."""
-    return _git(cwd, "rev-parse", "--show-prefix")
+    return git_text(cwd, "rev-parse", "--show-prefix")
 
 
 def _log_path(cwd):
     """<git common dir>/gate-runs.jsonl (shared by every worktree of the repo) -> path, or None outside a repo."""
-    common = _git(cwd, "rev-parse", "--git-common-dir")
+    common = git_text(cwd, "rev-parse", "--git-common-dir")
     return os.path.join(cwd, common, RECORD_FILE) if common else None
-
-
-def _head(cwd):
-    return _git(cwd, "rev-parse", "HEAD")
 
 
 def passed_at(rec) -> str:
@@ -241,7 +116,7 @@ def record(cwd, argv, rc, now=None, tree=_TREE_NOW, timing=(None, None), kind=No
     timing: (secs, level): measured wall seconds of the run and how it was executed (e.g. parallel, serial), each None when the caller does not say;
     kind: which gate the run belongs to (GATE_KIND_TASK, GATE_KIND_MERGE, ...; None when the caller does not say);
     env: the project's test_env setting the run had (see env_key).
-    Its PATH and `step`, the id of a gate run of the driver (gate_keep.step_env; none: it never stands for a gate), are those of this process."""
+    Its PATH and `step`, the id of a gate run of the driver (gate_keep.begin), are those of this process."""
     log = _log_path(cwd)
     if tree is None or log is None:
         return
@@ -254,7 +129,7 @@ def record(cwd, argv, rc, now=None, tree=_TREE_NOW, timing=(None, None), kind=No
         "run": uuid.uuid4().hex,
         "cmd": cmd_key(argv),
         "tree": tree,
-        "base": _head(cwd),
+        "base": head(cwd),
         "rc": rc,
         "ts": time.time() if now is None else now,
         "secs": timing[0],
@@ -272,7 +147,7 @@ def record(cwd, argv, rc, now=None, tree=_TREE_NOW, timing=(None, None), kind=No
 
 
 def _row(line: bytes) -> dict | None:
-    """-> the record in LINE of the log, None when it is no such record: too long, no UTF-8, no JSON object, or a command or tree that is no text."""
+    """-> the record in LINE of the log, None when it is no such record: too long, no UTF-8, no JSON object, a command or tree that is no text, or no time."""
     if len(line) > GATE_RECORD_LINE_MAX:
         return None
     try:
@@ -281,7 +156,7 @@ def _row(line: bytes) -> dict | None:
         "".join(words).encode("utf-8")
     except (ValueError, TypeError, KeyError, RecursionError):
         return None
-    return row if isinstance(row["cmd"], list) else None
+    return row if isinstance(row["cmd"], list) and isinstance(row.get("ts"), int | float) else None
 
 
 def _entries(path) -> list[dict | None]:
@@ -294,9 +169,9 @@ def _entries(path) -> list[dict | None]:
 
 
 def records(cwd) -> list[dict]:
-    """Every record of the gate-run log of the repo at cwd, oldest first; [] when there is no log or no repo."""
+    """Every command record of the gate-run log of the repo at cwd, oldest first; [] when there is no log or no repo."""
     path = _log_path(cwd)
-    return [row for row in _entries(path) if row is not None] if path else []
+    return [row for row in _entries(path) if row is not None and UNITS not in row] if path else []
 
 
 def shell_argv(cmd) -> list[str]:
@@ -392,35 +267,123 @@ def related_command_key(argv) -> list[str]:
         args = bare
 
 
-def _is_gate_pass(rec) -> bool:
-    """True for a record that a gate step of the driver wrote from the top folder of the checkout. A run of a session, a check inside another command and a
-    record without these fields are none: nothing says that they ran the whole check."""
+def _by_gate_step(rec) -> bool:
+    """True for a record that a gate step of the driver wrote from the top folder of the checkout."""
     return rec.get("kind") in GATE_STEP_KINDS and bool(rec.get("step")) and rec.get("prefix") == ""
 
 
-def _of_one_run(found) -> dict[str, dict]:
-    """-> {cmd: its newest record} of the newest gate run that has a record for every command of FOUND ({cmd: [record], newest first}); {} when none has."""
-    for first in next(iter(found.values()), []):
-        hit = {c: rec for c, recs in found.items() for rec in reversed(recs) if rec["step"] == first["step"]}
-        if len(hit) == len(found):
-            return hit
-    return {}
+@dataclass(frozen=True, slots=True)
+class Started:
+    """A gate run of the driver at its start: what its finished record needs to know."""
+
+    cwd: str
+    units: list[list[str]]  # the gate commands in their order; those of one list run together
+    step: str  # its id
+    kind: str
+    tree: str | None  # the name of the files (tree_hash)
+    at: float
+    test_env: dict  # the project setting
+    path: str | None  # the PATH of its commands
 
 
-def passed_gates(cwd, cmds, env=None, terms=None, now=None) -> dict[str, dict]:
-    """-> {cmd: record} when one earlier gate run passed all gate commands CMDS (shell strings) on the current tree of CWD under test_env ENV and the TERMS
-    ({cmd: Terms}), else {}: all or nothing, because a check may read what another one of its run wrote. {} too in a checkout with uncommitted changes and
-    below its top folder."""
+def _plain_units(units) -> list[list[str]]:
+    """UNITS as the log holds them and as they are compared: no launcher, no order inside a unit."""
+    return [sorted(strip_qrun_prefix(c) for c in unit) for unit in units]
+
+
+def _seconds_in_order(run: Started) -> dict[str, float | None] | None:
+    """-> {command: seconds of its last run} when by the log of RUN the last run of every command was green on its files and came after the last runs of all
+    units before it; else None. A killed or cut-off rerun leaves a run out of order, whatever its caller says."""
+    env_now = env_key(run.test_env)
+    last = {tuple(same_command_key(r["cmd"])): (i, r) for i, r in enumerate(records(run.cwd)) if r.get("step") == run.step}
+    secs: dict[str, float | None] = {}
+    before = -1
+    for unit in _plain_units(run.units):
+        seen = [last.get(tuple(same_command_key(shell_argv(c)))) for c in unit]
+        for c, found in zip(unit, seen, strict=True):
+            if found is None or found[0] <= before:
+                return None
+            rec = found[1]
+            if rec.get("rc") != PASSED_RC or rec.get("moved") or rec["tree"] != run.tree or rec.get("env") != env_now or not _by_gate_step(rec):
+                return None
+            secs[c] = rec.get("secs")
+        before = max(found[0] for found in seen if found)
+    return secs
+
+
+def record_finished(run: Started, now=None) -> bool:
+    """Write the one record that stands for a gate: RUN ended green, each of its commands on the files of its start and in order (_seconds_in_order). The
+    caller knows that every exit code was 0. -> False when nothing was written: the log does not bear it out, or the files are others now."""
+    log = _log_path(run.cwd)
+    if log is None or run.tree is None or not run.units:
+        return False
+    secs = _seconds_in_order(run)
+    if secs is None or tree_hash(run.cwd) != run.tree:
+        return False
+    entry = {
+        "run": uuid.uuid4().hex,
+        "cmd": [],  # an older reader takes it for the run of no command
+        "tree": run.tree,
+        "base": head(run.cwd),
+        "rc": PASSED_RC,
+        "start": run.at,
+        "ts": time.time() if now is None else now,
+        "kind": run.kind,
+        "step": run.step,
+        "env": env_key(run.test_env),
+        "path": _digest(run.path),
+        "place": _place(run.cwd),
+        "prefix": _prefix(run.cwd),
+        UNITS: _plain_units(run.units),
+        "each": secs,
+        "once": sum(r.get("step") == run.step for r in records(run.cwd)) == len(secs),  # no check ran again after a flake
+    }
+    append_jsonl(log, entry)
+    return True
+
+
+def passed_run(cwd, units, env=None, terms=ANY, now=None) -> dict | None:
+    """-> the newest record of a finished gate run (record_finished) that stands for a run of UNITS, the gate commands (shell strings) in their order, on the
+    current tree of CWD under test_env ENV and the TERMS. None in a checkout with uncommitted changes and below its top folder."""
     tree, log = tree_hash(cwd), _log_path(cwd)
-    if tree is None or log is None or _prefix(cwd) != "" or not is_clean(cwd):
-        return {}
-    at = time.time() if now is None else now
+    if tree is None or log is None or not units or _prefix(cwd) != "" or not is_clean(cwd):
+        return None
     try:
-        rows = _rows_of(log, tree, env)
-        found = {c: [r for r in _greens(rows, shell_argv(c), (terms or {}).get(c, ANY), at) if _is_gate_pass(r)] for c in cmds}
+        return _last_finished(_rows_of(log, tree, env), _plain_units(units), terms, time.time() if now is None else now)
     except (OSError, ValueError, TypeError, KeyError):
-        return {}
-    return _of_one_run(found)
+        return None
+
+
+def _is_red(rec, related) -> bool:
+    """True for a red of a command of RELATED (related_command_key) and for a line that is no record: it may have been one."""
+    return rec is None or (rec.get("rc") != PASSED_RC and related_command_key(rec["cmd"]) in related)
+
+
+def _red_beside(rows, rec, related) -> bool:
+    """True when ROWS, the lines before the finished gate run REC, hold a red (_is_red) that another run wrote since REC began."""
+    first = next((i for i, r in enumerate(rows) if r and r["ts"] >= rec["start"]), len(rows))
+    return any(_is_red(r, related) and not (r and r.get("step") == rec["step"]) for r in rows[first:])
+
+
+def _covers(rec, units) -> bool:
+    """True when the finished gate run REC ran UNITS in that order: these alone, or first and with no rerun. Then they passed before anything else of that
+    run could write; after a flake they may have passed on what a later check had written."""
+    done = rec.get(UNITS)
+    return done == units or bool(done and rec.get("once") and done[: len(units)] == units)
+
+
+def _last_finished(rows, units, terms, now) -> dict | None:
+    """passed_run among ROWS (oldest first): the newest one that _covers UNITS. A red of one of them, or of a part of it, takes the run back (_is_red)."""
+    want = _wanted(terms)
+    related = [related_command_key(shell_argv(c)) for c in (*(c for unit in units for c in unit), *terms.parts)]
+    for i in range(len(rows) - 1, -1, -1):
+        rec = rows[i]
+        if _is_red(rec, related):
+            return None
+        stands = _covers(rec, units) and _by_gate_step(rec) and _holds(rec, now, want)
+        if stands and not _red_beside(rows[:i], rec, related):
+            return rec
+    return None
 
 
 def task_gate_rcs(cwd, cmds, env=None) -> dict[str, int]:
@@ -433,7 +396,7 @@ def task_gate_rcs(cwd, cmds, env=None) -> dict[str, int]:
     for rec in _rows_of(log, tree, env):  # oldest first: the last one stays
         if rec is None:
             newest.clear()
-        elif rec.get("kind") == GATE_KIND_TASK and _is_gate_pass(rec) and isinstance(rec.get("rc"), int):
+        elif UNITS not in rec and rec.get("kind") == GATE_KIND_TASK and _by_gate_step(rec) and isinstance(rec.get("rc"), int):
             newest[tuple(same_command_key(rec["cmd"]))] = rec["rc"]
     return {c: newest[key] for c in cmds if (key := tuple(same_command_key(shell_argv(c)))) in newest}
 
@@ -457,30 +420,30 @@ def _rows_of(log, tree, env) -> list[dict | None]:
     return [r for r in _entries(log) if r is None or (r.get("tree") == tree and r.get("env") == env_now)]
 
 
-def _greens(rows, argv, terms, now) -> Iterator[dict]:
-    """The records of ROWS (oldest first) that are a pass of ARGV and still count (_holds), the newest first, back to a red of it or of a part of it, or to
-    a line that is no record (None): that line may have been such a red."""
-    same, want = same_command_key(argv), _wanted(terms)
-    related = [related_command_key(a) for a in (argv, *map(shell_argv, terms.parts))]
+def _last_green(rows, argv, now) -> dict | None:
+    """-> the newest record of ROWS (oldest first) that is a pass of ARGV and still counts (_holds); None when a red of it is newer, or a line that is no
+    record (None): that line may have been such a red."""
+    same, related = same_command_key(argv), related_command_key(argv)
     for rec in reversed(rows):
         if rec is None:
-            return
+            return None
         if rec.get("rc") != PASSED_RC:
-            if related_command_key(rec["cmd"]) in related:
-                return
-        elif same_command_key(rec["cmd"]) == same and _holds(rec, now, want):
-            yield rec
+            if related_command_key(rec["cmd"]) == related:
+                return None
+        elif same_command_key(rec["cmd"]) == same and UNITS not in rec and _holds(rec, now, {}):
+            return rec
+    return None
 
 
-def find_passed(cwd, argv, tree=None, base=None, env=None, terms=ANY, now=None) -> dict | None:
-    """The newest green record that still counts (_greens) of the same command (same_command_key) on the same tree (and base, when given) under the same
-    test_env (env, see env_key) and TERMS -> dict, or None. Any run of the command counts, one of a session too: a gate asks passed_gates."""
+def find_passed(cwd, argv, tree=None, base=None, env=None, now=None) -> dict | None:
+    """The newest green record that still counts (_last_green) of the same command (same_command_key) on the same tree (and base, when given) under the same
+    test_env (env, see env_key) -> dict, or None. Any run of the command counts, one of a session too: a gate asks passed_run."""
     try:
         tree = tree_hash(cwd) if tree is None else tree
         log = _log_path(cwd)
         if tree is None or log is None:
             return None
         rows = [r for r in _rows_of(log, tree, env) if r is None or base is None or r.get("base") == base]
-        return next(_greens(rows, argv, terms, time.time() if now is None else now), None)
+        return _last_green(rows, argv, time.time() if now is None else now)
     except (OSError, ValueError, TypeError, KeyError):
         return None

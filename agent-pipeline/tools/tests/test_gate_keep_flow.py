@@ -15,9 +15,9 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import merge_wave
 from audit import final_check, taskgates
-from pipeline import branches, pr_checks, worktree, worktree_merge
+from pipeline import branches, gate_record, pr_checks, worktree, worktree_merge
 from pipeline.configuration import DONE, FAIL, METRICS_LOG, ci_gate_env
-from tests.support.gate_record import gate_run
+from tests.support.gate_record import gate_pass
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -93,8 +93,7 @@ class Case(unittest.TestCase):
         other = str(Path(self.t, "other"))
         git(self.main, "worktree", "add", "-q", "--detach", other)
         with mock.patch.dict(os.environ, {"PATH": ci_gate_env(str(self.main))["PATH"]}):
-            for name in ("unit", "merge"):
-                gate_run(other, f"{self.script} {name}")
+            gate_pass(other, f"{self.script} unit", f"{self.script} merge")
 
     def final(self, verdict=DONE):
         out = io.StringIO()
@@ -116,7 +115,7 @@ class SequenceTest(Case):
         self.task_gate(T1)
         self.assertEqual(self.ran(), {"unit": 1}, "the merge check passed on the stage base in the preflight")
         self.merge(T1)
-        self.assertEqual(self.ran(), {"unit": 1, "merge": 1}, "the unit pass of the task alone stands for nothing: the merge check may read what it writes")
+        self.assertEqual(self.ran(), {"unit": 1, "merge": 1}, "the gate run of the task had no merge check")
         self.job(T2, "b")
         self.task_gate(T2)
         self.assertEqual(self.ran(), {"unit": 1})
@@ -129,7 +128,7 @@ class SequenceTest(Case):
         first = self.ran()
         text = self.final()
         self.assertEqual(self.ran(), {}, "a second final test on the same tree")
-        self.assertIn("2 of 2 checks did not run now: unit, merge.", text)
+        self.assertRegex(text, r"^VERDICT: DONE\nall 2 checks kept from the gate run at \S+Z; none ran now\n")
         self.assertRegex(text, r"gate merge: skipped, identical passed tree \w{40}, record .* passed at \d{4}-")
         self.assertEqual(first, {"unit": 1, "merge": 1}, "the first final test has a PATH of its own")
         self.assertEqual(
@@ -199,11 +198,18 @@ class CiJudgesTest(Case):
         self.assertEqual(self.ran(), {"unit": 1, "merge": 1})
         text = self.final()
         self.assertEqual(self.ran(), {})
-        self.assertIn("2 of 2 checks did not run now: unit, merge.", text)
+        self.assertRegex(text, r"^VERDICT: DONE\nall 2 checks kept from the gate run at \S+Z; none ran now\n")
 
 
 class ContainsTest(Case):
     contains = ("unit",)
+
+    def test_a_contained_check_has_no_exit_code_in_the_metrics(self):
+        self.job(T1, "red-merge")
+        self.merge(T1, verdict=FAIL)
+        rows = [r for line in (self.work / METRICS_LOG).read_text().splitlines() if "gate" in (r := json.loads(line))]
+        self.assertEqual([(r["gate"], r.get("rc"), r.get("why")) for r in rows], [("unit", None, "contained"), ("merge", 1, None)])
+        self.assertNotIn("rc", rows[0])
 
     def test_the_part_runs_at_the_task_and_not_beside_the_whole(self):
         self.job(T1, "a")
@@ -238,7 +244,35 @@ class LeftoverTest(Case):
         self.state("good")
         self.final()
         self.state("bad")
-        self.assertNotIn("skipped", self.final(FAIL))
+        self.assertNotIn("kept", self.final(FAIL))
+
+    def results(self):
+        return [(r["cmd"][-1].split()[0], r["rc"]) for r in gate_record.records(str(self.main))]
+
+    def write_cfg(self, **change):
+        Path(self.t, "pipeline.local.json").write_text(json.dumps({**self.cfg, **change}))
+
+    def test_a_red_final_test_whose_last_rerun_left_no_record_is_red_again(self):
+        """`build` is red once, `test` passes on the `dist` of older files, `build` passes on its rerun, and the rerun of `test` is killed with its launcher."""
+        (self.main / "dist").write_text("good\n")
+        flaky, seen = Path(self.t, "flaky"), Path(self.t, "seen")
+        build = f"cp src dist.new; [ -e {flaky} ] || {{ touch {flaky}; exit 1; }}; mv dist.new dist"
+        test = f"echo x >> {seen}; [ $(wc -l < {seen}) != 2 ] || kill -9 $PPID; grep -q good dist"
+        (self.main / ".gitignore").write_text("dist\ndist.new\n")
+        git(self.main, "commit", "-qam", "ignore")
+        self.write_cfg(gates=[{"name": "build", "cmd": build}, {"name": "test", "cmd": test}])
+        self.final(FAIL)
+        self.assertEqual([rc for _cmd, rc in self.results()], [1, 0, 0], "the sequence of the review")
+        self.assertNotIn("kept", self.final(FAIL))
+
+    def test_checks_put_into_another_order_run(self):
+        build, test = self.cfg["gates"]
+        (self.main / "dist").write_text("good\n")
+        self.write_cfg(gates=[test, build])
+        self.final()
+        self.assertIn("none ran now", self.final())
+        self.write_cfg()
+        self.assertNotIn("kept", self.final(FAIL))
 
     def test_pr_ready_is_red_too(self):
         self.final(FAIL)

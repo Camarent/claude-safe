@@ -1,17 +1,23 @@
-"""Which checks of a gate run need not run: all when one earlier gate run passed them on this very tree, and one that another check of the run contains.
+"""Which checks of a gate run need not run: all when one earlier gate run finished green with them on this very tree, and one that another check of the
+run contains.
 
 What a kept result has to share with the run it stands for is in `gate_record`; the rules and what they do not cover: docs/modules/gates.md."""
 
+import contextlib
+import subprocess
+import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from . import gate_record
 from .configuration import (
     ENV_GATE_KIND,
     ENV_GATE_RUN,
+    GATE_ALL_KEPT_LINE,
     GATE_CONTAINED_LINE,
     GATE_KEPT_COUNT_LINE,
+    GATE_PARALLEL_KEY,
     GATE_REUSE_KEY,
     NOT_RUN_CONTAINED,
     NOT_RUN_KEPT,
@@ -20,6 +26,7 @@ from .configuration import (
     all_gates_of,
     gate_parts,
 )
+from .util import strip_qrun_prefix
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,9 +34,15 @@ class Plan:
     """The commands of one gate run: what to run, and why each other one is not run."""
 
     run: list[str]  # in the order to run them
-    kept: dict[str, dict]  # command -> the record of its pass on this tree
+    kept: dict[str, dict]  # command -> the finished gate run that stands for it, with its own `secs`
     contained: dict[str, str]  # command -> the name of the check that contains it
     names: dict[str, str]  # command -> check name
+    groups: dict[str, str]  # command -> its `parallel` group
+
+    @property
+    def units(self) -> list[list[str]]:
+        """What `run` runs at each step: one command, or those of a group together."""
+        return [[self.run[i] for i in unit] for unit in units(self.run, self.groups)]
 
     @property
     def not_run(self) -> list[str]:
@@ -41,13 +54,24 @@ class Plan:
         kept = {c: {"why": NOT_RUN_KEPT, "kept_at": rec["ts"], "kept_seconds": rec.get("secs")} for c, rec in self.kept.items()}
         return kept | {c: {"why": NOT_RUN_CONTAINED, "by": by} for c, by in self.contained.items()}
 
+    def kept_line(self) -> str:
+        """-> the line that says from which gate run all checks are kept; "" when they run."""
+        return GATE_ALL_KEPT_LINE.format(n=len(self.not_run), at=gate_record.passed_at(next(iter(self.kept.values())))) if self.kept else ""
+
+    def only(self, cmds: Collection[str]) -> "Plan":
+        """-> this plan for the commands CMDS alone."""
+        kept = {c: rec for c, rec in self.kept.items() if c in cmds}
+        contained = {c: by for c, by in self.contained.items() if c in cmds}
+        return replace(self, run=[c for c in self.run if c in cmds], kept=kept, contained=contained)
+
     def lines(self, repo) -> list[str]:
         """-> the report lines of the checks that do not run now: how many, then for each the run or the check that stands for it. None when all run."""
         if not self.not_run:
             return []
         names = ", ".join(self.names[c] for c in self.not_run)
+        count = GATE_KEPT_COUNT_LINE.format(n=len(self.not_run), all=len(self.not_run) + len(self.run), names=names)
         return [
-            GATE_KEPT_COUNT_LINE.format(n=len(self.not_run), all=len(self.not_run) + len(self.run), names=names),
+            self.kept_line() or count,
             *(f"gate {self.names[c]}: skipped, {gate_record.skip_note(repo, rec)}" for c, rec in self.kept.items()),
             *(GATE_CONTAINED_LINE.format(name=self.names[c], by=by) for c, by in self.contained.items()),
         ]
@@ -88,23 +112,49 @@ def without_contained(cfg: dict, gates: Sequence[dict]) -> Plan:
     order = dict.fromkeys(inside.get(g["name"], g["name"]) for g in gates)
     run = [entry[name]["cmd"] for name in order]
     contained = {g["cmd"]: inside[g["name"]] for g in gates if g["name"] in inside and g["cmd"] not in run}
-    return Plan(run, {}, contained, {g["cmd"]: g["name"] for g in gates})
+    groups = {g["cmd"]: g[GATE_PARALLEL_KEY] for g in gates if g.get(GATE_PARALLEL_KEY)}
+    return Plan(run, {}, contained, {g["cmd"]: g["name"] for g in gates}, groups)
 
 
 def plan(cfg: dict, gates: Sequence[dict], repo: str, path: str | None = None, here: bool = False) -> Plan:
-    """-> what of GATES to run in the checkout REPO: all that without_contained leaves, or none of it when one earlier gate run passed them all. PATH: only
-    passes with this PATH stand for a run; HERE: only those in this very checkout, not in the worktree of a task. Any doubt about a record means that
-    the checks run."""
+    """-> what of GATES to run in the checkout REPO: all that without_contained leaves, or none of it when one earlier gate run finished green with
+    the same commands in the same order (gate_record.passed_run). PATH: only a run with this PATH; HERE: only one in this very checkout. Any doubt about a
+    record means that the checks run."""
     todo = without_contained(cfg, gates)
     if not cfg.get(GATE_REUSE_KEY, PROJECT_DEFAULTS[GATE_REUSE_KEY]):
         return todo
     every = _every(cfg, gates)
     parts = gate_parts(list(every.values()))
-    terms = {c: gate_record.Terms(path, repo if here else None, tuple(every[n]["cmd"] for n in sorted(parts[todo.names[c]]))) for c in todo.run}
-    kept = gate_record.passed_gates(repo, todo.run, cfg.get(TEST_ENV_KEY) or {}, terms)
-    return replace(todo, run=[], kept=kept) if kept and len(kept) == len(todo.run) else todo  # a command listed twice always runs
+    inside = tuple(every[n]["cmd"] for n in sorted({n for c in todo.run for n in parts[todo.names[c]]}))
+    if len(set(todo.run)) < len(todo.run):  # a command listed twice always runs
+        return todo
+    done = gate_record.passed_run(repo, todo.units, cfg.get(TEST_ENV_KEY) or {}, gate_record.Terms(path, repo if here else None, inside))
+    return replace(todo, run=[], kept={c: {**done, "secs": done["each"].get(strip_qrun_prefix(c))} for c in todo.run}) if done else todo
 
 
-def step_env(kind: str) -> dict[str, str]:
-    """-> the environment of one gate run of a driver step: its KIND (GATE_STEP_KINDS) and a new id, which make its passes count for a later gate."""
-    return {ENV_GATE_KIND: kind, ENV_GATE_RUN: uuid.uuid4().hex}
+@dataclass(frozen=True, slots=True)
+class GateRun:
+    """One gate run of a driver step, from `begin`: run its commands with `env`, then give their results to `finish`."""
+
+    env: dict[str, str]
+    started: gate_record.Started
+
+    def finish(self, results: Sequence[tuple]) -> None:
+        """Record that the run ended green, so that it can stand for a later one. RESULTS: [(command, exit code, ...)], the last run of each command. Nothing
+        for a red, partial or killed run; an error leaves no record, and the checks run again next time."""
+        commands = [c for unit in self.started.units for c in unit]
+        if sorted(r[0] for r in results) != sorted(commands) or any(r[1] for r in results):
+            return
+        with contextlib.suppress(OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+            gate_record.record_finished(self.started)
+
+
+def begin(cfg: dict, todo: Plan, repo: str, kind: str, env: Mapping[str, str]) -> GateRun:
+    """-> the gate run of the commands that TODO runs in the checkout REPO with the environment ENV: a new id and the KIND (GATE_STEP_KINDS) come into it, and
+    the files and the time are noted."""
+    step = uuid.uuid4().hex
+    tree = None
+    with contextlib.suppress(OSError, ValueError, TypeError, subprocess.SubprocessError):
+        tree = gate_record.tree_hash(repo) if todo.run else None
+    started = gate_record.Started(repo, todo.units, step, kind, tree, time.time(), cfg.get(TEST_ENV_KEY) or {}, env.get("PATH"))
+    return GateRun({**env, ENV_GATE_KIND: kind, ENV_GATE_RUN: step}, started)
