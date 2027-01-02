@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from . import pr_base, pr_dep_fix, pr_mode
 from .configuration.limits import GIT_NETWORK_TIMEOUT_S
 from .configuration.literals import GIT_REMOTE
-from .configuration.pr_gates import ALERTS_OFF_STATUS, ALERTS_PER_PAGE
+from .configuration.pr_gates import ALERTS_MARK, ALERTS_OFF_STATUS,ALERTS_PER_PAGE
 
 
 class FindingsReadError(pr_base.BlockedError):
@@ -268,7 +268,7 @@ def alert_urls(alerts, repo) -> list:
 
 def blocked_text(alerts, repo) -> str:
     """-> one line per alert for the lead: rule, severity, path:line and url, under a header that names REPO."""
-    lines = [f"{repo}: {len(alerts)} alert(s)"]
+    lines = [f"{repo}: {len(alerts)}{ALERTS_MARK}"]
     for a in alerts:
         loc = f"{a.path}:{a.line}" if a.line else a.path
         lines.append(f"{a.rule} {a.severity} {loc} {a.url}")

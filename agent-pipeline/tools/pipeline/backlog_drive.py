@@ -3,9 +3,11 @@
 import shlex
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 
 from . import backlog_batch, backlog_landed, fixer_metrics
+from .ask_cause import not_for_fixer
 from .backlog_batch import BacklogBatchError
 from .backlog_ports import LoopPorts
 from .backlog_state import BatchState, LoopState
@@ -30,6 +32,7 @@ from .configuration import (
     BACKLOG_REASON_SAME_BLOCK,
     BACKLOG_RETRY_BRIEF,
     BACKLOG_RETRY_PROOF,
+    BACKLOG_RETRY_REPORT,
     BACKLOG_USAGE_COST_KEY,
     BLOCKED_FILE,
     DRIVER_CMD_NAME,
@@ -37,15 +40,19 @@ from .configuration import (
     EXIT_BLOCKED,
     EXIT_LIMIT,
     FEATURE_OPT,
+    FIX_CAUSES,
     FIX_FIXED,
+    FIX_NEEDS_LEAD,
+    FIXER_FALLBACK_ASK,
     REUSE_OPT,
     RUN_MODE,
     USAGE_TOKEN_KEYS,
     WORK_DIR,
 )
+from .configuration.ask_causes import BACKLOG_REASON_CAUSE
 from .fixer_hook import block_state, blocked_dir, left_open, read_open_asks
 from .fixer_report import HEADER_FIELDS
-from .fixer_run_status import report_path
+from .fixer_run_status import report_path, run_status
 from .plan_run_guard import holds_job
 
 
@@ -93,7 +100,7 @@ def _plan(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: 
 
 
 def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: DriveSettings) -> BatchState:
-    """One driver run. Exit 0 with a landing step moves to landed; exit 0 without one counts as a block. A block that waits for a person, or whose open ask the fixer gives back, gives up at once: no retry session can answer it. So does one that the retry session left as it was (block_state): the
+    """One driver run. Exit 0 with a landing step moves to landed; exit 0 without one counts as a block. A block that waits for a person, or whose open ask the fixer gives back, or whose cause is no pipeline fault (ask_cause), gives up at once: no retry session is for it. So does one that the retry session left as it was (block_state): the
     driver would stop on the same ask again."""
     folder = _folder(settings, state)
     (folder / BLOCKED_FILE).unlink(missing_ok=True)  # a block file from an earlier run must not read as this run's block
@@ -105,8 +112,10 @@ def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings
     if code == EXIT_BLOCKED and (back := left_open(blocked_dir(str(folder)))):
         ask, report, status = back[0]
         return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_NEEDS_LEAD.format(ask=ask, report=report, status=status))
-    reason = BACKLOG_REASON_NO_LANDING if code == 0 else BACKLOG_REASON_DRIVER_EXIT.format(code=code)
     blocked = blocked_dir(str(folder))
+    if code == EXIT_BLOCKED and (lines := not_for_fixer(blocked, read_open_asks(blocked))):
+        return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_CAUSE.format(reason="; ".join(lines.values())))
+    reason = BACKLOG_REASON_NO_LANDING if code == 0 else BACKLOG_REASON_DRIVER_EXIT.format(code=code)
     before = block_state(blocked) if code == EXIT_BLOCKED else None
     after = _block(state, loop_state, ports, settings, reason)
     if before is None or after.phase == BACKLOG_PHASE_GIVING_UP or block_state(blocked) != before:
@@ -142,25 +151,30 @@ def _retry_session(state: BatchState, ports: LoopPorts, settings: DriveSettings)
     blocks = ", ".join(settings.block_files(state.batch)) or BACKLOG_NO_BLOCKS
     prompt = BACKLOG_RETRY_BRIEF.format(batch=state.batch, blocks=blocks, attempts=state.retries)
     blocked = blocked_dir(str(_folder(settings, state)))
-    if reports := [report_path(blocked, ask) for ask in read_open_asks(blocked)]:
-        fields = ", ".join(f"`{name}:`" for name in HEADER_FIELDS)
-        prompt += BACKLOG_RETRY_PROOF.format(status=FIX_FIXED, reports=", ".join(reports), fields=fields)
-    recorded_session(state, ports, settings.repo, prompt)
+    open_asks = read_open_asks(blocked)
+    asks = open_asks or [FIXER_FALLBACK_ASK]
+    reports = [report_path(blocked, ask) for ask in asks]
+    fields = ", ".join(f"`{name}:`" for name in HEADER_FIELDS)
+    proof = BACKLOG_RETRY_PROOF if open_asks else BACKLOG_RETRY_REPORT
+    prompt += proof.format(status=FIX_FIXED, reports=", ".join(reports), fields=fields, causes=", ".join(FIX_CAUSES), lead=FIX_NEEDS_LEAD)
+    record = partial(fixer_metrics.record_run, ask_ids=asks)
+    batch_session(state, ports, settings.repo, prompt, record, lambda: run_status(reports, str(settings.repo)))
 
 
-def recorded_session(state: BatchState, ports: LoopPorts, repo: Path, prompt: str) -> None:
-    """One model session of the loop for the batch, with the batch in its environment, recorded as a fixer run of the batch folder (the shared fixer_metrics.recorded_session). A session that raises is recorded as failed, then the error goes on."""
+def batch_session(state: BatchState, ports: LoopPorts, repo: Path, prompt: str, record: Callable[..., None], status_of: Callable[[], str]) -> None:
+    """One model session of the loop for the batch, with the batch in its environment, booked through RECORD (fixer_metrics.record_run or record_retro)
+    in the batch folder with the status STATUS_OF() gives after it. A session that raises is booked as failed, then the error goes on."""
     folder = repo / WORK_DIR / state.batch
 
-    def record(status: str, usage: dict | None, start: float, end: float) -> None:
+    def book(status: str, usage: dict | None, start: float, end: float) -> None:
         tokens = None if usage is None else sum(usage.get(key, 0) for key in USAGE_TOKEN_KEYS)
         cost = None if usage is None else usage.get(BACKLOG_USAGE_COST_KEY)
-        fixer_metrics.record_run(folder, ask_ids=state.ids, start=start, end=end, status=status, spent=(tokens, cost))
+        record(folder, start=start, end=end, status=status, spent=(tokens, cost))
 
     fixer_metrics.recorded_session(
         lambda: ports.session(prompt, repo, _env(state)),
-        record,
-        lambda _usage, _start: FIX_FIXED,
+        book,
+        lambda _usage, _start: status_of(),
         clock=lambda: ports.now().timestamp(),
     )
 

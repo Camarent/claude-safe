@@ -147,6 +147,14 @@ class RunNumbersTest(unittest.TestCase):
         out, _ = self.printed(write_stage(folder / ".work" / "demo"))
         self.assertRegex(out, r"Skipped at a usage limit(.|\n)*vibe\W+2 sessions")
 
+    def test_the_retro_of_a_batch_is_paid_but_no_fixer_run(self):
+        folder = self.folder / "batch"
+        folder.mkdir()
+        rows = [{"ev": "retro_run", "status": "ran", "start": 0, "end": 1, "cost_usd": 0.5}]
+        (folder / "metrics.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        cost = run_numbers.numbers("batch", run_numbers.load(str(folder)), lambda _sid: None)["cost"]
+        self.assertEqual((cost["total_usd"], list(cost["by_role"])), (0.5, ["retro"]))
+
     def test_time_counts_finished_steps_and_the_share_with_two_tasks(self):
         self.assertEqual(self.found["time"]["wall_hours"], round(100 / 60, 2))
         self.assertEqual(self.found["time"]["steps_running_average"], 1.0)  # 100 minutes of steps, 10 of them beside another

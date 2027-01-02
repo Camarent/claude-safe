@@ -119,11 +119,15 @@ BACKLOG_RETRY_BRIEF = (  # the prompt of a retry session of a batch: names the b
     "The backlog-loop batch {batch} is blocked. Block files: {blocks}. Retry sessions so far: {attempts}. "
     "Find another approach to the block, change only what it needs, and stop. Do not start a new task."
 )
+BACKLOG_RETRY_REPORT = (  # added to BACKLOG_RETRY_BRIEF when the block names no open ask, as after a failed plan run
+    " Then write a fix report: {reports}. It starts with the lines {fields}, with one cause of {causes}, then says what you changed; "
+    "write `status: {status}` only when the block is cleared."
+)
 BACKLOG_RETRY_PROOF = (  # added to BACKLOG_RETRY_BRIEF when the block names open asks; {reports}: the fix report path of each, {fields}: its header lines
     " The driver runs again only when the block changed: you wrote a retry or skip event for an open ask (`orch.py retry` or `skip`), cleared it with "
     "`orch.py retry --verify`, corrected a task file, or wrote its fix report with `status: {status}`: {reports}. "
-    "Such a report starts with the lines {fields}, then says what you changed. Without one the batch ends here: when you could not clear the "
-    "block, write none."
+    "Write that report in every case: it starts with the lines {fields}, with one cause of {causes}, then says what you changed. "
+    "When you could not clear the block, its status is `{lead}` and the batch ends here."
 )
 BACKLOG_NO_BLOCKS = "none"  # the block file text of a retry prompt when the batch names no block file
 BACKLOG_USAGE_COST_KEY = "cost_usd"  # the session usage key that holds the cost in dollars

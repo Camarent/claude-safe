@@ -43,6 +43,7 @@ from pipeline.configuration import (
     EV_SKIP,
     EXIT_BLOCKED,
     EXIT_LIMIT,
+    FIX_CAUSES,
     FIX_FIXED,
     FIX_NEEDS_LEAD,
     FIX_NEEDS_OWNER,
@@ -408,10 +409,30 @@ class DriveTest(unittest.TestCase):
         self._run(fakes)
         runs = read_runs(self.folder)
         self.assertEqual(len(runs), 2)
-        self.assertEqual(runs[0]["status"], FIX_FIXED)
+        self.assertEqual(runs[0]["status"], FIX_RUN_FAILED)  # it wrote no fix report
         self.assertEqual(runs[0]["tokens"], 15)
         self.assertEqual(runs[0]["cost_usd"], 0.25)
-        self.assertEqual(runs[0]["ask_ids"], ["L1"])
+        self.assertEqual(runs[0]["ask_ids"], [FIXER_FALLBACK_ASK])
+
+    def test_a_session_on_a_block_without_an_ask_writes_a_fix_report_with_a_cause(self) -> None:
+        fakes = _Fakes(self.folder, plan=[4, 0], driver=[(0, True)])
+        fakes.on_session = lambda: self._block_on_ask(FIX_FIXED)
+        self._run(fakes)
+        prompt = fakes.prompts[0]
+        self.assertIn(report_path(str(self.folder), FIXER_FALLBACK_ASK), prompt)
+        self.assertIn(f"one cause of {', '.join(FIX_CAUSES)}", prompt)
+        self.assertEqual([r["status"] for r in read_runs(self.folder)], [FIX_FIXED])
+
+    def test_a_block_on_project_code_gives_up_at_once_with_what_the_lead_does(self) -> None:
+        sent = {"ev": "dispatch", "id": "a1", "task": "audit-exam-L1-2", "role": "examiner"}
+        for role, verdict, sessions in (("examiner", "FIXES", 0), ("examiner", "BLOCKED", 1)):
+            with self.subTest(verdict=verdict):
+                _write_orch(self.folder, [sent, {**sent, "ev": EV_REPORT, "role": role, "verdict": verdict, "file": "r.md"}])
+                fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False)])
+                self._driver_writes_block(fakes, f"audit-exam-L1-2: examiner verdict {verdict}\n")
+                final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
+                self.assertEqual((final.phase, fakes.session_count), (BACKLOG_PHASE_GIVING_UP, sessions))
+                self.assertEqual("is project code" in final.note, not sessions, final.note)
 
     def test_extra_fixer_attempts_count_against_retry_sessions(self) -> None:
         # one extra fixer attempt stored in the batch folder uses one of the two retry sessions

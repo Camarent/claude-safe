@@ -33,6 +33,7 @@ from pipeline.configuration import (
     EV_FIXER_RUN,
     EV_GATE_CMD,
     EV_REPORT,
+    EV_RETRO_RUN,
     EV_SESSION,
     EV_SKIP,
     FAIL,
@@ -75,6 +76,7 @@ EDIT_TOOLS = {"Edit": "file_path", "Write": "file_path", "MultiEdit": "file_path
 FIXER = "fixer"
 FIXER_CAUSES = (FIX_CODE, FIX_PIPELINE)  # the causes "Fixer sessions" names, the first one that a session's reports hold; any other is "other"
 FIXER_NO_REPORT = "no report"
+LOOP_ROLES = {EV_FIXER_RUN: FIXER, EV_RETRO_RUN: "retro"}  # metrics event of a session beside the driver -> the role it is counted as
 RED_CHECK_PARTS = {GATE_KIND_MERGE: "merge", GATE_KIND_FULL: "final"}  # gate kind -> the part of "Red checks" it counts in
 
 
@@ -128,18 +130,18 @@ def _grouped(rows: Iterable[dict], key: Callable[[dict], str]) -> dict[str, dict
 
 def _model(r: dict) -> str:
     """A session on another provider keeps the model name it was routed as: the provider tells them apart."""
-    if r.get("ev") == EV_FIXER_RUN:
-        return "fixer, model not recorded"
+    if role := LOOP_ROLES.get(str(r.get("ev"))):
+        return f"{role}, model not recorded"
     provider = r.get("provider") or CLAUDE_PROVIDER
     return str(r.get("model") or "?") + ("" if provider == CLAUDE_PROVIDER else f" on {provider}")
 
 
 def _cost(stages: Sequence[Stage]) -> Numbers:
-    fixer = [r for s in stages for r in s.metrics if r.get("ev") == EV_FIXER_RUN]
-    paid = [r for s in stages for r in s.sessions] + fixer
+    beside = [r for s in stages for r in s.metrics if r.get("ev") in LOOP_ROLES]
+    paid = [r for s in stages for r in s.sessions] + beside
     return {
         "total_usd": round(_usd(paid), 2),
-        "by_role": _grouped(paid, lambda r: FIXER if r.get("ev") == EV_FIXER_RUN else str(r.get("agent") or "?")),
+        "by_role": _grouped(paid, lambda r: LOOP_ROLES.get(str(r.get("ev"))) or str(r.get("agent") or "?")),
         "by_model": _grouped(paid, _model),
         "lead_usd_not_in_total": round(_usd(r for s in stages for r in s.metrics if r.get("ev") in (LEAD_EV, LEAD_AGENT_EV)), 2),
     }

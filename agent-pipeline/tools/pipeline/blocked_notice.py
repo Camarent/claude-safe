@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from . import entry, fixer_hook
+from . import ask_cause, entry, fixer_hook
 from .backlog_message import plain
 from .configuration import (
     BACKLOG_MANUAL_BLOCK,
@@ -25,6 +25,7 @@ from .configuration import (
     MANUAL_ROW_MARK,
     NO_FIX_ASK,
 )
+from .configuration.ask_causes import BLOCKED_NOTICE_CAUSE
 from .configuration.blocked_notice import (
     BLOCKED_NOTICE_BLOCK_LABEL,
     BLOCKED_NOTICE_DECISION_LABEL,
@@ -67,12 +68,18 @@ def owner_question(folder: str) -> str:
     return plain("; ".join(dict.fromkeys(questions)))
 
 
+def lead_line(folder: str) -> str:
+    """-> the last line of a block with no question for the owner: what the lead does about each ask that is no pipeline fault, else the tooling line."""
+    lines = ask_cause.not_for_fixer(folder, fixer_hook.read_open_asks(folder))
+    return plain(BLOCKED_NOTICE_CAUSE.format(reasons="; ".join(lines.values()))) if lines else BLOCKED_NOTICE_TOOLING
+
+
 def blocked_text(run: str, folder: str, question: str, root_causes: str = "") -> str:
     """The blocked message of the block folder FOLDER: title, RUN, first line of BLOCKED.md, the ROOT_CAUSES when a fixer named them,
     then the owner's QUESTION or that none is open.
     Plain text: no code marks, no secrets."""
     first = next(iter(_block_lines(folder)), "")
-    last = f"{BLOCKED_NOTICE_DECISION_LABEL}{question}" if question else BLOCKED_NOTICE_TOOLING
+    last = f"{BLOCKED_NOTICE_DECISION_LABEL}{question}" if question else lead_line(folder)
     return "\n".join(
         [BLOCKED_NOTICE_TITLE, plain(run), BLOCKED_NOTICE_BLOCK_LABEL + plain(first), *([ROOT_CAUSE_LABEL + plain(root_causes)] if root_causes else []), last]
     )
@@ -107,7 +114,7 @@ def blocked_notice(send: Sender | None, quiet: Sender | None, state_path: str, f
     text = blocked_text(run, folder, question, causes)
     sent = notify_send(send if question else quiet, lambda: text)
     if not question or not sent:
-        sys.stderr.write((BLOCKED_NOTICE_TOOLING if sent else text) + "\n")
+        sys.stderr.write((lead_line(folder) if sent else text) + "\n")
     if question and sent and os.path.exists(state_path):
         merge_state(state_path, {BLOCKED_NOTICE_KEY: time.time()})
     return sent

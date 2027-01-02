@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 from pipeline import claude, fixer_metrics
 from pipeline import session as session_mod
+from pipeline.ask_cause import not_for_fixer
 from pipeline.cli_wave_ask import known_steps, open_asks
 from pipeline.configuration import (
     AGENT_RETRY_KEY,
@@ -239,7 +240,8 @@ def supervise(
     A crashed driver (is_crash) is relaunched while the driver_restart rows of its block folder since the newest lead retry are under
     settings.max_restarts; at the limit the block text is written and the last code returned. With the fixer disabled (settings.enabled
     False) a crash is returned at once, as before. STOPPED() True (a signal the parent forwarded to the driver) never restarts it.
-    An ask that no_fixer_reasons gives a reason gets no session (one stderr line names the reasons); the other asks run.
+    An ask that no_fixer_reasons gives a reason gets no session, nor does one whose cause is no pipeline fault (ask_cause.not_for_fixer: a red
+    test, a finding, a failed review); one stderr line names the reasons; the other asks run.
     The loop stops and returns the blocked code when the driver exits with another code or the stage has no open asks,
     when every ask has a reason, or when a run ends needs-lead, needs-owner or failed after its extra attempts.
     A run that ends failed gets extra sessions with another approach while the block has extra attempts left
@@ -268,6 +270,7 @@ def supervise(
         digest = block_digest(folder)
         report_status = {ask: _report_status(report_path(folder, ask)) for ask in asks}
         reasons = no_fixer_reasons(fixer_metrics.read_runs(folder), asks, digest, settings.max_runs, report_status, retry_times(folder))
+        reasons |= not_for_fixer(folder, asks)
         runnable = [ask for ask in asks if ask not in reasons]
         _say_skips(asks, runnable, reasons)
         if not runnable:

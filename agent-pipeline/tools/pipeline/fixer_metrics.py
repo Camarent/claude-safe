@@ -4,11 +4,12 @@ import collections
 import os
 from collections.abc import Callable
 
-from pipeline.configuration import EV_DRIVER_RESTART, EV_FIXER_RUN, FIX_STATUSES, METRICS_LOG
+from pipeline.configuration import EV_DRIVER_RESTART, EV_FIXER_RUN, EV_RETRO_RUN, FIX_STATUSES, METRICS_LOG
 from pipeline.util import append_jsonl, now, read_jsonl
 
 RUN_FAILED = "failed"  # a run that wrote no fix report: counts as failed, never as fixed
 RUN_STATUSES = (*FIX_STATUSES, RUN_FAILED)
+RETRO_RAN = "ran"  # the status of a retro session that did not raise
 
 
 def record_run(stage_dir, *, ask_ids, start, end, status, spent=(None, None), block_digest=None, extra=False):
@@ -20,20 +21,20 @@ def record_run(stage_dir, *, ask_ids, start, end, status, spent=(None, None), bl
     """
     if status not in RUN_STATUSES:
         raise ValueError(f"unknown fixer run status: {status!r}")
-    row = {
-        "ev": EV_FIXER_RUN,
-        "ts": now(),
-        "stage": os.path.basename(os.path.normpath(stage_dir)),
-        "ask_ids": list(ask_ids),
-        "start": start,
-        "end": end,
-        "status": status,
-        "tokens": spent[0],
-        "cost_usd": spent[1],
-        "block_digest": block_digest,
-        "extra": extra,
-    }
-    append_jsonl(os.path.join(stage_dir, METRICS_LOG), row)
+    row = _row(stage_dir, EV_FIXER_RUN, start, end, status, spent)
+    append_jsonl(os.path.join(stage_dir, METRICS_LOG), {**row, "ask_ids": list(ask_ids), "block_digest": block_digest, "extra": extra})
+
+
+def record_retro(stage_dir, *, start, end, status, spent=(None, None)):
+    """Append one retro_run row to stage_dir's metrics log: the session that reads the numbers of a finished batch. The arguments are those of
+    record_run; the status is RETRO_RAN or RUN_FAILED. It worked on no ask, so it is no fixer run and never counts as one."""
+    append_jsonl(os.path.join(stage_dir, METRICS_LOG), _row(stage_dir, EV_RETRO_RUN, start, end, status, spent))
+
+
+def _row(stage_dir, ev, start, end, status, spent) -> dict:
+    """The fields a fixer_run and a retro_run row share."""
+    stage = os.path.basename(os.path.normpath(stage_dir))
+    return {"ev": ev, "ts": now(), "stage": stage, "start": start, "end": end, "status": status, "tokens": spent[0], "cost_usd": spent[1]}
 
 
 def recorded_session(
@@ -61,9 +62,9 @@ def recorded_session(
     return status, usage
 
 
-def read_runs(stage_dir) -> list[dict]:
-    """The fixer_run rows of stage_dir's metrics log, oldest first. [] when the log is missing."""
-    return [r for r in read_jsonl(os.path.join(stage_dir, METRICS_LOG)) if r.get("ev") == EV_FIXER_RUN]
+def read_runs(stage_dir, evs=(EV_FIXER_RUN,)) -> list[dict]:
+    """The fixer_run rows of stage_dir's metrics log (the rows of the events EVS), oldest first. [] when the log is missing."""
+    return [r for r in read_jsonl(os.path.join(stage_dir, METRICS_LOG)) if r.get("ev") in evs]
 
 
 def extra_attempts(stage_dir, since: float | None = None) -> int:

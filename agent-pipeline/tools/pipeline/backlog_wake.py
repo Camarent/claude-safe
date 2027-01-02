@@ -11,7 +11,7 @@ from typing import Protocol
 
 from .backlog_batch import batch_name, write_batch, write_feature_batch
 from .backlog_checks import UnmergedGit, Wake, WakeFacts, plan_run_held, unfinished_batch, wake_decision, wave_held
-from .backlog_drive import DriveSettings, drive, recorded_session
+from .backlog_drive import DriveSettings, batch_session, drive
 from .backlog_file import BacklogError, BacklogStore, Entry, brief_path, outer_checkout
 from .backlog_finish import FinishResult, close_ids, finish_given_up, finish_landed, kept_open
 from .backlog_merged import never_merged
@@ -59,6 +59,7 @@ from .configuration.blocked_notice import (
     BACKLOG_OPEN_RETRY,
 )
 from .fixer_hook import blocked_dir, root_causes
+from .fixer_metrics import RETRO_RAN, record_retro
 from .stuck_reminder import no_driver
 
 logger = logging.getLogger(__name__)
@@ -478,10 +479,10 @@ def _step(note: str) -> str:
 
 
 def _retro_session(repo: Path, ports: LoopPorts, batch: BatchState) -> Callable[[str], str | None]:
-    """-> the retro's session runner: one recorded headless session in the checkout; None when it ran."""
+    """-> the retro's session runner: one headless session in the checkout, booked as a retro_run row; None when it ran."""
 
     def run(prompt: str) -> str | None:
-        recorded_session(batch, ports, repo, prompt)
+        batch_session(batch, ports, repo, prompt, record_retro, lambda: RETRO_RAN)
         return None
 
     return run
