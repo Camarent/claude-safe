@@ -10,7 +10,7 @@ import re
 from collections.abc import Iterable, Sequence
 from typing import NamedTuple
 
-from . import fixer_metrics
+from . import fixer_metrics, gate_hide
 from .ask_cause import cause_of
 from .classify import STOP, classify_test_run, nothing_selected
 from .configuration import (
@@ -27,10 +27,8 @@ from .configuration import (
     FIXER_RETRY_NOTE_PREFIX,
     KIND_FIX_PLAN,
     MANUAL_RETRY_KEY,
-    METRICS_LOG,
     ORCH_LOG,
     SCRIPT,
-    SESS_LOST,
     STEP_OK,
     WORK_DIR,
     project,
@@ -61,18 +59,20 @@ from .configuration.ask_causes import (
     STATE_USED,
 )
 from .configuration.entry_flow import EXAM_LAST_SUFFIX, EXAMINER_STEP_PREFIX
-from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_OPEN_KEY, FIRST_FIX_PLAN, KIND_AUDIT
+from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_OPEN_KEY, FIRST_FIX_PLAN, KIND_AUDIT, RED_CHECK_NAMES
 from .configuration.exam_fixes import EXAM_LAST_PLAN
 from .configuration.flags import TEST_LINES_STEP
 from .configuration.merge_steps import FIX_GATE_KEY_STEP_PREFIX, MERGE_FIX_STEP_PREFIX, MERGE_FIX_TASK_RE, MERGE_KEY_STEP_PREFIX
-from .event_cause import cause, is_unclear
+from .configuration.red_brief import RED_STOP_NAME
+from .event_cause import cause, script_ids
 from .feature_entries import entry_of_step
 from .fix_cover import answered_by, round_texts
-from .fix_round import round_tasks
+from .fix_round import round_tasks, since_lead_reset
 from .open_findings import ref
 from .plan_files import task_paths
+from .rungs import sessions_ran
 from .task_text import task_ids
-from .util import read_jsonl, read_text
+from .util import read_jsonl, read_text, work_path
 
 
 class Rung(NamedTuple):
@@ -91,6 +91,11 @@ class Case(NamedTuple):
     rungs: tuple[Rung, ...] = ()
     line: str = ""
     missing: bool = False
+    stop: str = ""  # what the stop of the driver after a red check says: what failed, and what each rung tried (steps_red.stop)
+
+    def tried(self) -> str:
+        """-> the text on what was tried: that of the stop, else a line from the rungs."""
+        return f"\n{self.stop.strip()}\n" if self.stop.strip() else "; ".join(f"{r.name}: {r.said}" for r in self.rungs) or RUNG_NEVER
 
 
 class Picked(NamedTuple):
@@ -110,11 +115,7 @@ class Picked(NamedTuple):
         """-> the text a last-resort session gets: what each rung tried and how it ended. "" for a fault of the pipeline."""
         if self.case != CASE_LAST_RESORT:
             return ""
-        return LAST_RESORT_BRIEF.format(
-            asks=" ".join(
-                LAST_RESORT_ASK.format(ask=ask, rungs="; ".join(f"{r.name}: {r.said}" for r in self.cases[ask].rungs) or RUNG_NEVER) for ask in self.asks
-            )
-        )
+        return gate_hide.masked(LAST_RESORT_BRIEF.format(asks=" ".join(LAST_RESORT_ASK.format(ask=ask, rungs=self.cases[ask].tried()) for ask in self.asks)))
 
     def lands_anyway(self) -> bool:
         """-> True when a failed session does not stop the run: an entry that is not met lands with the rest (exam_last)."""
@@ -153,12 +154,9 @@ def runs_since(runs: Iterable[dict], ask: str, since: float | None) -> list[dict
 
 
 def took_turn(folder: str, evs: list[dict]) -> set[str]:
-    """-> the ids of the dispatches whose session took a turn: the one place that says so. Either its row in the metrics of FOLDER counts turns (not the lost
-    run of another provider, which a second session did again), or its report in EVS holds a verdict of its own: some providers count no turns."""
-    log = os.path.join(folder, METRICS_LOG)
-    rows = [r for r in read_jsonl(log, quiet=True) if r.get("ev") == "session"] if os.path.isfile(log) else []
-    counted = {str(r.get("id")) for r in rows if (r.get("turns") or 0) > 0 and not r.get(SESS_LOST)}
-    return counted | {str(e.get("id")) for e in evs if e.get("ev") == EV_REPORT and not is_unclear(e)}
+    """-> the ids of the dispatches in EVS whose session ran (rungs.sessions_ran). A failed run of a second provider alone does not count: its step runs again
+    on the model of the rung, and that session decides."""
+    return {rung.step for rung in sessions_ran(folder, [e for e in evs if e.get("ev") == EV_DISPATCH], evs) if not rung.failed}
 
 
 def _sent(evs: list[dict], pattern: str) -> list[dict]:
@@ -257,9 +255,10 @@ def _check_rungs(folder: str, evs: list[dict], done: set[str], ask: str) -> list
 
 def rungs_of(folder: str, evs: list[dict], ask: str, event: dict, done: set[str]) -> list[Rung]:
     """-> every escalation that exists for the block of ASK about the project's code, EVENT its report. A step that has none (NO_ROUND_STEPS) gives []."""
+    own = since_lead_reset(evs, ask)
+    if devs := devs_of(own, ask):
+        return dev_rungs(own, devs, done)
     mine = since_reset(evs, ask)
-    if devs := devs_of(mine, ask):
-        return dev_rungs(mine, devs, done)
     if ask.startswith(NO_ROUND_STEPS):
         return []
     if ask.startswith(f"{KIND_AUDIT}-"):
@@ -313,7 +312,14 @@ def case_of(folder: str | os.PathLike[str], ask: str) -> Case:
     rungs = tuple(rungs_of(folder, evs, ask, event, took_turn(folder, evs)))
     if missing := ", ".join(r.name for r in rungs if not r.ran):
         return Case("", rungs, _lead_line(ask, kind, event, STATE_MISSING.format(rungs=missing)), missing=True)
-    return Case(CASE_LAST_RESORT, rungs)
+    return Case(CASE_LAST_RESORT, rungs, stop=_stop_text(folder, evs, ask, event))
+
+
+def _stop_text(folder: str, evs: list[dict], ask: str, event: dict) -> str:
+    """-> what the driver wrote when a check of task ASK stayed red after the whole dev ladder; "" when EVENT, the report that left ASK open, is not the red
+    run of such a check: the file is then about an older block."""
+    red = event.get("verdict") == FAIL and any(event.get("id") in script_ids(evs, check) for check in RED_CHECK_NAMES)
+    return read_text(work_path(folder, RED_STOP_NAME.format(task=ask))) if red else ""
 
 
 def _lead_line(ask: str, kind: str, event: dict | None, state: str) -> str:

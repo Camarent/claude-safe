@@ -5,6 +5,7 @@ import glob
 import os
 from typing import Any
 
+from . import gate_hide
 from .configuration import (
     BROWSER_MCP_SERVER,
     EV_REPORT,
@@ -81,9 +82,10 @@ def unmet_of(evs: list[dict[str, Any]]) -> dict[str, str]:
 def _unmet(newest: dict[str, dict[str, Any]]) -> dict[str, str]:
     """-> unmet_of for the events NEWEST (newest_of)."""
     open_ones = {entry: e for entry, e in newest.items() if e.get("verdict") == FIXES}
-    return {
+    texts = {
         entry: "; ".join(f"{row['id']} {row['text']}" for row in e.get(EVENT_OPEN_KEY) or ()) or str(e.get("reason") or "") for entry, e in open_ones.items()
     }
+    return {entry: gate_hide.masked(text) for entry, text in texts.items()}  # it goes into the pull request and the backlog
 
 
 def unmet_lines(evs: list[dict[str, Any]]) -> list[str]:

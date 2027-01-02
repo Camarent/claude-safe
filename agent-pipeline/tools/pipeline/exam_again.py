@@ -13,7 +13,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from . import exam_looks, fix_limit, gitx
+from . import exam_looks, fix_limit, gate_hide, gitx
 from .audit_fix_plan import earlier_ask
 from .audit_format import audited_sha, header_sha, stage_work_branch
 from .configuration import CLEAN, DONE, EV_DISPATCH, EV_RETRY, FIXES, REPORTS_DIR, SCRIPT, VERDICT_PREFIX, WORK_DIR, repo_dir, tool_cmd
@@ -162,7 +162,10 @@ def record(a, cfg, step_id: str, evs: list[dict], until: float, rnd: Round = FIR
     findings, off = looked(a, step_id), _off_branch(a, cfg)
     shown = {name: Shown(RERUN_NOT_RUN, off) if off else run_again(stage_dir, entry, f, a.dir, until) for name, f in findings.items()}
     before = read_record(a, entry)["findings"]
-    rows = {name: {"state": s.state, "said": s.said, "finding": findings[name], **_since(before.get(name))} for name, s in shown.items()}
+    rows = {
+        name: {"state": s.state, "said": s.said, "finding": {**findings[name], "text": gate_hide.masked(findings[name]["text"])}, **_since(before.get(name))}
+        for name, s in shown.items()
+    }
     span, files, left_out = _fix_range(a, cfg, entry, evs, _judged_file(a, step_id, rnd), rnd)
     write_text(audit_file(a, EXAM_FIX_DIFF_FILE.format(entry=entry)), _diff(a, cfg, span, files))
     found = {"head": _head(a, cfg), "by": by or rnd.rerun_id, "span": " ".join(span), "left_out": left_out, "findings": rows}

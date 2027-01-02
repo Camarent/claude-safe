@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
+from . import gate_hide
 from .agent_sandbox import Box, read_only_words
 from .configuration import GATE_TIMEOUT_S, SCRATCH_DIR, TEST_DRAIN_S, TEST_TIMEOUT_EXIT, WORK_DIR, project, repo_dir
 from .configuration.entry_flow import (
@@ -193,7 +194,7 @@ def _run(start: tuple[list[str], dict[str, str]], cwd: str, tmp: str, seconds: f
             _end(proc.pid, tmp)
             reader.join(TEST_DRAIN_S)
     late = f"\ntimed out after {seconds:.0f} s" if code == TEST_TIMEOUT_EXIT else ""
-    return code, bytes(kept).decode("utf-8", errors="replace") + late
+    return code, gate_hide.masked(bytes(kept).decode("utf-8", errors="replace")) + late
 
 
 def run(path: str, root: str, stage_dir: str, until: float | None = None, checkout: str = "") -> Shown:

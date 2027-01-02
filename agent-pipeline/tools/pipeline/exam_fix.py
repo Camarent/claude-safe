@@ -11,7 +11,7 @@ import time
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from . import gitx
+from . import gate_hide, gitx
 from .configuration import DONE, EV_DISPATCH, GATE_TIMEOUT_S, SCRIPT, WORK_DIR, project, repo_dir, tool_cmd
 from .configuration.entry_flow import EXAM_KIND_CODE, EXAM_RERUN_MARGIN_S, EXAM_SCRIPT_SHA_KEY, RERUN_NOT_RUN
 from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_FINDINGS_ONLY_KEY, FIRST_FIX_PLAN
@@ -121,7 +121,7 @@ def write_plan(a, sid: str) -> list[str]:
             check=_check(a, row["audit"], row["id"]),
             tried=_tried(stage_dir, evs, sid, row),
         )
-        write_text(os.path.join(stage_dir, f"{tid}.md"), brief)
+        write_text(os.path.join(stage_dir, f"{tid}.md"), gate_hide.masked(brief))
         new.append({"id": tid, "title": title, "depends": _after(new, entry, files), "entry": entry, "files": files})
     write_tasks(stage_dir, [*entries, *new])
     return [t["id"] for t in new]

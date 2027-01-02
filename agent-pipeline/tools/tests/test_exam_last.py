@@ -351,6 +351,15 @@ class CheckTest(unittest.TestCase):
         self.assertEqual([(c, rc) for c, rc, *_ in results], [("touch ran-1", 0)])
         self.assertTrue(Path(self.d, "ran-1").is_file())
 
+    def test_what_a_script_prints_is_kept_without_secrets(self):
+        key = "ghp_" + "a1B2" * 9
+        script = f"#!/bin/sh\necho 'FAULT: {key}'\nexit 1\n"
+        (self.stage / "exam/L7/E1.sh").write_text(script, encoding="utf-8")
+        finding = {**PROVED, "script_sha256": sha_of(script)}
+        (self.stage / "audits" / f"{LOOK}.md").write_text(report("partly met", finding, word="FIXES"), encoding="utf-8")
+        code, said = self.check(self.job)
+        self.assertEqual((code, "FAULT: " in said, key in said), (1, True, False))
+
     def test_a_changed_script_never_passes(self):
         (self.stage / "exam/L7/E1.sh").write_text("#!/bin/sh\necho 'GONE: x'\n", encoding="utf-8")
         code, said = self.check(self.job)
@@ -394,6 +403,13 @@ class BacklogTest(unittest.TestCase):
         (folder / "orch.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
         batch = BatchState(batch=name, ids=("L7", "L8"), origins=(), titles=(), phase="synced", replans=0, retries=0, resumes=0, started="", note="")
         return folder, batch, settle_ids(self.store, batch, self.repo)
+
+    def test_no_secret_of_a_finding_gets_out(self):
+        key = "ghp_" + "a1B2" * 9
+        evs = [{"ev": "report", "task": LAST, "verdict": "FIXES", "open_findings": [{"id": "E1", "text": f"it prints {key}"}]}]
+        (line,) = webskip.unmet_lines(evs)
+        self.assertIn("NOT MET: L7: E1 it prints", line)
+        self.assertNotIn(key, line)
 
     def test_it_stays_open_with_the_finding_and_the_met_one_is_closed(self):
         folder, batch, finish = self.land("b1")

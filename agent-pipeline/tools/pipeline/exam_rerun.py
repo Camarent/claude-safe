@@ -17,7 +17,7 @@ import os
 import sys
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir; the imports below need the tools dir
-from pipeline import exam_again, exam_fix, exam_last
+from pipeline import exam_again, exam_fix, exam_last, gate_hide
 from pipeline.configuration import DONE, VERDICT_PREFIX, project
 from pipeline.configuration.entry_flow import RERUN_FIXED, RERUN_NOT_RUN
 from pipeline.configuration.exam_fixes import PROOF_NOT_RUN_EXIT
@@ -49,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.command in ("verdict", "met"):
         asked, drops = exam_again.asked_of_look(a, a.looks[0], rnd)
         text = exam_last.met_report(a, a.looks[0], asked) if a.command == "met" else exam_again.still_report(a, a.looks[0], asked, drops)
+        text = gate_hide.masked(text)
         write_text(a.report, text)
         print(text)
         return 0

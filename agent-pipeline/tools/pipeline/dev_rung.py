@@ -3,11 +3,13 @@
 
 import os
 
+from . import gate_hide
 from .ask_cause import cause_of
 from .configuration import DEV, E1_WHY, EXTRA_ROUND_WHY, WORK_DIR
 from .configuration.ask_causes import ASK_CODE, RUNG_MARK, RUNG_TEXT, RUNG_WHY
 from .configuration.step_texts import EXTRA_ROUND_BRIEF
-from .last_resort import dev_rungs, devs_of, no_dev_helps, since_reset, took_turn
+from .fix_round import since_lead_reset
+from .last_resort import dev_rungs, devs_of, no_dev_helps, took_turn
 from .run import Run
 from .steps_dispatch import dispatch_task, reviews_file
 from .steps_history import failed_review_reports
@@ -18,16 +20,16 @@ def _stage_dir(a) -> str:
     return os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage)
 
 
-def _rungs(a, evs: list[dict], devs: list[dict]) -> list:
-    """-> last_resort.dev_rungs of the dev runs DEVS. One still in flight counts as run: its session row is written after its report."""
-    return dev_rungs(evs, devs, took_turn(_stage_dir(a), evs) | Run.of(a).in_flight)
+def _rungs(a, task_id: str, evs: list[dict]) -> list:
+    """-> last_resort.dev_rungs of the task in the stage log EVS. A run still in flight counts as run: its session row is written after its report."""
+    log = since_lead_reset(evs, task_id)
+    return dev_rungs(log, devs_of(log, task_id), took_turn(_stage_dir(a), evs) | Run.of(a).in_flight)
 
 
 def missing_rung(a, task_id: str, evs: list[dict]) -> str | None:
     """-> the lowest model of the dev ladder above those that ran, for a task which stops on the project's code. None when each ran, for a task no dev works
     on, and for a stop no dev can help with. A rung whose session was repeated once, here or by the automatic retry, is not sent again."""
-    log = since_reset(evs, task_id)
-    devs = devs_of(log, task_id)
+    devs = devs_of(since_lead_reset(evs, task_id), task_id)
     kind, event = cause_of(evs, task_id)
     if kind != ASK_CODE or not devs or not event or no_dev_helps(_stage_dir(a), evs, task_id, event):
         return None
@@ -36,7 +38,7 @@ def missing_rung(a, task_id: str, evs: list[dict]) -> str | None:
         mine = [e for e in devs if e.get("model") == model]
         return len(mine) > 1 or any(RUNG_MARK in str(e.get("why")) for e in mine)
 
-    return next((r.name for r in _rungs(a, log, devs) if not r.ran and not repeated(r.name)), None)
+    return next((r.name for r in _rungs(a, task_id, evs) if not r.ran and not repeated(r.name)), None)
 
 
 def stops(a, task_id: str, evs: list[dict], st: dict | None) -> bool:
@@ -53,10 +55,10 @@ def settle(a, task: dict, evs: list[dict], mine: list[dict], st: dict | None, ri
     if rung is None:
         return st
     event = cause_of(evs, task["id"]).event or {}
-    log = since_reset(evs, task["id"])
-    tried = "\n".join(f"- {r.name}: {r.said}" for r in _rungs(a, log, devs_of(log, task["id"])) if r.ran)
+    tried = "\n".join(f"- {r.name}: {r.said}" for r in _rungs(a, task["id"], evs) if r.ran)
     reviews = "".join(f"## failed review\n{read_text(e['file'])}\n" for e in failed_review_reports(mine) if e.get("file") != event.get("file"))
     path = reviews_file(a, task, rid)
-    write_text(path, RUNG_TEXT.format(brief=EXTRA_ROUND_BRIEF, tried=tried, stop=read_text(event.get("file") or ""), reviews=reviews))
+    text = RUNG_TEXT.format(brief=EXTRA_ROUND_BRIEF, tried=tried, stop=read_text(event.get("file") or ""), reviews=reviews)
+    write_text(path, gate_hide.masked(text))
     d = dispatch_task(a, task, rid, DEV, rework=path, free=True, mine=mine)
     return {**d, "model": rung, "why": f"{E1_WHY['a']}; {EXTRA_ROUND_WHY}; {RUNG_WHY.format(model=rung)}"}

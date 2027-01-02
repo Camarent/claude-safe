@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pipeline import dev_rung, fixer_hook, fixer_metrics, last_resort
+from pipeline import dev_rung, fixer_hook, fixer_metrics, last_resort, steps_red
 from pipeline.configuration import (
     ENV_AGENTS_DIR,
     ENV_FIXER_CHILD,
@@ -26,6 +26,7 @@ from pipeline.configuration import (
     project,
 )
 from pipeline.configuration.ask_causes import CASE_LAST_RESORT, CASE_PIPELINE, RUNG_MARK
+from pipeline.configuration.event_causes import CODE_NO_TURN
 from pipeline.fixer_hook import FixerSettings, record_to_stage, report_path
 from pipeline.util import append_jsonl, read_jsonl
 from tests.orch_harness import start_index_patch, stop_index_patch
@@ -191,14 +192,38 @@ class RungsTest(unittest.TestCase):
         block = Block().ladder("task-1", "haiku", "sonnet").sent("task-1", "reviewer").said("FAIL", marks={"no_fix": "the library"})
         self.assertIn("a decision", last_resort.case_of(block.write().folder, "task-1").line)
 
-    def test_a_reset_by_the_lead_starts_the_ladder_over_and_one_of_the_hook_does_not(self):
-        for extra, want in (({"manual": True}, ""), ({"manual": True, "note": "fixer: report"}, CASE_LAST_RESORT), ({}, CASE_LAST_RESORT)):
+    def test_a_reset_by_the_lead_or_the_fixer_starts_the_ladder_over_and_an_automatic_retry_does_not(self):
+        for extra, want in (({"manual": True}, ""), ({"manual": True, "note": "fixer: report"}, ""), ({}, CASE_LAST_RESORT)):
             with self.subTest(extra):
                 block = Block().ladder("task-1", "haiku", "sonnet")
                 block.evs.append({"ev": "retry", "task": "task-1", "t": 2, **extra})
                 block.ladder("task-1", "haiku")
                 with mock.patch.object(last_resort, "FIXER_RETRY_NOTE_PREFIX", "fixer:"):
                     self.assertEqual(last_resort.case_of(block.write().folder, "task-1").case, want)
+
+    def test_a_failed_run_of_another_provider_is_shown_but_does_not_stand_for_the_rung(self):
+        """Its step runs again on the model of the rung: with a session of that one the rung ran."""
+        block = Block().ladder("task-1", "haiku", "sonnet")
+        last = block.devs()[1]
+        block.write(**{last: None})
+        append_jsonl(str(block.folder / METRICS_LOG), {"ev": "session", "id": last, "agent": "dev", "model": "other", "turns": 7, "lost": True})
+        evs = read_jsonl(str(block.folder / ORCH_LOG))
+        ran = steps_red.rungs_ran(str(block.folder), "task-1", evs)
+        self.assertEqual([(r.step, r.failed) for r in ran], [(block.devs()[0], False), (last, True)])
+        self.assertTrue(last_resort.case_of(block.folder, "task-1").missing)
+        append_jsonl(str(block.folder / METRICS_LOG), {"ev": "session", "id": last, "agent": "dev", "model": "sonnet", "turns": 4})
+        self.assertEqual(last_resort.case_of(block.folder, "task-1").case, CASE_LAST_RESORT)
+
+    def test_the_brief_after_a_red_check_is_the_text_of_the_stop_without_its_secrets(self):
+        block = Block().ladder("task-1", "haiku", "sonnet").write()
+        key = "ghp_" + "a1B2" * 9
+        (block.folder / "red-stop-task-1.md").write_text(f"test_x fails: token {key}\n- a0 haiku: r.md\n", encoding="utf-8")
+        brief = last_resort.pick(str(block.folder), ["task-1"]).brief()
+        self.assertIn("test_x fails", brief)
+        self.assertNotIn(key, brief)
+        self.assertNotIn("then FAIL of the script", brief)
+        block.sent("task-1", "reviewer", "haiku").said("FAIL").write()  # the text is about an older block
+        self.assertNotIn("test_x fails", last_resort.pick(str(block.folder), ["task-1"]).brief())
 
     def test_a_verdict_of_its_own_is_a_turn_when_the_provider_counted_none(self):
         block = Block().ladder("task-1", "haiku", "sonnet").write()
@@ -275,6 +300,18 @@ class MissingRungTest(StageCase):
                 silent = set(block.devs()[1:])
                 block.evs = [{**e, "reason": NO_REPORT_REASON} if e["ev"] == "report" and e["id"] in silent else e for e in block.evs]
                 self.assertEqual(self.rung(block, **dict.fromkeys(silent, 0)), want)
+
+    def test_a_run_the_automatic_retry_gave_again_for_no_turn_is_not_sent_a_third_time(self):
+        block = Block().ladder("task-1", "haiku")
+        block.sent("task-1", "dev", "sonnet").said("BLOCKED", reason_code=CODE_NO_TURN)
+        empty = block.devs()[-1]
+        block.evs.append({"ev": "retry", "task": "task-1", "id": empty, "role": "dev", "reason_code": CODE_NO_TURN, "t": 1})
+        block.ladder("task-1", "sonnet")
+        again = block.devs()[-1]
+        self.assertIsNone(self.rung(block, **{empty: 0}))
+        self.assertEqual(last_resort.case_of(block.folder, "task-1").case, CASE_LAST_RESORT)
+        block.evs = [{**e, "reason_code": CODE_NO_TURN} if e["ev"] == "report" and e["id"] == again else e for e in block.evs]
+        self.assertIsNone(dev_rung.missing_rung(self.stage(block.write(**{empty: 0, again: 0})), "task-1", block.evs))
 
     def test_a_test_line_no_dev_can_help_goes_to_the_lead_without_a_run(self):
         for text, want in (("2 failed", "sonnet"), ("nobody knows this output", None), ("`x` exited 3:\nskipped/empty: zero tests detected", None)):
