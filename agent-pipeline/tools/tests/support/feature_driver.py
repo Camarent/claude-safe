@@ -98,7 +98,10 @@ class FeatureDriver(unittest.TestCase):
         a = cli_wave.argparse.Namespace(feature="F", dir=self.d)
         phase = pf.read_phases(a)[0]
         self.plan("01-a")
-        with mock.patch.object(cli_feature.session_mod, "session"), mock.patch.object(cli_feature.plan_check_stage, "check_stage", return_value=(7, [])):
+        with (
+            mock.patch.object(cli_feature.session_mod, "session", return_value={"error": False}),
+            mock.patch.object(cli_feature.plan_check_stage, "check_stage", return_value=(7, [])),
+        ):
             self.assertEqual(cli_feature.plan_phase(a, phase), [])
         with open(os.path.join(self.d, ".work", "F", "metrics.jsonl"), encoding="utf-8") as f:
             evs = {e["ev"]: e for e in map(json.loads, f)}
@@ -112,7 +115,7 @@ class FeatureDriver(unittest.TestCase):
         phase = pf.read_phases(a)[0]
         self.plan("01-a")
         with (
-            mock.patch.object(cli_feature.session_mod, "session"),
+            mock.patch.object(cli_feature.session_mod, "session", return_value={"error": False}),
             mock.patch.object(cli_feature.plan_check_stage, "check_stage", return_value=(7, ["bad task"])),
             mock.patch.object(cli_feature.plan_check, "errors_of", side_effect=list),
             redirect_stdout(StringIO()),
@@ -127,7 +130,7 @@ class FeatureDriver(unittest.TestCase):
         phase = pf.read_phases(a)[0]
         self.plan("01-a")
         with (
-            mock.patch.object(cli_feature.session_mod, "session"),
+            mock.patch.object(cli_feature.session_mod, "session", return_value={"error": False}),
             mock.patch.object(cli_feature.plan_check_stage, "check_stage", return_value=(7, [])),
             redirect_stdout(StringIO()) as out,
         ):
@@ -148,7 +151,7 @@ class FeatureDriver(unittest.TestCase):
             "task-2: bad",
         ]
         with (
-            mock.patch.object(cli_feature.session_mod, "session"),
+            mock.patch.object(cli_feature.session_mod, "session", return_value={"error": False}),
             mock.patch.object(cli_feature.plan_check_stage, "check_stage", return_value=(3, found)),
             redirect_stdout(StringIO()) as out,
         ):

@@ -1,4 +1,4 @@
-"""Usage lines of the plan.py subcommands the architect briefs print (stage-init, task, check), read from the argparse parser of cli_plan.build.
+"""Usage lines of the plan.py subcommands the architect briefs print, read from the argparse parser of cli_plan.build.
 
 Takes the parser as an argument: importing cli_plan here would close a cycle, since cli_plan imports plan_run and plan_run uses this module."""
 
@@ -6,7 +6,20 @@ import argparse
 
 from .configuration import tool_cmd
 
-SUBCOMMANDS = ("stage-init", "task", "check")  # the subcommands whose syntax the briefs print
+SUBCOMMANDS = (
+    "plan-init",
+    "phase",
+    "stage-init",
+    "task",
+    "batch",
+    "manual-step",
+    "edit-task",
+    "drop-task",
+    "amend",
+    "acceptance",
+    "check",
+    "rules",
+)  # the subcommands whose syntax the briefs print
 PLAN = tool_cmd("plan.py")
 
 

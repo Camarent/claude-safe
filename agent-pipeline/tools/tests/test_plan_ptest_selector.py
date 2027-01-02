@@ -42,6 +42,10 @@ class PtestSelectorTest(unittest.TestCase):
     def test_existing_file_accepted(self):
         self.assertEqual(self.problems("scripts/dev.sh test test_real.py"), [])
 
+    def test_the_path_in_the_repo_is_accepted_like_the_name(self):
+        self.assertEqual(self.problems("scripts/dev.sh test agent-pipeline/tools/tests/test_real.py"), [])
+        self.assertEqual(len(self.problems("scripts/dev.sh test agent-pipeline/tools/tests/test_missing_x.py")), 1)
+
     def test_glob_accepted(self):
         self.assertEqual(self.problems("scripts/dev.sh test 'test_*.py'"), [])
 

@@ -38,6 +38,11 @@ STATE_DECISION = "no try can settle it"
 STATE_MISSING = "these escalations never took a turn, so no fixer runs: {rungs}"
 STATE_USED = "the whole ladder and the fixer's one last try failed"
 STATE_LINE = "no dev can turn its Test line green: the line names no test, or its command cannot give a known result"
+SIZE_ASK_LINE = (  # the line for the lead on a plan far over `max_tasks`: a decision, so no fixer session starts; {asked}: the words of the block
+    "the size of the plan is for the lead to settle, nothing is broken: {asked}; start the run again to run the whole plan, "
+    "or take tasks out first (cs-plan drop-task)"
+)
+SIZE_LOOP_LINE = "{batch}: the plan is kept and the loop runs all of it. {line}"  # what the backlog loop sends when it settles that ask itself
 NO_REPORT_FILE = "the block text"  # stands for the report path in that line when the event names none
 BACKLOG_REASON_CAUSE = "the lead must act: {reason}"  # the note of a batch given up on such an ask; {reason}: the line above
 BLOCKED_NOTICE_CAUSE = "Blocked, for the lead session: {reasons}"  # the last line of the blocked message when no question is open for the owner

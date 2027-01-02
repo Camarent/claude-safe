@@ -139,7 +139,7 @@ class TaskCommand(unittest.TestCase):
         self.assertEqual(self.p(d, *self.task_argv(1, "--type", "research", "--outputs", OUT, paths=OUT))[0], 0)
         rc, out, err = self.p(d, "check", "--stage", "s")
         self.assertEqual(rc, 2)
-        self.assertRegex(out + err, r"research: task-(\d+): no later task depends on task-\1\b")
+        self.assertRegex(out + err, r"research: task-(\d+): no task depends on task-\1\b")
 
 
 if __name__ == "__main__":

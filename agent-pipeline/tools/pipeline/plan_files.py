@@ -140,6 +140,7 @@ from .plan_task_fields import (
 from .plan_task_fields import (
     set_depends_line as set_depends_line,
 )
+from .plan_task_fields import set_done_block
 from .plan_task_fields import (
     with_qrun as with_qrun,
 )
@@ -491,7 +492,7 @@ def set_task_field(txt, tid, field, value) -> str:
     ):  # no line yet: it goes right after the Predicted paths line
         return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
     if field == "done":  # the Done value may span lines: the block ends at the turns line
-        txt, found = re.subn(r"(?m)^Done: [^\n]*(?:\n(?!turns <= )[^\n]*)*(?=\nturns <= )", lambda m: pre + value, txt, count=1)
+        txt, found = set_done_block(txt, pre + value)
         if found:
             return txt
     pat = r"Predicted paths: " if field == "paths" else re.escape(pre)

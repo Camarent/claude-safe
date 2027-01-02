@@ -59,12 +59,12 @@ def ci_drift_warnings(d) -> list[str]:
 
 def phase_size_problems(phases) -> list[str]:
     """Mechanical plan-size rules over Plan.md: one phase = a stage (error); an estimate < 10 needs a valid `gate:` line (error); adjacent ungated phases whose estimates sum <= 25 (`combine:` warning)."""
-    probs = [f"{PLAN_FILE} has one phase: this should be a stage, use stage-init"] if len(phases) == 1 else []
+    probs = [f"phase-shape: {PLAN_FILE} has one phase: this should be a stage, use stage-init"] if len(phases) == 1 else []
     gated = [bool(GATE_RE.match(p["goal"])) for p in phases]
     for p, g in zip(phases, gated, strict=True):
         if 0 < p["tasks"] < MIN_PHASE and not g:
             probs.append(
-                f"{p['dir']}: estimate {p['tasks']} tasks (< {MIN_PHASE}) and the goal has no valid `gate: <reason>` line (uncertainty gate | owner step or real-data run | separate repo | 30-task cap)"
+                f"phase-shape: {p['dir']}: estimate {p['tasks']} tasks (< {MIN_PHASE}) and the goal has no valid `gate: <reason>` line (uncertainty gate | owner step or real-data run | separate repo | 30-task cap)"
             )
     for i in range(1, len(phases)):
         x, y = phases[i - 1], phases[i]

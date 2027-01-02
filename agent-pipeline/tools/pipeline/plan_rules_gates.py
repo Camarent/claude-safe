@@ -136,7 +136,7 @@ def check_task_size(d, tid, repo=None) -> list[str]:
     text = read_text(os.path.join(d, tid + ".md"))
     n = predicted_weight(text, pinning_tests(text, repo) if repo else frozenset())
     if n > TASK_FILES_FAIL:
-        return [f"{tid}: {n} predicted files (> {TASK_FILES_FAIL}): too big for one dev, architect: split by seam (one concern or module per task)"]
+        return [f"task-files: {tid}: {n} predicted files (> {TASK_FILES_FAIL}): too big for one dev, architect: split by seam (one concern or module per task)"]
     return _bulk_warning(tid, text)
 
 

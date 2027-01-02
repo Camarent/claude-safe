@@ -29,7 +29,7 @@ from .plan_files import is_finish_phase, is_mid_phase, read_entries, task_path_m
 from .plan_lint import classify_shared
 from .plan_rules_done import same_plan_path
 from .plan_rules_gates import transitive_deps
-from .plan_ui import declared_ui, title_says_ui
+from .plan_ui import declared_ui, opted_out, title_says_ui
 from .plan_wave_chain import depends_closure
 from .task_text import has_e2e_task, is_audit_fix
 from .tasks import parse_flags
@@ -221,9 +221,9 @@ def ui_e2e_problems(d, ents, fix_plan: bool = False) -> list[str]:
 
 
 def ui_flag_problems(d, ents) -> list[str]:
-    """-> one `ui-flag:` error per task whose `UI:` line disagrees with its Predicted paths or its title: `UI: no` while a Predicted path passes is_ui_path, or a title with `UI: yes` while the task file says `UI: no`. A task with no `UI:` line is not checked. A stage with the `ui` flag and no UI task (_stage_has_ui_task) gets one error telling the planner to drop the flag."""
+    """-> one `ui-flag:` error per task whose `UI:` line disagrees with its Predicted paths or its title: `UI: no` while a Predicted path passes is_ui_path, or a title with `UI: yes` while the task file says `UI: no`. Also one per task with `UI: yes` in a stage that has neither the `ui` flag nor the `no-ui` opt-out. A task with no `UI:` line is not checked. A stage with the `ui` flag and no UI task (_stage_has_ui_task) gets one error telling the planner to drop the flag."""
     cfg = project(workspace(d))
-    probs = []
+    probs, no_flag = [], not parse_flags(tasks_path(d))["ui"] and not opted_out(read_text(tasks_path(d)))
     if ents and parse_flags(tasks_path(d))["ui"] and not _stage_has_ui_task(d, ents, cfg):
         probs.append(
             f"{UI_FLAG_PREFIX} stage: the ui flag is set but no task has a UI Predicted path, a `UI: yes` line or a title with `UI: yes`: drop the ui flag from {TASKS_FILE}"
@@ -231,6 +231,9 @@ def ui_flag_problems(d, ents) -> list[str]:
     for e in ents:
         declared = declared_ui(read_text(os.path.join(d, e["id"] + ".md")))
         ui_files = [p for p in task_paths(d, e["id"]) if is_ui_path(p, cfg)]
+        if declared == "yes" and no_flag:
+            why = f"so no web test and no UX audit would run: add ui to the flags line of {TASKS_FILE}"
+            probs.append(f"{UI_FLAG_PREFIX} {e['id']}: UI: yes but the stage has no ui flag, {why}")
         if declared == "no":
             if ui_files:
                 probs.append(f"{UI_FLAG_PREFIX} {e['id']}: UI: no but a Predicted path is a UI file ({', '.join(ui_files)}): set UI: yes")

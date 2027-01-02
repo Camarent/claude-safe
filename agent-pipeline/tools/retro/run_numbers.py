@@ -70,7 +70,7 @@ from pipeline.tasks import parse_tasks
 from pipeline.util import read_jsonl, read_text
 from review_guard_rules import is_fix_report, is_report
 
-from retro import exam_finding_numbers, exam_session_numbers, exam_triage_numbers, ledger, refusal_numbers
+from retro import exam_finding_numbers, exam_session_numbers, exam_triage_numbers, ledger, plan_numbers, refusal_numbers
 from retro.run_numbers_table import SEVERITIES, Numbers, render
 from retro.stop_causes import stop_causes
 
@@ -422,6 +422,7 @@ def numbers(name: str, stages: Sequence[Stage], find: Callable[[str], str | None
     return {
         "feature": name,
         "cost": _cost(stages),
+        "planning": plan_numbers.numbers((r for s in stages for r in s.sessions), _cost(stages)["total_usd"], _model, find),
         "skipped_at_usage_limit": _skipped(stages),
         "time": _time(stages),
         "merges": _merges(stages),

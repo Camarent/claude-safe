@@ -96,7 +96,7 @@
 
 - Find-then-edit: split into a list task (scout/Haiku writes the exact list) and an apply task (`dev`). Task price: 1 narrow, 1.5 medium/guard test, 2 large. A warning-fix task covers at most ~25 warnings: state the count in the Goal, never "fix all warnings in X" (`size:`).
 
-- `qrun-op:`: a shell operator after `cs-qrun --` fails; write `cs-qrun -- bash -c '...'`. `qrun-glob:`: a glob (`test_x*.py`) or a bare test path (`tests/test_<x>.py`) after `cs-qrun --` fails exit 127 (qrun runs no shell, no globs); use the project pytest runner, `scripts/dev.sh pytest <paths>`.
+- `qrun-op:`: a shell operator after `cs-qrun --` fails; write each command as its own `Test:` line (no `bash -c`: `sessioncmd:` refuses a shell string). `qrun-glob:`: a glob (`test_x*.py`) or a bare test path (`tests/test_<x>.py`) after `cs-qrun --` fails exit 127 (qrun runs no shell, no globs); use the project pytest runner, `scripts/dev.sh pytest <paths>`.
 
 - Registry files (i18n catalogs, schemas, snapshots, index lists): never let several tasks append; either ONE owner task adds all entries (later tasks read the file, not list it) or each task adds its own new per-feature file the registry loads (`cs-plan check` warns `shared:` at 3+).
 - Headless dev: every command in a task must match the allow list (`configuration/` plus `tools` of pipeline.json); a command outside it goes to the lead as an `ops-N` step.

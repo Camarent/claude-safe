@@ -91,6 +91,35 @@ def tool_uses(path) -> Iterator[tuple[str, dict]]:
         return
 
 
+def _result_text(block) -> str:
+    """-> the text of a tool_result BLOCK, whose content is a text or a list of parts."""
+    content = block.get("content")
+    if isinstance(content, str):
+        return content
+    return "".join(str(part.get("text") or "") for part in content or [] if isinstance(part, dict))
+
+
+def tool_results(path) -> Iterator[tuple[str, dict, str, bool]]:
+    """(tool name, input, text of the answer, whether it failed) of each answered tool call of one transcript, in order; an unreadable file gives none."""
+    calls: dict[str, tuple[str, dict]] = {}
+    seen = set[str]()
+    try:
+        for rec in _records(path):
+            msg = rec.get("message")
+            content = msg.get("content") if isinstance(msg, dict) else None
+            for block in content if isinstance(content, list) else []:
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "tool_use" and str(block.get("id")) not in seen:  # a transcript may hold the same exchange twice
+                    seen.add(str(block.get("id")))
+                    inp = block.get("input")
+                    calls[str(block.get("id"))] = (str(block.get("name")), inp if isinstance(inp, dict) else {})
+                elif block.get("type") == "tool_result" and (call := calls.pop(str(block.get("tool_use_id")), None)):
+                    yield *call, _result_text(block), bool(block.get("is_error"))
+    except OSError:
+        return
+
+
 def answers_in(path) -> Iterator[tuple[str, int, list[tuple[str, dict]]]]:
     """(message id, context tokens after it, [(tool name, input)]) of each assistant record of one transcript, in order, without those of subagents. One answer
     may have several records, each with its own calls. An unreadable file gives none."""

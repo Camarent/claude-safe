@@ -54,6 +54,11 @@ def _patterns_and_dir(args):
     return pats, tests_dir
 
 
+def _names(pats, rel_root) -> list[str]:
+    """-> PATS relative to the tests dir REL_ROOT: ptest takes a file by its path in the repo too."""
+    return [pat.removeprefix(f"{rel_root}/") for pat in pats]
+
+
 def ptest_selector_problems(d, tid, repo) -> list[str]:
     """Problems for one task file: a ptest selector pattern in its `Test:` line that matches no test file under the tests dir and that no Predicted path (or one of the tasks it depends on) creates."""
     text = read_text(os.path.join(d, tid + ".md"))
@@ -71,7 +76,7 @@ def ptest_selector_problems(d, tid, repo) -> list[str]:
     rel_root = os.path.relpath(root, repo)
     made = _made_paths(d, tid)
     probs = []
-    for pat in pats:
+    for pat in _names(pats, rel_root):
         try:
             if any(p.is_file() and p.suffix == TEST_SUFFIX for p in Path(root).glob(pat)):
                 continue

@@ -2,11 +2,13 @@
 
 import os
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_run, plan_syntax
+from pipeline import cli_plan, plan_allowed, plan_files, plan_run, plan_syntax
 from pipeline.configuration import MODEL_SONNET
 from pipeline.plan_brief_rules import brief_rules
 from pipeline.plan_limit_rule import limit_rule_text
@@ -23,11 +25,21 @@ class BriefRulesBlocks(unittest.TestCase):
 
     def test_test_line_forms_block_present(self):
         text = brief_rules(CFG_7)
-        self.assertIn("quoted glob", text)
-        self.assertIn("scripts/dev.sh test <file>", text)
-        self.assertIn("Never a venv python runner", text)
-        self.assertIn("cs-qrun bash -c form", text)
-        self.assertIn("never bare `bash -c`", text)
+        self.assertIn("Quote a glob", text)
+        self.assertIn("several commands are several Test lines", text)
+        accepted, refused = text.split("Refused here: ")
+        self.assertIn("`pytest tests/test_x.py`", accepted)
+        self.assertIn("`bash -c 'setup && pytest tests/test_x.py'`", refused)
+
+    def test_each_form_is_shown_as_the_check_judges_it(self):
+        cfg = {**CFG_7, "affected_test_cmd": {"spec/*": "pytest {files}", "odd/*": "bash -c true"}}
+        accepted, refused = plan_allowed.test_forms(cfg)
+        self.assertEqual(accepted[0], "pytest spec/*")
+        self.assertNotIn("bash -c true", accepted)
+        with tempfile.TemporaryDirectory() as d:
+            for cmd, wanted in [*((x, []) for x in accepted), *((x, [x]) for x in refused)]:
+                Path(d, "task-1.md").write_text(f"# task-1: x\nTest: {plan_files.with_qrun(cmd)}\nDone: ok\nturns <= 9\n", encoding="utf-8")
+                self.assertEqual(bool(plan_allowed.check_session_commands(d, "task-1", d)), bool(wanted), cmd)
 
     def test_path_block_present(self):
         text = brief_rules(CFG_7)
@@ -45,7 +57,8 @@ class BuildPromptTaskCommand(unittest.TestCase):
 
     def test_task_command_has_no_paths_flag(self):
         self.assertNotIn("--paths p1,p2 --test", self.prompt)
-        self.assertIn("--test TEST --done DONE", self.prompt)
+        self.assertIn("--done DONE", self.prompt)
+        self.assertIn("--test TEST", self.prompt)
 
     def test_task_command_shows_optional_also_and_no_wave(self):
         self.assertIn("[--also ALSO]", self.prompt)

@@ -33,6 +33,7 @@ from . import (
     overload_wait,
     plan_check,
     plan_check_stage,
+    plan_pack,
     plan_review,
     plan_syntax,
     plan_testrun,
@@ -72,6 +73,7 @@ from .configuration import (
 )
 from .ctx import Ctx
 from .feature_prompt import carried_sentence, ctx_path, ctx_sentence
+from .plan_brief_rules import brief_rules
 from .plan_dryrun import run_timed
 from .plan_edges import ASKED_ENV, EDGE_RULE, record_asked
 from .plan_gate_cmd import full_gate_problem
@@ -133,14 +135,15 @@ def _phase_folder(a, phase) -> str:
     return os.path.join(pf.feature_dir(a), "phases", phase["dir"])
 
 
-def plan_prompt(a, phase) -> str:
+def plan_prompt(a, phase, pack="") -> str:
+    """-> the brief of the architect of PHASE. PACK: the sentence that names its pack, "" for a later session that only repairs the plan."""
     stage_name = pf.stage_of(a.feature, phase)
     phase = repo_phase(a, phase)
     return (
         f"Plan ONE phase of the big plan in .work/{a.feature}/{PLAN_FILE}: phase `{phase['dir']}`, goal: {phase['goal']}. It owns the paths "
         f"{', '.join(phase['paths']) or '(see ' + PLAN_FILE + ')'}; "
-        f"done when: `{phase['done_when']}`. {ctx_sentence(a, phase)}Earlier phases are already built and merged into the work branch: read what they left "
-        f"(git "
+        f"done when: `{phase['done_when']}`. {pack}{ctx_sentence(a, phase)}Earlier phases are already built and merged into the work branch: "
+        f"read what they left (git "
         f"log, their {TASKS_FILE} under .work/{a.feature}/phases/) "
         f"so this phase builds on it. {carried_sentence(a, phase)}Write the stage with plan.py as `--stage {stage_name}`: "
         f"`stage-init` (pass only the flags this phase "
@@ -148,6 +151,7 @@ def plan_prompt(a, phase) -> str:
         f"audits and the publish tail from the phase order), then one `task` per unit of work, "
         f"parallel wherever no edge is needed. {EDGE_RULE} Then `plan.py check --stage {stage_name}` until it prints OK. "
         f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{plan_syntax.usage_text(plan_parser())}"
+        f"{brief_rules(project(a.dir))}\n"
         "Reply `VERDICT: DONE` or `VERDICT: BLOCKED` with the reason.\n" + planner_rules(a.dir, pf.feature_dir(a), one_phase=True) + BASH_NOTE
     ) + scratch_note(scratch.own_scratch(_phase_folder(a, phase), a.dir))
 
@@ -172,10 +176,12 @@ def _plan_phase(a, phase, runner, parts) -> list[str]:
     print(progress.phase_line(folder, "planning started: building the phase context"), flush=True)
     with metrics.timed(parts, "context_s"):
         phase_ctx(a, phase)
+        pack = plan_pack.write(a, f"{phase['goal']}\n{' '.join(phase['paths'])}", pf.stage_of(a.feature, phase))
     print(progress.phase_line(folder, f"phase context done in {parts['context_s']:.0f}s, architect planning"), flush=True)
     with metrics.timed(parts, "architect_s"):
-        args = claude.claude_args("architect", None, None, plan_prompt(a, phase), a.dir, scratch=scratch.made_scratch(folder, a.dir))
+        args = claude.claude_args("architect", None, None, plan_prompt(a, phase, pack), a.dir, scratch=scratch.made_scratch(folder, a.dir))
         res = session_mod.session_of(a)(args, a.dir, None, env_extra=ASKED_ENV)
+    metrics.session_line(_feature_ctx(a), "plan-phase", "architect", None, res, task=phase["dir"])
     if not os.path.exists(pf.tasks_path(folder)):
         why = ""
         if res.get("denials"):

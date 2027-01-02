@@ -5,7 +5,7 @@
         after phase P, or ahead of phase P, and renumber the later, unstarted ones), create phases/NN-name (paths must not overlap other phases)
     cs-plan phase-done --feature F --name N               mark a phase done
     cs-plan amend --feature F --phase P --note TEXT [--goal G] [--done-when CMD] [--paths p1,p2] [--depends A,B]   append the note to the phase goal ("Amended:
-        "), replace the given fields of a not-done phase, then run the feature check (exit 2 on problems)
+        "), replace the given fields of a not-done phase, then run the feature check (exit 2 when the change brings an error)
     cs-plan replan --feature F --phase P --note TEXT      back up the plan files of phase P (its task files, TASKS.md, GAPS.md) and note the lesson in the
         phase's plan-notes.md; the phase status stays, so the driver plans it again
     cs-plan acceptance --feature F --file P               replace the Acceptance checklist of the feature plan with the lines of P (only `- cmd:` and `- eyes:`
@@ -18,18 +18,22 @@
                  [--type code|report|webtest|research] [--outputs p] [--inputs p,q] [--mode "p OCT"]...
                  task-N.md + TASKS.md entry + Graph (tasks with no depends between them must not share paths;
                      --mode repeats, one Mode: line per repo path with an octal mode)
+    cs-plan batch --stage S --file tasks.json             add a JSON list of tasks in one call (keys: the options of `task`; they may depend on each other in
+        any order), then print the stage check; one answer names what is wrong in every entry
     cs-plan manual-step --stage S --text TEXT [--depends task-M,ops-K]   add a manual step row (ops-N) to TASKS.md: the lead runs it, then `orch.py skip`;
         its dependents wait for it
     cs-plan edit-task --stage S --id N --depends M[,K]   add dependencies (no cycle; the task is held until they are
         merged)
-    cs-plan edit-task --stage S --id N --drop-depends M[,K]   remove dependencies: one with a reason is refused, the orders that ran through it stay
+    cs-plan edit-task --stage S --id N --drop-depends M[,K]   remove dependencies: one with a reason stays, the orders that ran through it stay
     cs-plan task --stage S --before N --title T [--paths p1,p2] [--also p1,p2] --test CMD --done TEXT [--depends N,M]   insert a task ahead of task-N, also
         while the driver runs (see ORCHESTRATOR.md)
     cs-plan edit-task --stage S --id N --field F --value V [--field F2 --value V2]   replace fields of task-N.md (title paths pattern test done turns affected
         mode pinned); mode is "<repo-path> <octal>" and replaces the Mode line of that path, or adds one; TASKS.md kept in sync
-    cs-plan drop-task --stage S --id N [--into M]         remove a task a fix plan added and nobody started; task M takes over its notes, Done items and paths
+    cs-plan drop-task --stage S --id N [--into M]         remove a task nobody started (in a stage that runs: one a fix plan
+        added); task M takes over its notes, Done items and paths
     cs-plan check --stage S [--fix] | --feature F         `OK n tasks` or one problem per line, each marked [error] or [advisory] (exit 2); --fix first repairs
         the mechanical findings of the stage
+    cs-plan rules                                         print every rule the check holds a plan to, with an accepted form, and the command syntax
     cs-plan dryrun --stage S                              run each task's `Dry run: <cmd>  # expect > N changes` in a temp worktree; exit 2 when a tool is a
         no-op
     cs-plan testrun --stage S                             run each task's `Test:` line once in a temp worktree of HEAD; exit 2 when no test matches or the
@@ -40,6 +44,7 @@ Every command takes --dir (default .). --stage S = folder .work/S or .work/F/pha
 """
 
 import argparse
+import functools
 import os
 import re
 import sys
@@ -48,8 +53,8 @@ from . import (
     cli_plan_batch,
     cli_plan_check,
     launcher_guard,
+    plan_amend,
     plan_check,
-    plan_check_feature,
     plan_check_notes,
     plan_check_stage,
     plan_check_task,
@@ -89,12 +94,18 @@ from .configuration import (
     project,
 )
 from .configuration.errors import ConfigError
+from .configuration.plan_tool import BATCH_AGAIN, BATCH_EDIT
 from .fixer_hook import read_open_asks
-from .plan_amend import amend_phase
+from .plan_arguments import MoreLines, PlanParser, RemovedWave
+from .plan_brief_rules import planner_rules
 from .plan_covers import check_pairs as check_covers_pairs
+from .plan_covers import covers_text
 from .plan_edges import drop_edges, test_commands
+from .plan_pins import with_pins
+from .plan_refusal import all_of, told
 from .plan_report import cmd_copy_input
 from .plan_run import run
+from .plan_undo import all_or_nothing
 from .stagedir import typed_stage
 from .tasks import parse_tasks
 from .util import default_dir, read_text, write_text
@@ -161,38 +172,50 @@ def _ops_ids(d) -> set:
 
 
 def _known_deps(a, ents, d):
-    """--depends as ids: `task-N` (a bare N is task N) or `ops-N` (a manual step); an unknown one is a PlanError."""
-    deps = [x if x.startswith(("task-", "ops-")) else f"task-{x}" for x in pf.csv(a.depends)]
+    """--depends as ids (cli_plan_batch.dep_ids); one PlanError names every unknown one."""
+    deps = cli_plan_batch.dep_ids(a.depends)
     known = {e["id"] for e in ents} | _ops_ids(d)
-    for dep in deps:
-        if dep not in known:
-            raise pf.PlanError(f"depends on unknown {dep}")
+    if unknown := [x for x in deps if x not in known]:
+        raise pf.PlanError(told(f"depends on unknown {', '.join(unknown)}", "unknown-depends"))
     return deps
 
 
 def _check_room(d, ents):
-    """Refuse the task when the tasks not yet started, this one included, would pass max_tasks."""
+    """Refuse the task in a stage that runs when the tasks not yet started, this one included, would pass max_tasks. A plan in the making may be larger: the
+    check then advises (`task-limit:`)."""
     began = pf.started_tasks(d)
-    msg = plan_check_notes.limit_problem(d, len([e for e in ents if e["id"] not in began]) + 1)  # the new task is not started yet
+    msg = plan_check_notes.limit_problem(d, len([e for e in ents if e["id"] not in began]) + 1) if began else ""  # the new task is not started yet
     if msg:
         raise pf.PlanError(msg)
 
 
+def _need_stage(d) -> None:
+    if not os.path.exists(pf.tasks_path(d)):
+        raise pf.PlanError(told(f"{pf.tasks_path(d)} missing: run stage-init first", "no-stage"))
+
+
 def _add_task(a):
     d = pf.stage_dir(a)
-    if not os.path.exists(pf.tasks_path(d)):
-        raise pf.PlanError(f"{pf.tasks_path(d)} missing: run stage-init first")
+    _need_stage(d)
     tid = f"task-{int(a.id) if a.id else pf.next_task_number(d)}"
+    if tid == "task-0":
+        raise pf.PlanError("id 0 is no task id: the first task is 1; leave the id out and the tool takes the next free one")
     if tid in pf.started_tasks(d):
         raise pf.PlanError(f"{tid} already started (orch.jsonl has a dispatch or skip for it): pick a free id")
     ents = [e for e in plan_rows.entries_to_write(d) if e["id"] != tid]
-    _check_room(d, ents)
-    deps = _known_deps(a, ents, d)
-    paths = plan_derive.task_paths(a, plan_check_task.repo_of(d))
+    repo = plan_check_task.repo_of(d)
+    _, deps, paths, *_ = all_of(
+        lambda: _check_room(d, ents),
+        lambda: _known_deps(a, ents, d),
+        lambda: plan_derive.task_paths(a, repo),
+        lambda: covers_text(a.covers),
+        lambda: plan_derive.need_test(a),
+        *(functools.partial(pf.mode_line, x) for x in a.mode),
+    )
     e = {"id": tid, "title": a.title, "owner": a.model, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
     plan_insert.link_new(ents, e, plan_insert.path_modes_of(paths), {x["id"]: pf.task_path_modes(d, x["id"]) for x in ents}, test_commands(a.dir))
     a.affected = plan_derive.affected_value(a, paths)
-    write_text(os.path.join(d, tid + ".md"), plan_derive.render_task(e, a, paths, project(a.dir)))
+    write_text(os.path.join(d, tid + ".md"), with_pins(plan_derive.render_task(e, a, paths, project(a.dir)), tid, repo))
     pf.write_tasks(d, [*ents, e])
     plan_ui.mark_ui(d, paths, project(a.dir))
     if not a.id:
@@ -203,8 +226,7 @@ def _add_task(a):
 def cmd_manual_step(a) -> int:
     """Add a manual step row `- ops-N manual: TEXT - depends: ...` to TASKS.md: a person does it, then `orch.py skip --step ops-N`."""
     d = pf.stage_dir(a)
-    if not os.path.exists(pf.tasks_path(d)):
-        raise pf.PlanError(f"{pf.tasks_path(d)} missing: run stage-init first")
+    _need_stage(d)
     if not a.text.strip() or "\n" in a.text:
         raise pf.PlanError("manual-step needs --text on one line")
     nums = [int(x[4:]) for x in _ops_ids(d)]
@@ -222,7 +244,18 @@ def _batch_args(a, i, t):
 
 
 def cmd_batch(a) -> int:
-    return cli_plan_batch.cmd_batch(a, build, cmd_task)
+    """Add the tasks of the file, then print the check of the stage: the tasks stay whatever it finds, so its errors give no exit code here."""
+    rc = cli_plan_batch.cmd_batch(a, build, cmd_task)
+    d = pf.stage_dir(a)
+    print("check of the stage:")
+    if cli_plan_check.report_check(d, *plan_check_stage.check_stage(d)):
+        print(BATCH_EDIT if pf.started_tasks(d) else BATCH_AGAIN)
+    return rc
+
+
+def cmd_rules(a) -> int:
+    print(planner_rules(project(a.dir)) + "\n" + plan_syntax.usage_text(build()), end="")
+    return 0
 
 
 def _check_edit_args(a):
@@ -235,8 +268,7 @@ def _check_edit_args(a):
 def _drop_depends(d, tid, a) -> int:
     if a.field or a.depends is not None:
         raise pf.PlanError("--drop-depends goes alone: set fields and add dependencies in another call")
-    gone = [x if x.startswith(("task-", "ops-")) else f"task-{x}" for x in pf.csv(a.drop_depends)]
-    print("\n".join(drop_edges(d, tid, gone, plan_check_task.repo_of(d))))
+    print("\n".join(drop_edges(d, tid, cli_plan_batch.dep_ids(a.drop_depends), plan_check_task.repo_of(d))))
     return 0
 
 
@@ -258,9 +290,12 @@ def cmd_edit_task(a) -> int:
     if e and a.depends == "":  # --depends "" clears the dependencies of the task (TASKS.md and its Depends line)
         e["depends"] = []
         e["depends_written"] = []
-    write_text(f, cli_plan_batch.apply_fields(d, ents, e, tid, zip(a.field, a.value, strict=False), read_text(f)))
-    if e:
-        pf.write_tasks(d, ents)
+    txt = cli_plan_batch.apply_fields(d, ents, e, tid, zip(a.field, a.value, strict=False), read_text(f))
+    with all_or_nothing(d):
+        write_text(f, txt)
+        if e:
+            pf.write_tasks(d, ents)
+        plan_ui.mark_ui(d, pf.paths_in(txt), project(a.dir))
     cli_plan_batch.after_depends(d, e, had_deps, a.depends is not None)
     return 0
 
@@ -271,18 +306,18 @@ def edit_task_fields(stage, d, n, fields, values) -> int:
 
 
 def cmd_amend(a) -> int:
+    _need_plan(a)
+    return plan_amend.amend(a)
+
+
+def _need_plan(a) -> None:
     if not os.path.exists(pf.plan_path(a)):
-        raise pf.PlanError(f"{PLAN_FILE} missing: run plan-init first")
-    amend_phase(a, pf.read_phases(a))
-    d = pf.feature_dir(a)
-    n, probs = plan_check_feature.check_feature(a, d)
-    return cli_plan_check.report_check(d, n, probs)
+        raise pf.PlanError(told(f"{PLAN_FILE} missing: run plan-init first", "no-plan"))
 
 
 def cmd_acceptance(a) -> int:
+    _need_plan(a)
     plan = pf.plan_path(a)
-    if not os.path.exists(plan):
-        raise pf.PlanError(f"{PLAN_FILE} missing: run plan-init first")
     lines = checklist_lines(read_text(a.file))
     write_text(plan, pf.checklist_with(read_text(plan), lines))
     return 0
@@ -347,15 +382,8 @@ def _preflight_model():
     preflight()
 
 
-class _RemovedWave(argparse.Action):
-    """Hidden `task --wave W` (also a batch `wave` key): the option is gone, so it only refuses and names --depends."""
-
-    def __call__(self, parser, _namespace, _values, _option_string=None):
-        parser.error("--wave is removed: order the task with --depends N,M instead")
-
-
 def build() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="cs-plan", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = PlanParser(prog="cs-plan", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def add(cmd, fn, **args) -> argparse.ArgumentParser:
@@ -384,7 +412,6 @@ def build() -> argparse.ArgumentParser:
         title=True,
         paths="",
         also="",
-        test=True,
         done=True,
         model=MODEL_HAIKU,
         depends="",
@@ -396,12 +423,13 @@ def build() -> argparse.ArgumentParser:
         inputs="",
         covers="",
     )
-    sub.choices["task"].add_argument("--wave", action=_RemovedWave, default=None, help=argparse.SUPPRESS)  # hidden: only refuses, see _RemovedWave
+    sub.choices["task"].add_argument("--wave", action=RemovedWave, default=None, help=argparse.SUPPRESS)  # hidden: only refuses, see RemovedWave
     for act in sub.choices["task"]._actions:
         if act.dest == "model":
             act.choices = [MODEL_HAIKU, MODEL_SONNET]
         if act.dest == "type":
             act.choices = list(pf.TASK_TYPES)
+    sub.choices["task"].add_argument("--test", action=MoreLines, help="a command of the task; repeat it for one more Test line; a research task has none")
     sub.choices["task"].add_argument("--mode", action="append", default=[], help="path and octal mode, e.g. tools/run.sh 755; one Mode: line per path")
     add("batch", cmd_batch, stage=True, file=True)
     add("edit-task", cmd_edit_task, stage=True, id=True)
@@ -410,7 +438,7 @@ def build() -> argparse.ArgumentParser:
     ep = sub.choices["edit-task"]
     ep.add_argument("--field", action="append", default=[])
     ep.add_argument("--value", action="append", default=[])
-    ep.add_argument("--wave", action=_RemovedWave, default=None, help=argparse.SUPPRESS)  # hidden: only refuses, see _RemovedWave
+    ep.add_argument("--wave", action=RemovedWave, default=None, help=argparse.SUPPRESS)  # hidden: only refuses, see RemovedWave
     ep.add_argument(
         "--depends",
         default=None,  # None: not given; "": clear the dependencies
@@ -426,6 +454,7 @@ def build() -> argparse.ArgumentParser:
     add("amend", cmd_amend, feature=True, phase=True, note=True, goal="", done_when="", paths="", depends="")
     add("replan", plan_replan.cmd_replan, feature=True, phase=True, note=True)
     add("acceptance", cmd_acceptance, feature=True, file=True)
+    add("rules", cmd_rules)
     add("check", cmd_check, stage="", feature="")
     sub.choices["check"].add_argument("--fix", action="store_true", help="repair the mechanical findings of --stage first (plan_fix.fix_stage), then check")
     add("rewave", cmd_rewave_removed, stage="", id="")  # hidden: only refuses, see cmd_rewave_removed

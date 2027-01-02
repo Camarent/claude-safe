@@ -5,29 +5,27 @@ import re
 from pathlib import Path
 
 from .backlog_file import backlog_store, render_line
-from .configuration import CARRIED_NOT_NEEDED, CARRIED_SECTION, PLAN_FILE, project
+from .configuration import CARRIED_NOT_NEEDED, CARRIED_SECTION, project
 from .plan_check_task import workspace as workspace
 from .plan_files import is_later_phase, started_tasks, task_paths, tasks_path
-from .plan_limit_rule import in_phase_dir, limit_rule_text
+from .plan_limit_rule import KEPT_NOTE, in_phase_dir, is_manual, limit_rule_text
 from .tasks import parse_tasks
 
 
 def limit_problems(d, ents) -> list[str]:
-    """-> [max_tasks problem, phase-size problem] when more tasks than a limit have not started (started tasks do not count: a running phase can take a fix task). A stage outside a phases/ folder is also held to `phase_size`. Counts what the runner counts (`parse_tasks`: also table rows and `ops-N` steps), not only the plan.py bullets ENTS."""
+    """-> [`task-limit:` advice, `phase-size:` advice] when more tasks than a limit have not started (started tasks do not count: a running phase can take a fix task). A stage outside a phases/ folder is also compared with `phase_size`. Counts what the runner counts (`parse_tasks`: also table rows; a manual `ops-N` step is no task), not only the plan.py bullets ENTS."""
     cfg = project(workspace(d))
     limit, size = int(cfg.get("max_tasks") or 0), int(cfg.get("phase_size") or 0)
     if not limit and not size:
         return []
     began = started_tasks(d)
-    waiting = [t for t in parse_tasks(tasks_path(d)) if t["id"] not in began] or [e for e in ents if e["id"] not in began]
+    waiting = [t for t in parse_tasks(tasks_path(d)) or ents if t["id"] not in began and not is_manual(t)]
     probs = []
     msg = limit_problem(d, len(waiting))
     if msg:
         probs.append(msg)
     if size and len(waiting) > size and not in_phase_dir(d):
-        probs.append(
-            f"phase-size: {len(waiting)} tasks not yet started in a stage outside phases/, {limit_rule_text(cfg, False)}: split the work into phases ({PLAN_FILE}) or keep the stage at {size} tasks"
-        )
+        probs.append(f"phase-size: {len(waiting)} tasks not yet started in a stage outside phases/, {limit_rule_text(cfg, False)}. {KEPT_NOTE}")
     return probs
 
 
@@ -38,7 +36,7 @@ def limit_problem(d, waiting_count) -> str:
     if not limit or waiting_count <= limit:
         return ""
     rule = limit_rule_text(cfg, in_phase_dir(d))
-    return f"{waiting_count} tasks not yet started in one stage, the limit is {limit} (max_tasks): merge tasks, or split the work into phases ({PLAN_FILE}) or two stages; {rule}"
+    return f"task-limit: {waiting_count} tasks not yet started in one stage, the limit is {limit} (max_tasks); {rule}. {KEPT_NOTE}"
 
 
 def carried_problems(d, ents) -> list[str]:

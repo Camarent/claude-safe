@@ -11,7 +11,7 @@ from .pipeline_src import PIPELINE_SRC_DIR
 PLAN_ONLY_BLOCK = "blocked: no {tasks} in {dir}, only {plan}: run `{hint}`"  # cli_wave._run_guards: the stop line of a stage with a Plan.md and no TASKS.md
 NO_TASKS_HINT = "cs-wave feature --feature {stage}"  # `cs-wave run` on a stage that has Plan.md and no TASKS.md: the command that plans its phases instead
 STARTED_EVENTS = (EV_DISPATCH, EV_SKIP)  # orch.jsonl events that mark a task as started (plan.py task --before never renumbers or delays such a task)
-TASK_FILES_FAIL = 8  # above this plan_check fails: split the task by seam
+TASK_FILES_FAIL = 8  # above this plan_check advises to split the task by seam; the plan stands
 MAX_TEST_REF_FILES = 3  # the mentions rule (check_test_refs) skips a symbol found in more test files than this as generic; 0 turns that skip off
 # a dev brief tells the dev to run up to this many Affected tests in one cs-qrun call; a longer list runs its first N then, the rest at the gate; testrun.py
 # runs the same first N after the Test lines
@@ -39,6 +39,7 @@ AFFECTED_NOT_TEST_PATHS = frozenset(
 RESEARCH_ROWS_PREFIX = (
     "research-rows:"  # warning prefix of brieflint._research_rows_problems: a Type: research brief whose Done says 'one row per X' with a turn cap this low
 )
+RESEARCH_TYPE = "research"  # the `Type:` of a task that only reads: it has an Outputs file and no Test line
 RESEARCH_TYPE_RE = r"(?im)^\W*type:\s*research\b"  # the brief line that makes a task a research task (brieflint._research_rows_problems)
 RESEARCH_ROWS_DONE_RE = r"(?im)^\W*done(?: when)?\s*:[^\n]*\bone row per\b"  # a Done line that asks one table row per item (brieflint._research_rows_problems)
 RESEARCH_ROWS_TURN_CAP = 25  # a research brief with one-row-per Done and turns at or below this gets the research-rows warning
@@ -263,7 +264,7 @@ ABS_PATH_PREFIX = "outputs-abs:"
 IGNORED_DONE_FIELDS = ("Done", "Goal", "Test")  # the task fields whose path-like tokens plan_outputs scans
 IGNORED_DONE_URL = "://"  # a token with this mark is a URL, never a path
 IGNORED_DONE_TRIM = "`'\"()[]<>,;:."  # punctuation stripped from both ends of a token before the path test
-# error prefix of plan_research.check_research: a research task has one tracked Outputs: path and a later task that depends on it names that path
+# error prefix of plan_research.check_research: a research task has one tracked Outputs: path and a task that depends on it names that path
 RESEARCH_PREFIX = "research:"
 RESEARCH_HINT_PREFIX = "research-hint:"  # warning prefix of plan_research_hint.check_research_hint: a Goal/Done with a trigger word and no research dependency
 # error prefix of plan_research.check_research: a research task's Goal names a web source (scout has no web access: an ops step runs the researcher agent)

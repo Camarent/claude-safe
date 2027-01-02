@@ -106,7 +106,7 @@ def check_qrun_operator(d, tid) -> list[str]:
         for hit in re.finditer(QRUN_OP_RE, value.replace("`", " ")):
             if hit[1] in QRUN_OPS:
                 return [
-                    f"{QRUN_OP_PREFIX} {tid}: Test runs `cs-qrun -- {hit[1]} ...`, a shell operator cs-qrun cannot run (it runs a program, exit 127): wrap the shell part as cs-qrun -- bash -c '...'"
+                    f"{QRUN_OP_PREFIX} {tid}: Test runs `cs-qrun -- {hit[1]} ...`, a shell operator cs-qrun cannot run (it runs a program, exit 127): write each command as its own Test line"
                 ]
     return []
 
@@ -189,7 +189,7 @@ def check_test_chain(d, tid) -> list[str]:
         bare = bare_part(value)
         if bare is not None:
             probs.append(
-                f"{CHAIN_PREFIX} {tid}: Test has `{bare}`, a shell operator or `!` testrun cannot run (it runs each part without a shell): wrap the line as cs-qrun -- bash -c '...'"
+                f"{CHAIN_PREFIX} {tid}: Test has `{bare}`, a shell operator or `!` testrun cannot run (it runs each part without a shell): write each command as its own Test line"
             )
             continue
         parts = _chain_parts(value.replace("`", " "))
@@ -198,7 +198,7 @@ def check_test_chain(d, tid) -> list[str]:
         bad = _bad_link(parts)
         if bad is not None:
             probs.append(
-                f"{CHAIN_PREFIX} {tid}: Test chains `{bad.strip()}` in a way the qrun hook denies: after `cs-qrun --` only `&&`, then only another `cs-qrun --` or a read-only command ({', '.join(QRUN_CHAIN_READ_ONLY)}) with no redirect or substitution: run each command as its own Test line, or wrap the chain as cs-qrun -- bash -c '...'"
+                f"{CHAIN_PREFIX} {tid}: Test chains `{bad.strip()}` in a way the qrun hook denies: after `cs-qrun --` only `&&`, then only another `cs-qrun --` or a read-only command ({', '.join(QRUN_CHAIN_READ_ONLY)}) with no redirect or substitution: run each command as its own Test line"
             )
     return probs
 

@@ -232,8 +232,6 @@ E501	agent-pipeline/tools/pipeline/cli_plan_batch.py	<module>	1
 E501	agent-pipeline/tools/pipeline/cli_plan_batch.py	_depends_report	1
 E501	agent-pipeline/tools/pipeline/cli_plan_batch.py	_recompute	1
 E501	agent-pipeline/tools/pipeline/cli_plan_batch.py	add_depends	1
-E501	agent-pipeline/tools/pipeline/cli_plan_batch.py	apply_fields	1
-E501	agent-pipeline/tools/pipeline/cli_plan_batch.py	cmd_batch	1
 E501	agent-pipeline/tools/pipeline/cli_plan_check.py	<module>	1
 E501	agent-pipeline/tools/pipeline/cli_retry.py	<module>	1
 E501	agent-pipeline/tools/pipeline/cli_retry.py	_moved_or_pick	1
@@ -366,7 +364,7 @@ E501	agent-pipeline/tools/pipeline/graph_merge_fix.py	superset_step	3
 E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	<module>	1
 E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	_has_job_branches	1
 E501	agent-pipeline/tools/pipeline/graph_merge_steps.py	_record_in_place	1
-E501	agent-pipeline/tools/pipeline/graph_problems.py	limit_problem	2
+E501	agent-pipeline/tools/pipeline/graph_problems.py	limit_problem	1
 E501	agent-pipeline/tools/pipeline/graph_retro.py	retro_phases	4
 E501	agent-pipeline/tools/pipeline/launcher_guard.py	check	1
 E501	agent-pipeline/tools/pipeline/launcher_guard.py	launch_line	1
@@ -429,8 +427,8 @@ E501	agent-pipeline/tools/pipeline/plan_check_feature.py	phase_size_problems	3
 E501	agent-pipeline/tools/pipeline/plan_check_network.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_check_network.py	check_network_need	2
 E501	agent-pipeline/tools/pipeline/plan_check_notes.py	carried_problems	1
-E501	agent-pipeline/tools/pipeline/plan_check_notes.py	limit_problem	2
-E501	agent-pipeline/tools/pipeline/plan_check_notes.py	limit_problems	2
+E501	agent-pipeline/tools/pipeline/plan_check_notes.py	limit_problem	1
+E501	agent-pipeline/tools/pipeline/plan_check_notes.py	limit_problems	1
 E501	agent-pipeline/tools/pipeline/plan_check_ops_record.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_check_publish.py	_feature_paths	1
 E501	agent-pipeline/tools/pipeline/plan_check_publish.py	_publish_scope	1
@@ -463,18 +461,12 @@ E501	agent-pipeline/tools/pipeline/plan_commands.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_commands.py	_arg_findings	1
 E501	agent-pipeline/tools/pipeline/plan_commands.py	_exists	1
 E501	agent-pipeline/tools/pipeline/plan_commands.py	command_findings	1
-E501	agent-pipeline/tools/pipeline/plan_convert.py	_greedy	1
-E501	agent-pipeline/tools/pipeline/plan_convert.py	_merge_tail	1
-E501	agent-pipeline/tools/pipeline/plan_convert.py	_rebalance	1
-E501	agent-pipeline/tools/pipeline/plan_convert.py	convert_stage_to_phases	1
-E501	agent-pipeline/tools/pipeline/plan_convert.py	plan_chunks	1
 E501	agent-pipeline/tools/pipeline/plan_covers.py	covers_value	1
 E501	agent-pipeline/tools/pipeline/plan_delete_users.py	<module>	1
 E501	agent-pipeline/tools/pipeline/plan_delete_users.py	delete_split_problems	1
 E501	agent-pipeline/tools/pipeline/plan_depends.py	_closure_problems	1
 E501	agent-pipeline/tools/pipeline/plan_depends.py	depends_line_problems	1
 E501	agent-pipeline/tools/pipeline/plan_derive.py	<module>	1
-E501	agent-pipeline/tools/pipeline/plan_derive.py	_resolve	1
 E501	agent-pipeline/tools/pipeline/plan_derive.py	affected_value	1
 E501	agent-pipeline/tools/pipeline/plan_derive.py	recomputed_affected	1
 E501	agent-pipeline/tools/pipeline/plan_derive.py	recomputed_paths	1

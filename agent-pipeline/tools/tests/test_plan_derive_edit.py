@@ -116,14 +116,13 @@ class RecomputeOnEdit(EditBase):
         self.assertEqual(rc, 0)
         self.assertEqual(self.predicted("task-1"), ["lib/c.py"])
 
-    def test_recomputed_path_shared_in_the_wave_is_refused_and_file_unchanged(self):
+    def test_a_recomputed_path_that_another_task_has_orders_the_two(self):
         self.task(1, paths="lib/a.py")
         self.task(2, paths="lib/b.py", test=f"scripts/dev.sh pytest {OTHER_TEST}")
-        before = self.task_text(TASK2)
-        rc, _, err = self.edit(2, ("done", "touch lib/a.py"))
-        self.assertNotEqual(rc, 0)
-        self.assertIn("share paths", err)
-        self.assertEqual(self.task_text(TASK2), before)
+        rc, out, _ = self.edit(2, ("done", "touch lib/a.py"))
+        self.assertEqual(rc, 0)
+        self.assertIn("task-2 now depends on task-1: they share lib/a.py", out)
+        self.assertIn("Depends: task-1\n", self.task_text(TASK2))
 
     def test_test_field_recomputes_paths_and_affected(self):
         self.task(1, paths="lib/a.py")

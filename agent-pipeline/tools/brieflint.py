@@ -115,10 +115,10 @@ def _test_prefix_problems(text, repo):
 
 
 def _runner_problems(text):
-    """Problems with the test command and the ops runner: qrun use, Device line for ASR/harvest, no tail/head pipe."""
+    """Problems with the test command and the ops runner: qrun use (a research task has no command), Device line for ASR/harvest, no tail/head pipe."""
     p = []
     ops = re.search(r"(?im)^owner:\s*(ops|general-purpose)|\(ops\)", text)
-    if not ops and not re.search(QRUN_PATTERN, text):
+    if not ops and not re.search(RESEARCH_TYPE_RE, text) and not re.search(QRUN_PATTERN, text):
         p.append("no qrun.py or cs-qrun test command (Loop/Done must use qrun)")
     if ops and re.search(r"(?i)FRNUM_|transcri|harvest", text) and not re.search(r"(?im)^device:\s*(cuda|cpu|auto)\b", text):
         p.append('ops brief runs ASR/harvest but has no "Device: cuda|cpu|auto" line')

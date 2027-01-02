@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pipeline import dev_rung, fixer_hook, fixer_metrics, last_resort, steps_red
 from pipeline.configuration import (
     AGENT_RETRY_KEY,
+    BLOCKED_FILE,
     ENV_AGENTS_DIR,
     ENV_FIXER_CHILD,
     EXIT_BLOCKED,
@@ -405,6 +406,19 @@ class HookTest(unittest.TestCase):
         (row,) = fixer_metrics.read_runs(str(block.folder))
         self.assertEqual((row["case"], row["rungs"]), (CASE_LAST_RESORT, {"task-1": ["haiku", "sonnet"]}))
         self.assertEqual((row["model"], row["effort"]), ("sonnet", "medium"))
+
+    def test_a_plan_over_the_limit_is_a_decision_and_starts_no_session(self):
+        block = Block().write()
+        (block.folder / BLOCKED_FILE).write_text(
+            "TASKS.md has 41 tasks not yet started, the limit is 30 (setting max_tasks). The plan is kept\n", encoding="utf-8"
+        )
+        asks = fixer_hook.read_open_asks(str(block.folder))
+        code, err = self.run_hook(block, asks, [EXIT_BLOCKED])
+        self.assertEqual((code, self.briefs), (EXIT_BLOCKED, []))
+        self.assertIn("nothing is broken: TASKS.md has 41 tasks not yet started, the limit is 30; start the run again to run the whole plan", err)
+        (block.folder / BLOCKED_FILE).write_text("the state is broken\n", encoding="utf-8")
+        self.run_hook(block, asks, [EXIT_BLOCKED, EXIT_OK])
+        self.assertEqual(len(self.briefs), 1)  # any other block without a step is a fault of the pipeline as before
 
     def test_one_session_whatever_the_work_ends_in_after_it(self):
         """The retry after the session starts the history of the task over, so what comes then must not look like a first block."""

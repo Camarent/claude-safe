@@ -30,13 +30,18 @@ def title_says_ui(title) -> bool:
     return TITLE_UI_YES_RE.search(title) is not None
 
 
-def mark_ui(d, paths, cfg) -> None:
-    """Set the `ui` flag and a `UI: yes` line in the TASKS.md head when a path matches a ui_paths glob of cfg. Idempotent. A `no-ui` token leaves the
-    head as it is."""
-    if not any(is_ui_path(p, cfg) for p in paths):
+def opted_out(head) -> bool:
+    """True when a flags line of the TASKS.md text HEAD has the `no-ui` token: the stage has UI files and wants no web test and no UX audit."""
+    return any(NO_UI_RE.search(f.group(1)) for f in FLAGS_LINE_RE.finditer(head))
+
+
+def mark_ui(d, paths, cfg, declared=False) -> None:
+    """Set the `ui` flag and a `UI: yes` line in the TASKS.md head when a path matches a ui_paths glob of cfg, or the task is DECLARED one. Idempotent.
+    A `no-ui` token leaves the head as it is."""
+    if not declared and not any(is_ui_path(p, cfg) for p in paths):
         return
     head, sep, tail = read_text(tasks_path(d)).partition("## Tasks")
-    if any(NO_UI_RE.search(f.group(1)) for f in FLAGS_LINE_RE.finditer(head)):
+    if opted_out(head):
         return
     m = FLAGS_LINE_RE.search(head)
     if m is None:
