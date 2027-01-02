@@ -8,7 +8,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline.configuration import ENV_CLAUDE_FLAGS, SMALL_AUDIT_LINES_KEY
+from pipeline.audit_batch import SMALL_BATCH_KEY
+from pipeline.configuration import ENV_CLAUDE_FLAGS
 from tests.support.project import dry_run, make_project, roles
 from tests.support.report_tasks import two_task_project
 
@@ -25,7 +26,7 @@ AUDITS = ["sec-auditor", "arch-auditor"]
 
 class StageSequenceTest(unittest.TestCase):
     def test_minimal_stage_runs_task_then_merge_test_and_audits(self):
-        rc, steps, last = dry_run(make_project("no-retro", config={SMALL_AUDIT_LINES_KEY: 0}))  # 0: a one-task stage keeps sec and arch apart
+        rc, steps, last = dry_run(make_project("no-retro", config={SMALL_BATCH_KEY: 0}))  # 0: a one-task stage keeps sec and arch apart
         self.assertEqual(rc, 0)
         r = roles(steps)
         self.assertEqual(r[:6], BASE)

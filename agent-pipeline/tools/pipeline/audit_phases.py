@@ -454,7 +454,7 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
             )
         ]
         return
-    shape = shape_of(a, cfg, evs, audit_dir)  # decided on the first round, read from the log on every later one
+    shape = shape_of(a, cfg, tasks, evs, audit_dir)  # decided on the first round, read from the log on every later one
     flags = {**flags, COMBINED_FLAG: shape.small}  # one arch audit for all; read by _audit_step
     has_ux = has_ux_block(flags, audit_md)
     first = _first_audits(a, cfg, has_ux, shape.sec)

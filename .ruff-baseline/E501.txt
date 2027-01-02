@@ -91,6 +91,7 @@ E501	agent-pipeline/tools/pipeline/affected.py	markup_tests	1
 E501	agent-pipeline/tools/pipeline/affected.py	tracked_tests	1
 E501	agent-pipeline/tools/pipeline/audit_archive.py	<module>	1
 E501	agent-pipeline/tools/pipeline/audit_archive.py	archive_stage_report	1
+E501	agent-pipeline/tools/pipeline/audit_batch.py	batch_max	1
 E501	agent-pipeline/tools/pipeline/audit_batch.py	combined_clause	1
 E501	agent-pipeline/tools/pipeline/audit_format.py	<module>	2
 E501	agent-pipeline/tools/pipeline/audit_format.py	_freshness_clause	1

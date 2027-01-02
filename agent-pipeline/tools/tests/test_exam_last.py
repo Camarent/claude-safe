@@ -20,11 +20,11 @@ from pipeline.backlog_finish import settle_ids
 from pipeline.backlog_message import LEFT
 from pipeline.backlog_outcomes import outcomes
 from pipeline.backlog_state import BatchState
-from pipeline.configuration import project
+from pipeline.configuration import ORCH_LOG, project
 from pipeline.configuration.entry_flow import UNEXAMINED_KEY
 from pipeline.configuration.exam_fixes import PROOF_NOT_RUN_EXIT
 from pipeline.exam_tasks import EntryTask, Patch
-from pipeline.util import read_jsonl
+from pipeline.util import append_event, read_jsonl
 from tests.orch_harness import start_index_patch, stop_index_patch
 from tests.support.entry_stage import FAULT, L7, L8, LOOK, PROVED, THERE, LookDrive, report, sha_of
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -188,6 +188,15 @@ class RoundTest(LookDrive, unittest.TestCase):
             found = [st for batch in exam_last.late_steps(a, cfg, evs) for st in batch]
             self.assertEqual([st["id"] for st in found], steps)
             self.assertFalse([st for st in found if "audit-exam-L8" in st["prompt"]])
+
+    def test_a_stage_that_landed_has_no_late_step(self):
+        a, cfg = argparse.Namespace(dir=self.d, stage="s"), project(self.d)
+        evs = [{"ev": "report", "task": LOOK, "verdict": "CLEAN"}]
+        (self.stage / "audits").mkdir(exist_ok=True)
+        (self.stage / "audits" / f"{LOOK}.md").write_text(report("partly met", PROVED, word="FIXES"), encoding="utf-8")
+        self.assertEqual([st["id"] for batch in exam_last.late_steps(a, cfg, evs) for st in batch], ["exam-late"])
+        append_event(f"{self.stage}/{ORCH_LOG}", {"ev": "skip", "task": "master-merged"})
+        self.assertEqual(list(exam_last.late_steps(a, cfg, evs)), [])
 
     def commit(self, head, act):
         """A commit HEAD lands on the branch while the stage waits for its merge; ACT is what it does to the fault."""

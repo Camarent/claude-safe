@@ -41,7 +41,9 @@ Source: 18 stored examiner sessions up to 2027-01-01, one entry each. Measured: 
 
 ### Small stages
 
-`small_audit_max_lines` (600, `configuration/audit.py`; `pipeline.local.json` may set it, `pipeline.json` never): a stage whose first audit round has at most this many changed lines, generated files left out, has one combined audit; 0 turns that off. Source: the patches of the first round of 110 audited stages of this repo and 121 of a second project. The medians are 744 and 1,613 lines; 48 and 29 stages have at most 600. The rule before (at most 4 tasks) took 30 stages here, 28 of them within 600 lines.
+`small_batch_audit_max_tasks` (5) and `small_audit_max_lines` (600), both in `configuration/audit.py`; `pipeline.local.json` may set them, `pipeline.json` never. A stage within both in its first audit round has one combined audit; a task limit of 0 turns that off. Generated files, documents and tasks that change only documents do not count.
+
+Source: the stored patches of the first audit round of 125 audited stages of this repo and 140 of a second project, without documents. Plain stages and middle phases with at most 5 tasks have a median of 252 and 283 lines; 3 of 36 and 5 of 30 are over 600. A finish phase has no tasks of its own but audits the whole feature: 15 of 16 and 19 of 19 are over 600, so there the line limit decides.
 
 ### Turn caps
 

@@ -42,7 +42,6 @@ REPLACED_SETTINGS: dict[str, str] = {
     "repo": "the repo is the folder that holds pipeline.json; delete it",
     "secret_scan_config": "the scan reads `.gitleaks.toml` of the repo; delete it",  # nosec B105  # KEEP: a help text, not a password
     "serve_allow": "name the command in `ui.serve`",
-    "small_batch_audit_max_tasks": "the size of a small stage is its changed lines now, a setting of the pipeline (small_audit_max_lines); delete it",
     "source_guard_tests": "name their command in `checks.merge`",
     "test_command_hint": "the command comes from `checks.task`; delete it",
     "testrun_sync_cmd": "the commands of `build` run when the runner of a Test line is missing",

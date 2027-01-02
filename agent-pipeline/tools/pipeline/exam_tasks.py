@@ -107,6 +107,11 @@ def feature_tasks(a, cfg) -> list[EntryTask]:
     return found
 
 
+def task_patches(a, cfg, folder: str, tid: str) -> tuple[Patch, ...]:
+    """-> the stored patches of task TID of the phase in FOLDER."""
+    return _patches(folder, tid, _repos(a, cfg))
+
+
 def is_document(cfg, name: str) -> bool:
     """-> True for a file the project counts as documentation."""
     return any(fnmatch.fnmatch(name, form) for form in cfg[WEB_CHECK_SKIP_KEY])

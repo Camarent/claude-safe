@@ -10,7 +10,7 @@ from contextlib import redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from pipeline import cli_orch, pr_mode
-from pipeline.configuration import SMALL_AUDIT_LINES_KEY
+from pipeline.audit_batch import SMALL_BATCH_KEY
 from tests.support.tmpdirs import tracked_mkdtemp
 
 TASKS = (
@@ -54,7 +54,7 @@ class OrchHarness(unittest.TestCase):
                 "testrun": False,
                 "qualityrun": False,
                 "scans": [],
-                SMALL_AUDIT_LINES_KEY: 0,
+                SMALL_BATCH_KEY: 0,
                 **kw,
             }  # the test-run step is off unless a test turns it on
             f.write(json.dumps(cfg))

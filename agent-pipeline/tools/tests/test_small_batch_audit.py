@@ -57,6 +57,13 @@ class SmallBatchTest(unittest.TestCase):
             rounds = list(audit_phases.audit_rounds(self.a, CFG, FLAGS, self.make_tasks(4), list(evs)))
         return [s for batch in rounds for s in batch if s["id"].startswith("audit-")]
 
+    def test_threshold_is_a_setting_with_default_5(self):
+        self.assertEqual(audit_batch.batch_max({}), 5)
+        self.assertEqual(audit_batch.batch_max({"small_batch_audit_max_tasks": 2}), 2)
+
+    def test_fix_plan_tasks_do_not_count(self):
+        self.assertEqual(len(audit_batch.counted_tasks(self.a, self.make_tasks(4, fix_plan=2))), 4)
+
     def test_a_small_stage_has_one_combined_arch_audit(self):
         steps = self.audit_steps(SMALL)
         self.assertEqual([s["id"] for s in steps], ["audit-arch"])

@@ -8,7 +8,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pipeline import audit_shape
-from pipeline.configuration import CLEANUP_STEP, EV_AUDIT_SHAPE, SMALL_AUDIT_LINES_KEY
+from pipeline.audit_batch import SMALL_BATCH_KEY
+from pipeline.configuration import CLEANUP_STEP, EV_AUDIT_SHAPE, SMALL_AUDIT_LINES_KEY, SMALL_BATCH_AUDIT_MAX_TASKS
 from pipeline.util import append_event, read_jsonl
 from tests.orch_harness import start_index_patch, stop_index_patch
 from tests.support.entry_stage import FixRoundDrive, audit_report
@@ -41,7 +42,7 @@ class AuditStage(FixRoundDrive):
         self.commit("base.txt", "base\n")
         git(self.d, "checkout", "-q", "-b", "dev")
         self.commit("store.py", SECRET + "".join(f"row {n}\n" for n in range(18)))
-        self.setting(**{SMALL_AUDIT_LINES_KEY: self.LIMIT})
+        self.setting(**{SMALL_AUDIT_LINES_KEY: self.LIMIT, SMALL_BATCH_KEY: SMALL_BATCH_AUDIT_MAX_TASKS})
         self.stage = Path(self.d, ".work/s")
         self.rows: list[tuple[str, str]] = []  # (agent, step) of every model session
 

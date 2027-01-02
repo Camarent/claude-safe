@@ -110,9 +110,9 @@ class PhaseHarness(_Mixin):
         os.chdir(self.d)  # cli_orch refuses retry/skip from a job worktree cwd: run from the temp checkout, not the checkout this test runs in
         self.addCleanup(os.chdir, cwd)
         os.makedirs(f"{self.d}/.work/s/reports")
-        # small_audit_max_lines 0: these stages have one task, and the phase tests cover the separate sec and arch audits
+        # small_batch_audit_max_tasks 0: these stages have one task, and the phase tests cover the separate sec and arch audits
         Path(f"{self.d}/pipeline.local.json").write_text(
-            '{"worktrees": false, "test_env": {"SAMPLE_LIB_ROOT": "."}, "branch_work": "dev", "qualityrun": false, "testrun": false, "scans": [], "small_audit_max_lines": 0}',
+            '{"worktrees": false, "test_env": {"SAMPLE_LIB_ROOT": "."}, "branch_work": "dev", "qualityrun": false, "testrun": false, "scans": [], "small_batch_audit_max_tasks": 0}',
             encoding="utf-8",
         )
         Path(f"{self.d}/AUDIT.md").write_text(
