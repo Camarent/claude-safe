@@ -173,7 +173,7 @@ class ExaminerStepTest(EntryStage, unittest.TestCase):
     def test_the_examiners_add_to_the_dispatch_limit(self):
         with_entries = limits.heavy_limit(f"{self.d}/.work/s/TASKS.md")[0]
         Path(self.d, ".work/s/feedback/entries.md").unlink()
-        self.assertEqual(with_entries - limits.heavy_limit(f"{self.d}/.work/s/TASKS.md")[0], 4)
+        self.assertEqual(with_entries - limits.heavy_limit(f"{self.d}/.work/s/TASKS.md")[0], 6)  # per entry: the look, the second one and the last one
 
     def test_a_middle_phase_has_no_examiner(self):
         for stage, count in (("s/phases/01-a", 0), ("s/phases/03-finish", 2)):

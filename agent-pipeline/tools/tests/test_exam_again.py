@@ -4,7 +4,6 @@ import argparse
 import contextlib
 import io
 import json
-import shlex
 import subprocess
 import sys
 import time
@@ -19,11 +18,10 @@ from pipeline.configuration.entry_flow import EXAM_DIFF_INLINE_MAX, RERUN_FIXED,
 from pipeline.exam_scripts import Shown
 from pipeline.util import read_jsonl
 from tests.orch_harness import start_index_patch, stop_index_patch
-from tests.support.entry_stage import FAULT, L7, L8, THERE, FixRoundDrive, report, sha_of
+from tests.support.entry_stage import FAULT, L7, L8, LOOK, THERE, LookDrive, report, sha_of
 from tests.support.tmpdirs import tracked_mkdtemp
 
-LOOK, AGAIN = "audit-exam-L7", "audit-exam-L7-2"
-PROVED = {**FAULT, "script_sha256": sha_of(THERE)}  # as `cs-report write` leaves it in the report
+AGAIN = f"{LOOK}-2"
 FIX = ("task-2", "L7: keep the rows", "Origin: fix-plan\nAnswers: audit-exam-L7/E1")
 
 
@@ -35,37 +33,12 @@ def tearDownModule():
     stop_index_patch()
 
 
-class SecondLookTest(FixRoundDrive, unittest.TestCase):
+class SecondLookTest(LookDrive, unittest.TestCase):
     """The stage driven to its end; the steps of the second look run their real command."""
 
     def setUp(self):
         super().setUp()
         self.plans = {"fix-plan-1": [FIX]}
-        self.stage = Path(self.d, ".work/s")
-        self.ran: dict[str, dict] = {}
-        scripts = self.stage / "exam" / "L7"
-        scripts.mkdir(parents=True)
-        (scripts / "E1.sh").write_text(THERE, encoding="utf-8")
-        off = mock.patch.object(exam_again, "_off_branch", return_value="")  # the stage is no repo; BranchTest has one
-        off.start()
-        self.addCleanup(off.stop)
-
-    def answer(self, d, text):
-        judged = [look for look in self.looks(d) or [self.step_of(d)] if "exam_blocks.py" not in d["prompt"]]
-        self.ran |= dict.fromkeys(judged, d)
-        if "exam_rerun.py" in d["prompt"] and d["agent"] == "script":
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                exam_rerun.main(shlex.split(d["prompt"])[3:])
-            text = out.getvalue()
-        return super().answer(d, text)
-
-    def look(self, finding=None, answers=None):
-        return self.drive({LOOK: [report("partly met", finding or PROVED, word="FIXES")], **(answers or {})})
-
-    def event(self, step):
-        log = (self.stage / "orch.jsonl").read_text(encoding="utf-8").splitlines()
-        return next(e for e in map(json.loads, reversed(log)) if e["ev"] == "report" and e["task"] == step)
 
     def test_a_fixed_finding_gets_one_session_after_the_rerun(self):
         order, _ = self.look()
@@ -108,9 +81,12 @@ class SecondLookTest(FixRoundDrive, unittest.TestCase):
         self.assertTrue(order)
         self.assertFalse([s for s in order if s.startswith(("file-findings", "fix-plan", "audit-exam"))], order)
 
-    def test_a_finding_still_there_is_fixes_without_a_model_and_goes_to_the_lead(self):
+    def test_a_finding_still_there_is_fixes_without_a_model(self):
+        """What follows is in test_exam_last. Here its script is tied to this checkout, so no script may plan for it and the lead gets it."""
         Path(self.d, "broken").touch()
-        order, message = self.look()
+        text = f"{THERE}# {self.d}\n"
+        (self.stage / "exam/L7/E1.sh").write_text(text, encoding="utf-8")
+        order, message = self.look({**FAULT, "script_sha256": sha_of(text)})
         self.assertEqual(self.ran[AGAIN]["agent"], "script")
         event = self.event(AGAIN)
         self.assertEqual((event["role"], event["verdict"]), ("examiner", "FIXES"))

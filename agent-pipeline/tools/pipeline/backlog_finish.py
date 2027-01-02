@@ -1,6 +1,6 @@
 """Finish a batch of the backlog.md loop. A landed batch: update the release branch, sync ~/.claude, list the stale files, then close the batch ids. A given-up batch: block its ids, then park the checkout. Both repeat safely: a second call after a reboot gives the same end state. Contract: docs/modules/backlog.md (C4, C6)."""
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -19,7 +19,7 @@ from .configuration import (
     BACKLOG_SYNC_LOG_FILE,
     WORK_DIR,
 )
-from .webskip import unexamined
+from .webskip import unexamined, unmet
 
 Update = Callable[[], str]  # fast-forwards the release branch; gives "" or the reason
 Park = Callable[[], str]  # saves the leftover changes and leaves the checkout on the release branch; gives "" or the reason
@@ -28,7 +28,7 @@ Park = Callable[[], str]  # saves the leftover changes and leaves the checkout o
 @dataclass(frozen=True, slots=True)
 class FinishResult:
     """The end of one finish call: the phase the batch is in, the reason it did not finish ("" when it did), the stale files a sync left, the ids it closed or blocked, a note on a skipped step,
-    and (id, reason) of each landed entry that stays blocked in the backlog."""
+    (id, reason) of each landed entry that stays blocked in the backlog, and the same of each that is not met and stays open."""
 
     phase: str
     reason: str
@@ -36,6 +36,7 @@ class FinishResult:
     ids: tuple[str, ...] = ()
     note: str = ""
     kept: tuple[tuple[str, str], ...] = ()
+    unmet: tuple[tuple[str, str], ...] = ()
 
 
 def _present(store: BacklogStore, ids: Collection[str]) -> list[str]:
@@ -87,9 +88,27 @@ def finish_landed(
     if failure and batch.resumes <= resume_max:
         return FinishResult(phase=BACKLOG_PHASE_LANDED, reason=failure)
     state.save_batch(replace(batch, phase=BACKLOG_PHASE_SYNCED))
-    kept = kept_open(repo, batch)
-    closed = tuple(close_ids(store, batch.ids, kept))
-    return FinishResult(phase=BACKLOG_PHASE_SYNCED, reason=failure, stale=stale, ids=closed, note=note, kept=tuple(kept.items()))
+    return replace(settle_ids(store, batch, repo), reason=failure, stale=stale, note=note)
+
+
+def settle_ids(store: BacklogStore, batch: BatchState, repo: Path) -> FinishResult:
+    """Close the ids of the synced `batch`, without those nobody could examine and those an examiner found not met. Repeats safely. -> its end."""
+    kept, open_ones = kept_open(repo, batch), unmet_entries(repo, batch)
+    present = _present(store, batch.ids)
+    for entry_id in present:
+        if entry_id in open_ones:
+            store.note_unmet(entry_id, batch.batch, open_ones[entry_id])
+        elif entry_id in kept:
+            store.block(entry_id, kept[entry_id])
+        else:
+            store.close(entry_id)
+    return FinishResult(phase=BACKLOG_PHASE_SYNCED, reason="", ids=tuple(present), kept=tuple(kept.items()), unmet=tuple(open_ones.items()))
+
+
+def unmet_entries(repo: Path, batch: BatchState) -> dict[str, str]:
+    """-> {id: its open findings} of the entries of the landed `batch` that the newest examiner found not met: they are never closed."""
+    found = unmet(str(repo / WORK_DIR / batch.batch))
+    return {entry_id: fit_text(found[entry_id], BACKLOG_PROBLEM_MAX) for entry_id in batch.ids if entry_id in found}
 
 
 def kept_open(repo: Path, batch: BatchState) -> dict[str, str]:
@@ -97,17 +116,6 @@ def kept_open(repo: Path, batch: BatchState) -> dict[str, str]:
     check."""
     found = unexamined(str(repo / WORK_DIR / batch.batch))
     return {entry_id: fit_text(found[entry_id], BACKLOG_PROBLEM_MAX) for entry_id in batch.ids if entry_id in found}
-
-
-def close_ids(store: BacklogStore, ids: Sequence[str], kept: Mapping[str, str]) -> list[str]:
-    """Close each id of `ids` that the backlog file still holds, but block one of `kept` with its reason; -> the ids handled. An id already gone is no error."""
-    present = _present(store, ids)
-    for entry_id in present:
-        if entry_id in kept:
-            store.block(entry_id, kept[entry_id])
-        else:
-            store.close(entry_id)
-    return present
 
 
 def finish_given_up(batch: BatchState, state: LoopState, store: BacklogStore, repo: Path, park: Park) -> FinishResult:

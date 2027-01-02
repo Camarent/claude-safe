@@ -43,6 +43,7 @@ from pipeline.configuration import (
     EV_SKIP,
     EXIT_BLOCKED,
     EXIT_LIMIT,
+    FIX_CAUSES,
     FIX_FIXED,
     FIX_NEEDS_LEAD,
     FIX_NEEDS_OWNER,
@@ -59,6 +60,7 @@ from pipeline.configuration import (
     TASKS_FILE,
     WORK_DIR,
 )
+from pipeline.configuration.ask_causes import CASE_LAST_RESORT
 from pipeline.configuration.entry_flow import RERUN_FIXED, RERUN_THERE
 from pipeline.fixer_hook import report_path
 from pipeline.fixer_metrics import read_runs, record_run
@@ -408,10 +410,50 @@ class DriveTest(unittest.TestCase):
         self._run(fakes)
         runs = read_runs(self.folder)
         self.assertEqual(len(runs), 2)
-        self.assertEqual(runs[0]["status"], FIX_FIXED)
+        self.assertEqual(runs[0]["status"], FIX_RUN_FAILED)  # it wrote no fix report
         self.assertEqual(runs[0]["tokens"], 15)
         self.assertEqual(runs[0]["cost_usd"], 0.25)
-        self.assertEqual(runs[0]["ask_ids"], ["L1"])
+        self.assertEqual(runs[0]["ask_ids"], [FIXER_FALLBACK_ASK])
+
+    def test_a_session_on_a_block_without_an_ask_writes_a_fix_report_with_a_cause(self) -> None:
+        fakes = _Fakes(self.folder, plan=[4, 0], driver=[(0, True)])
+        fakes.on_session = lambda: self._block_on_ask(FIX_FIXED)
+        self._run(fakes)
+        prompt = fakes.prompts[0]
+        self.assertIn(report_path(str(self.folder), FIXER_FALLBACK_ASK), prompt)
+        self.assertIn(f"one cause of {', '.join(FIX_CAUSES)}", prompt)
+        self.assertEqual([r["status"] for r in read_runs(self.folder)], [FIX_FIXED])
+
+    def _block_on_look(self, driver: list[tuple[int, bool]], verdict: str = "FIXES", **fields: Any) -> tuple[_Fakes, BatchState]:
+        """-> (the fakes, the end) of a batch whose driver blocks on a look of an examiner with VERDICT; FIELDS: of its report event."""
+        sent = {"ev": "dispatch", "id": "a1", "task": "audit-exam-L1-2", "role": "examiner"}
+        _write_orch(self.folder, [sent, {**sent, "ev": EV_REPORT, "verdict": verdict, "file": "r.md", **fields}])
+        fakes = _Fakes(self.folder, plan=[], driver=driver)
+        self._driver_writes_block(fakes, f"audit-exam-L1-2: examiner verdict {verdict}\n")
+        return fakes, self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
+
+    def test_a_block_on_project_code_that_needs_the_lead_gives_up_at_once(self) -> None:
+        fakes, final = self._block_on_look([(EXIT_BLOCKED, False)], marks={"no_fix": "the library"})
+        self.assertEqual((final.phase, fakes.session_count, fakes.kinds()), (BACKLOG_PHASE_GIVING_UP, 0, ["driver"]))
+        self.assertIn("a decision", final.note)
+        record_run(self.folder, ask_ids=["audit-exam-L1-3"], start=time.time(), end=time.time(), status=FIX_NEEDS_LEAD, case=CASE_LAST_RESORT, rungs={})
+        fakes, final = self._block_on_look([(EXIT_BLOCKED, False)])
+        self.assertEqual((final.phase, fakes.session_count, fakes.kinds()), (BACKLOG_PHASE_GIVING_UP, 0, ["driver"]))
+        self.assertIn("last try failed", final.note)
+
+    def test_a_missing_escalation_runs_the_driver_again_without_a_session(self) -> None:
+        fakes, final = self._block_on_look([(EXIT_BLOCKED, False), (0, True)])
+        self.assertEqual((final.phase, final.retries, fakes.session_count), (BACKLOG_PHASE_LANDED, 1, 0))
+        fakes, final = self._block_on_look([(EXIT_BLOCKED, False), (EXIT_BLOCKED, False)])  # the same block again
+        self.assertEqual((final.phase, final.retries, fakes.session_count), (BACKLOG_PHASE_GIVING_UP, 1, 0))
+        self.settings = replace(self.settings, retries=0)
+        fakes, final = self._block_on_look([(EXIT_BLOCKED, False)])
+        self.assertEqual((final.phase, fakes.kinds()), (BACKLOG_PHASE_GIVING_UP, ["driver"]))
+
+    def test_a_block_of_the_pipeline_gets_a_session(self) -> None:
+        fakes, final = self._block_on_look([(EXIT_BLOCKED, False)], "BLOCKED")
+        self.assertEqual((final.phase, fakes.session_count), (BACKLOG_PHASE_GIVING_UP, 1))
+        self.assertNotIn("is project code", final.note)
 
     def test_extra_fixer_attempts_count_against_retry_sessions(self) -> None:
         # one extra fixer attempt stored in the batch folder uses one of the two retry sessions

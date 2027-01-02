@@ -8,6 +8,7 @@ from .configuration import (
     EV_DISPATCH,
     EV_FIXER_RUN,
     EV_REPORT,
+    EV_RETRO_RUN,
     EV_SESSION,
     EV_SKIP,
     EVENT_LINE_FORMAT,
@@ -61,10 +62,10 @@ def _feature_logs(stage_dir) -> list[str]:
 
 
 def feature_cost(c) -> tuple[float, float]:
-    """-> (feature USD, fixer USD): the session and fixer_run rows of every log of the feature of stage c, each row read once."""
+    """-> (feature USD, fixer USD): the session, retro_run and fixer_run rows of every log of the feature of stage c, each row read once."""
     rows = [r for path in _feature_logs(c.w) for r in read_jsonl(path)]
     fixer = sum(r.get("cost_usd") or 0 for r in rows if r.get("ev") == EV_FIXER_RUN)
-    sessions = sum(r.get("cost_usd") or 0 for r in rows if r.get("ev") == EV_SESSION)
+    sessions = sum(r.get("cost_usd") or 0 for r in rows if r.get("ev") in (EV_SESSION, EV_RETRO_RUN))
     return sessions + fixer, fixer
 
 

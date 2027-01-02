@@ -39,11 +39,13 @@ from .configuration import (
 from .configuration.pr_gates import (
     CACHED_GREEN_NOTE,
     CHECK_RUNS_FALLBACK_NOTE,
+    CHECKS_RED_MARK,
     COV_GATE_NAME,
     ENV_OUTPUT_RE,
     FINDINGS_BRIEF_MARK,
     GH_READ_RETRIES,
     GH_TRANSIENT_MARKERS,
+    PR_GATES_RED_MARK,
     PR_GATES_STEP,
 )
 from .pr_base import BlockedError
@@ -351,7 +353,7 @@ def gates_gate(repo, cfg, br, runner=None, everything=False, log="") -> str:
     if log:
         _log_not_run(log, plan)
     if red:
-        raise BlockedError(f"{PR_GATES_STEP} red on {br}: {'; '.join(red)}; fix them, then run pr-ready again")
+        raise BlockedError(f"{PR_GATES_RED_MARK}{br}: {'; '.join(red)}; fix them, then run pr-ready again")
     return "\n".join([_count_line(plan, len(plan.run) + len(ci)), *_skipped_lines(repo, plan), *([left] if left else [])])
 
 
@@ -430,7 +432,7 @@ def _checks_wait(repo, cfg, br, clock=SystemClock) -> None:
         sha = c.args[-1]
         names = failing(repo, cfg, br, sha)
         raise BlockedError(
-            f"checks of {br} at {sha} are not green ({', '.join(names) or 'pending'}): merge by hand when they are, then skip {MASTER_MERGED_STEP}"
+            f"checks of {br} at {sha}{CHECKS_RED_MARK}{', '.join(names) or 'pending'}): merge by hand when they are, then skip {MASTER_MERGED_STEP}"
         )
 
 

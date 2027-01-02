@@ -79,6 +79,7 @@ from pipeline.configuration import (
 from pipeline.configuration import (
     CHECK_TAIL_LINES as TAIL_LINES,
 )
+from pipeline.configuration.exam_fixes import PROOF_LINE_MARK, PROOF_NOT_RUN_EXIT, PROOF_NOT_RUN_NOTE
 from pipeline.configuration.pr_gates import CACHED_GREEN_NOTE
 from pipeline.configuration.red_brief import RED_RECORD_FLAG
 from pipeline.empty_tests import empty_test_findings
@@ -270,6 +271,9 @@ def _run_line(cwd, c, runner, slots, notes=None, files=None):
         if files is not None and file_commands.missing_runner(c, e):
             return SKIPPED, file_commands.NO_RUNNER
         return BLOCKED, f"`{c}` could not run: {e}"
+    if p.returncode == PROOF_NOT_RUN_EXIT and PROOF_LINE_MARK in c:
+        (notes if notes is not None else []).append(PROOF_NOT_RUN_NOTE.format(c=c, out=p.stdout.strip()))
+        return None
     if file_commands.nothing_ran(p.returncode, files or ()):
         return SKIPPED, file_commands.NOTHING_RAN
     seconds = CLOCK() - started

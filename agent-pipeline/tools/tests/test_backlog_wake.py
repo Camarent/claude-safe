@@ -31,7 +31,9 @@ from pipeline.configuration import (
     BACKLOG_TAIL_COMMAND,
     BLOCKED_FILE,
     ENV_BACKLOG_BATCH,
+    EV_RETRO_RUN,
     EXIT_BLOCKED,
+    FIXER_FALLBACK_ASK,
     PHASES_DIR,
     PLAN_FILE,
     TASKS_FILE,
@@ -544,7 +546,9 @@ class BacklogWakeTest(unittest.TestCase):
 
         folder = _batch_dir(repo)
         self.assertEqual(ports.session_envs, [{ENV_BACKLOG_BATCH: folder.name}] * 2)
-        self.assertEqual(len(fixer_metrics.read_runs(folder)), 2)
+        self.assertEqual([r["ask_ids"] for r in fixer_metrics.read_runs(folder)], [[FIXER_FALLBACK_ASK]])  # the retry alone is a fixer run
+        retro = fixer_metrics.read_runs(folder, (EV_RETRO_RUN,))
+        self.assertEqual([r["status"] for r in retro], [fixer_metrics.RETRO_RAN])
 
     def test_wake_behind_a_running_driver_does_not_repeat_the_skip_message(self):
         repo = _project(self.tmp_path)

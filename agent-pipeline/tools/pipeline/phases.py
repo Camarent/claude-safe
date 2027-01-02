@@ -6,7 +6,7 @@ import shlex
 from collections.abc import Iterator
 from pathlib import Path
 
-from . import pr_mode, worktree_base
+from . import pr_mode, webskip, worktree_base
 from .audit_docs import docs_beside_audits
 from .audit_fix_plan import check_fix_step
 from .audit_format import stage_work_branch
@@ -48,6 +48,7 @@ from .configuration import (
 from .configuration.publish import publish_words
 from .configuration.release import release_enabled
 from .entry import name_of_stage
+from .exam_last import landing_steps, late_steps
 from .phase_audit import DEFAULT_EVERY, audit_due
 from .phases_publish import cleanup_step, publish_steps, push_master
 from .phases_test import test_lines_steps, test_phases
@@ -109,6 +110,7 @@ def _release_message(a, cfg, name):
     stage, br, rel = a.stage, stage_work_branch(a, cfg), cfg["branch_release"]
     skip = f"then run `{tool_cmd('orch.py')} skip {name_of_stage(stage)} --step {MASTER_MERGED_STEP}` so cleanup, push, republish and index follow."
     extra = _nested_note(a, br, rel) if pr_mode.derived(a) else ""
+    skip += "".join(f"\n{line}" for line in webskip.open_proofs(paths(a)[0], getattr(a, "orch_events", None) or []))  # the lead merges with this in view
     if pr_mode.derived(a) and pr_mode.pr_active(a):
         return (
             f"Stage {stage}: CI is green on the PR of `{br}`. Squash-merge it on GitHub with `gh pr merge {br} --squash --delete-branch` (title "
@@ -178,6 +180,7 @@ def _ready_rounds(c):
             )
         ]
         yield from test_lines_steps(c.a, c.cfg, c.evs, f"-pr-{k}")
+        yield from late_steps(c.a, c.cfg, c.evs, f"-pr-{k}")
 
 
 def _bump_and_ready(c):
@@ -211,6 +214,11 @@ def _acceptance(c):
                 "listed as MANUAL",
             )
         ]
+
+
+def _proofs_at_landing(c):
+    if c.last_phase:
+        yield from landing_steps(c.a, c.cfg, c.evs)
 
 
 def _local_merge(c):
@@ -276,7 +284,7 @@ def _acceptance_after_ready(c):
         yield from _acceptance(c)
 
 
-_FINAL_BUILDERS = (_bump_and_ready, _acceptance_after_ready, _local_merge, _merge_release_cleanup, push_master, publish_steps, cleanup_step)
+_FINAL_BUILDERS = (_bump_and_ready, _acceptance_after_ready, _proofs_at_landing, _local_merge, _merge_release_cleanup, push_master, publish_steps, cleanup_step)
 
 
 def final_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
@@ -289,6 +297,7 @@ def final_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
     yield from audit_phases(a, flags, tasks, evs)
     if flags["test"]:
         yield from test_lines_steps(a, cfg, evs)
+    yield from late_steps(a, cfg, evs)
     for build in _FINAL_BUILDERS:
         yield from build(c)
 

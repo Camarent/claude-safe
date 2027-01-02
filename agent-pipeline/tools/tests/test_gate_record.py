@@ -238,7 +238,7 @@ class TestRecord(unittest.TestCase):
             with self.subTest(argv=argv, gate=gate):
                 gate_run(self.repo, argv, 0)
                 self.assertIsNone(G.find_passed(self.repo, G.shell_argv(gate)))
-                started = G.Started(self.repo, [[gate]], "one gate run", "task", G.tree_hash(self.repo), 0.0, {}, None)
+                started = G.Started(self.repo, [[gate]], "one gate run", "task", G.tree_hash(self.repo), 0, {}, None)
                 self.assertFalse(G.record_finished(started))
 
 

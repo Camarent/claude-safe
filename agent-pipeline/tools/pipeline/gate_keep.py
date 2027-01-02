@@ -5,7 +5,6 @@ What a kept result has to share with the run it stands for is in `gate_record`; 
 
 import contextlib
 import subprocess
-import time
 import uuid
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -151,10 +150,11 @@ class GateRun:
 
 def begin(cfg: dict, todo: Plan, repo: str, kind: str, env: Mapping[str, str]) -> GateRun:
     """-> the gate run of the commands that TODO runs in the checkout REPO with the environment ENV: a new id and the KIND (GATE_STEP_KINDS) come into it, and
-    the files and the time are noted."""
+    the files and the length of the log are noted."""
     step = uuid.uuid4().hex
-    tree = None
+    tree, at = None, 0
     with contextlib.suppress(OSError, ValueError, TypeError, subprocess.SubprocessError):
+        at = gate_record.log_length(repo)
         tree = gate_record.tree_hash(repo) if todo.run else None
-    started = gate_record.Started(repo, todo.units, step, kind, tree, time.time(), cfg.get(TEST_ENV_KEY) or {}, env.get("PATH"))
+    started = gate_record.Started(repo, todo.units, step, kind, tree, at, cfg.get(TEST_ENV_KEY) or {}, env.get("PATH"))
     return GateRun({**env, ENV_GATE_KIND: kind, ENV_GATE_RUN: step}, started)

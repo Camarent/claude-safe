@@ -19,6 +19,11 @@ BATCH_KEY_PREFIX = "b"  # merge key of a batch: b<k>, k = 1 + the highest batch 
 
 MERGE_KEY_STEP_PREFIX = "merge-"  # prefix of a merge ladder step id under its merge key b<k>: merge-<key>[<tag>]
 
+# prefix of the step that resolves a conflict: merge-fix-<key>[<tag>], and for the rebase of a retried task merge-fix-<task>[<tag>]
+MERGE_FIX_STEP_PREFIX = MERGE_KEY_STEP_PREFIX + "fix-"
+
+MERGE_FIX_TASK_RE = rf"{MERGE_FIX_STEP_PREFIX}(task-\d+)(-\d+)?"  # the whole id of the second form; group 1: the task
+
 FIX_GATE_KEY_STEP_PREFIX = "fix-gate-"  # prefix of a fix-gate step id under its merge key b<k>: fix-gate-<key>[<tag>]
 
 MERGE_BATCH_STEP_PREFIX = MERGE_KEY_STEP_PREFIX + BATCH_KEY_PREFIX  # merge step id of a batch key: merge-b<k>, the first step of the batch's ladder

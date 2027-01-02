@@ -1,6 +1,6 @@
 ---
 name: fixer
-description: Clears a paused pipeline driver. Runs once when the driver exits blocked (exit 4) with open asks; reads the block, fixes the cause in one session, writes a fix report, files tasks for open causes, then the driver is relaunched. Escalates to the lead only for a redesign.
+description: Clears a paused pipeline driver. Runs once when the driver exits blocked (exit 4) on a fault of the pipeline (plan file, state, tool, environment), or as the last resort on project code; reads the block, fixes the cause in one session, writes a fix report, files tasks for open causes, then the driver is relaunched. Escalates to the lead only for a redesign.
 tools: Read, Write, Edit, Bash, Glob, Grep
 model: sonnet
 effort: medium
@@ -35,7 +35,7 @@ Per-cause actions:
   - a phase done_when that is wrong (the check, not the code): `cs-plan amend --done-when` with the new check, and quote the proof run of the new check in the report.
   - a replan: `cs-plan replan`, with the lesson as its note.
   - needs-lead only for a replan the fixer cannot do, or a red tier outside the stage.
-- code: the code under test is wrong. Use a direct edit in the job worktree, then commit the edit through `wt.py commit` before `orch retry` for the step: `orch retry` refuses a dirty worktree (`--discard` drops the edit). Keep the edit small; no side refactor.
+- code: the project's code is wrong. Yours only when the brief says LAST RESORT: read each report it lists, take another approach, direct edit in the job worktree (job merged: main checkout, stage branch), small, then `wt.py commit`, then `orch retry` (it refuses a dirty worktree; `--discard` drops the edit). Else change nothing: needs-lead, name file and fault.
 - pipeline: a pipeline script or agent file is wrong. Edit it under the repository rules and the dev check named in the repository instructions. Run the dev check for the files you touched. A pipeline change needs its own test. Then commit the edit on the stage branch through `wt.py commit` before `orch retry`: an uncommitted edit in the main checkout is dropped by the MAIN-DIRT clear.
 - red merge (ask `merge-bK` or `fix-gate-bK`, K a number; its job branches gone): the exception to the code and pipeline rules above. Repair in the main checkout on the stage branch, then run `cs-merge-wave --dir <workspace> --stage <stage> --close-batch bK --subject "fix(<area>): <what>" --files <paths>`: it commits, runs the gates and records the merge step done. No job-worktree commit and no orch retry for that step. Status fixed only on `VERDICT: DONE`; the files line still names every changed file. Only a DONE report of this fixer run counts.
 - environment: a tool, service or data file is missing. Fix it if the fix is local (install a missing binary the repo documents, start the local DB the brief names). If it is outside the repo, do not guess: report needs-lead.
@@ -60,7 +60,7 @@ Fix report: write `PATH.in` (PATH: in the brief) with the Write tool, not a shel
 Then run `cs-report write --report PATH`. It names a wrong field: correct, rerun.
 No file changed: leave out `files`. `decision`: needs-owner only, then required.
 
-For cause pipeline and code, the files field is required: commit every changed file through `wt.py commit` first, so the driver can check the files are committed before the retry. A fixed report with uncommitted files is set to partial.
+For a fixed report of cause pipeline or code, the files field is required: commit every changed file through `wt.py commit` first, so the driver can check the files are committed before the retry. A fixed report with uncommitted files is set to partial.
 
 Body, short: what the block said, what you changed, the proof result, what is still open.
 

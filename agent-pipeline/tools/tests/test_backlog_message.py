@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import backlog_message
 from pipeline.backlog_file import Entry
 from pipeline.backlog_state import HistoryRow
-from pipeline.configuration import EV_FIXER_RUN, METRICS_LOG
+from pipeline.configuration import EV_FIXER_RUN, EV_RETRO_RUN, METRICS_LOG
 from pipeline.secret_mask import REMOVED
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -57,7 +57,8 @@ class BatchCostTest(unittest.TestCase):
     def test_sums_session_and_fixer_run_costs_over_every_metrics_file(self):
         write_metrics(self.batch_dir / "stage-a", [{"ev": "session", "cost_usd": 1.0}, {"ev": "other", "cost_usd": 9.0}])
         write_metrics(self.batch_dir / "deep" / "stage-b", [{"ev": "session", "cost_usd": 0.5}, {"ev": EV_FIXER_RUN, "cost_usd": 0.25}])
-        self.assertAlmostEqual(backlog_message.batch_cost(self.batch_dir), 1.75)
+        write_metrics(self.batch_dir / "stage-c", [{"ev": EV_RETRO_RUN, "cost_usd": 0.125}])
+        self.assertAlmostEqual(backlog_message.batch_cost(self.batch_dir), 1.875)
 
     def test_missing_files_and_costs_count_as_zero(self):
         self.assertEqual(backlog_message.batch_cost(self.batch_dir), 0)

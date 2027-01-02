@@ -168,6 +168,12 @@ def _entries(path) -> list[dict | None]:
         return []
 
 
+def log_length(cwd) -> int:
+    """-> how many lines the gate-run log of the repo at cwd has now: the position of the next one."""
+    path = _log_path(cwd)
+    return len(_entries(path)) if path else 0
+
+
 def records(cwd) -> list[dict]:
     """Every command record of the gate-run log of the repo at cwd, oldest first; [] when there is no log or no repo."""
     path = _log_path(cwd)
@@ -281,7 +287,7 @@ class Started:
     step: str  # its id
     kind: str
     tree: str | None  # the name of the files (tree_hash)
-    at: float
+    at: int  # the position in the log (log_length)
     test_env: dict  # the project setting
     path: str | None  # the PATH of its commands
 
@@ -326,7 +332,7 @@ def record_finished(run: Started, now=None) -> bool:
         "tree": run.tree,
         "base": head(run.cwd),
         "rc": PASSED_RC,
-        "start": run.at,
+        "after": run.at,
         "ts": time.time() if now is None else now,
         "kind": run.kind,
         "step": run.step,
@@ -359,10 +365,12 @@ def _is_red(rec, related) -> bool:
     return rec is None or (rec.get("rc") != PASSED_RC and related_command_key(rec["cmd"]) in related)
 
 
-def _red_beside(rows, rec, related) -> bool:
-    """True when ROWS, the lines before the finished gate run REC, hold a red (_is_red) that another run wrote since REC began."""
-    first = next((i for i, r in enumerate(rows) if r and r["ts"] >= rec["start"]), len(rows))
-    return any(_is_red(r, related) and not (r and r.get("step") == rec["step"]) for r in rows[first:])
+def _red_beside(rows, at, related) -> bool:
+    """True when ROWS hold a red (_is_red) that another run wrote while the finished gate run at the position AT ran. Its start is a position in the log, not
+    a time: a clock can be set back. A start behind AT means that the log was begun anew meanwhile: then every line before AT counts."""
+    rec = rows[at]
+    first = rec["after"] if rec["after"] <= at else 0
+    return any(_is_red(r, related) and not (r and r.get("step") == rec["step"]) for i, r in rows.items() if first <= i < at)
 
 
 def _covers(rec, units) -> bool:
@@ -373,15 +381,14 @@ def _covers(rec, units) -> bool:
 
 
 def _last_finished(rows, units, terms, now) -> dict | None:
-    """passed_run among ROWS (oldest first): the newest one that _covers UNITS. A red of one of them, or of a part of it, takes the run back (_is_red)."""
+    """passed_run among ROWS (_rows_of): the newest one that _covers UNITS. A red of one of them, or of a part of it, takes the run back (_is_red)."""
     want = _wanted(terms)
     related = [related_command_key(shell_argv(c)) for c in (*(c for unit in units for c in unit), *terms.parts)]
-    for i in range(len(rows) - 1, -1, -1):
-        rec = rows[i]
+    for at, rec in reversed(rows.items()):
         if _is_red(rec, related):
             return None
         stands = _covers(rec, units) and _by_gate_step(rec) and _holds(rec, now, want)
-        if stands and not _red_beside(rows[:i], rec, related):
+        if stands and not _red_beside(rows, at, related):
             return rec
     return None
 
@@ -393,7 +400,7 @@ def task_gate_rcs(cwd, cmds, env=None) -> dict[str, int]:
     if tree is None or log is None:
         return {}
     newest: dict[tuple[str, ...], int] = {}
-    for rec in _rows_of(log, tree, env):  # oldest first: the last one stays
+    for rec in _rows_of(log, tree, env).values():  # oldest first: the last one stays
         if rec is None:
             newest.clear()
         elif UNITS not in rec and rec.get("kind") == GATE_KIND_TASK and _by_gate_step(rec) and isinstance(rec.get("rc"), int):
@@ -414,10 +421,10 @@ def _holds(rec, now, want) -> bool:
     return fits and 0 <= now - rec["ts"] <= GATE_KEPT_MAX_AGE_S and not rec.get("moved")
 
 
-def _rows_of(log, tree, env) -> list[dict | None]:
-    """-> the records of TREE under test_env ENV, oldest first, and None for each line that is no record."""
+def _rows_of(log, tree, env) -> dict[int, dict | None]:
+    """-> {position in the log: record} of TREE under test_env ENV, oldest first, and None for each line that is no record."""
     env_now = env_key(env)
-    return [r for r in _entries(log) if r is None or (r.get("tree") == tree and r.get("env") == env_now)]
+    return {i: r for i, r in enumerate(_entries(log)) if r is None or (r.get("tree") == tree and r.get("env") == env_now)}
 
 
 def _last_green(rows, argv, now) -> dict | None:
@@ -443,7 +450,7 @@ def find_passed(cwd, argv, tree=None, base=None, env=None, now=None) -> dict | N
         log = _log_path(cwd)
         if tree is None or log is None:
             return None
-        rows = [r for r in _rows_of(log, tree, env) if r is None or base is None or r.get("base") == base]
+        rows = [r for r in _rows_of(log, tree, env).values() if r is None or base is None or r.get("base") == base]
         return _last_green(rows, argv, time.time() if now is None else now)
     except (OSError, ValueError, TypeError, KeyError):
         return None

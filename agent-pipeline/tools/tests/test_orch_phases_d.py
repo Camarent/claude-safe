@@ -148,6 +148,7 @@ class PhaseTest(PhaseHarness, unittest.TestCase):
     def test_blocked_and_failed_steps_go_to_main_and_retry_skip_resume(self):
         step = "task-1"  # a local, not an assert argument: the path gate scans assert literals only
         self.run_batch(["dev"], "BLOCKED")
+        self.assertEqual(self.run_batch(["dev"], "BLOCKED")[0]["model"], "sonnet")  # a dev that gives up goes to the next model first
         r = self.go("next")
         self.assertEqual(r["action"], "ask_main")
         self.assertIn(f"retry s --step {step}", r["message"])

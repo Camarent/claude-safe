@@ -121,6 +121,7 @@ MERGED_TASKS_LOG = "merged-tasks.json"  # the tasks merge_wave merged into a sta
 MERGED_FILES_LOG = "merged-files.json"  # what each of them changed and the commits of the last green merge, beside MERGED_TASKS_LOG (merged_tests.py)
 BASE_TIERS_LOCK_DIR = "base-tiers-lock"  # the folder under WORK_DIR/<stage> holding the one slot file that serializes the skipped-tier base runs of taskgates
 EV_FIXER_RUN = "fixer_run"  # metrics.jsonl event: one fixer session run on a paused driver's open ask
+EV_RETRO_RUN = "retro_run"  # metrics.jsonl event: the one session that reads the numbers of a finished batch and files tasks; no block, no fixer
 EV_DRIVER_RESTART = (
     "driver_restart"  # metrics.jsonl event: one relaunch of a driver that crashed (died by a signal, or exited with a code EXIT_CODES does not name)
 )

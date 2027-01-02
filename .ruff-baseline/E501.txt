@@ -128,7 +128,6 @@ E501	agent-pipeline/tools/pipeline/backlog_drive.py	_block	1
 E501	agent-pipeline/tools/pipeline/backlog_drive.py	_driver	1
 E501	agent-pipeline/tools/pipeline/backlog_drive.py	_manual_check	1
 E501	agent-pipeline/tools/pipeline/backlog_drive.py	_plan	1
-E501	agent-pipeline/tools/pipeline/backlog_drive.py	recorded_session	1
 E501	agent-pipeline/tools/pipeline/backlog_file.py	<module>	1
 E501	agent-pipeline/tools/pipeline/backlog_file.py	add_feature	1
 E501	agent-pipeline/tools/pipeline/backlog_file.py	brief_file	1

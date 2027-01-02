@@ -13,12 +13,14 @@ def agent_types() -> dict[str, dict[str, str]] | None:
     out = {}
     for f in sorted(os.listdir(d)):
         if f.endswith(".md"):
-            desc, model = "", ""
+            desc, model, effort = "", "", ""
             with open(os.path.join(d, f), encoding="utf-8") as fh:
                 for line in fh:
                     if line.startswith("description:") and not desc:
                         desc = line[12:].strip(" >")[:110]
                     if line.startswith("model:"):
                         model = line[6:].strip()
-            out[f[:-3]] = {"desc": desc, "model": model}
+                    if line.startswith("effort:"):
+                        effort = line[7:].strip()
+            out[f[:-3]] = {"desc": desc, "model": model, "effort": effort}
     return out

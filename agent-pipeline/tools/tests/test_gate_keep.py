@@ -255,6 +255,22 @@ class OnlyAPassTest(Case):
                 self.assertEqual(self.kept(), found)
                 self.log.unlink()
 
+    def test_a_red_beside_the_gate_run_counts_though_the_clock_was_set_back(self):
+        for anew in (False, True):  # the log was deleted while the gate run went on
+            for red, found in ((False, [UNIT]), (True, [])):
+                with self.subTest(anew=anew, red=red):
+                    self.log.unlink(missing_ok=True)
+                    for _ in range(3):
+                        gate_run(self.repo, "make other", run="old")
+                    gate = gate_keep.begin(self.cfg, gate_keep.without_contained(self.cfg, self.cfg["gates"]), self.repo, GATE_KIND_TASK, os.environ)
+                    if anew:
+                        self.log.unlink()
+                    if red:
+                        self.red(run="another run", now=time.time() - 3600)
+                    gate_run(self.repo, UNIT, run=gate.env[ENV_GATE_RUN])
+                    gate.finish([(UNIT, 0)])
+                    self.assertEqual(self.kept(), found)
+
     def test_a_run_beside_an_edit_is_no_pass(self):
         before = gate_record.tree_hash(self.repo)
         self.write("a.txt", "2")

@@ -1,7 +1,6 @@
 """A throwaway git repo with committed files, and the record of a run by a gate step, for gate-record and gate-timing tests."""
 
 import os
-import time
 import uuid
 from unittest import mock
 
@@ -35,7 +34,7 @@ def gate_pass(repo, *commands, **kw):
     -> whether it has a finished record."""
     units = [[u] if isinstance(u, str) else u for u in commands]
     kw = {"run": uuid.uuid4().hex, "kind": GATE_KIND_TASK, **kw}
-    start = time.time() if kw.get("now") is None else kw["now"]
+    start = gate_record.log_length(repo)
     tree = kw.get("tree") or gate_record.tree_hash(repo)
     for command in (c for unit in units for c in unit):
         gate_run(repo, command, **kw)

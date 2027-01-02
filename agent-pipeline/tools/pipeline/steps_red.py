@@ -2,28 +2,16 @@
 ran and holds what failed. This module never imports pipeline.steps."""
 
 import os
-from typing import NamedTuple
 
 from . import red_brief, red_record, stale_base
-from .configuration import EV_DISPATCH, EV_REPORT, FAIL, METRICS_LOG, SESS_LOST, WORK_DIR
+from .configuration import EV_REPORT, FAIL, WORK_DIR
 from .configuration.event_causes import RED_CHECK_NAMES
 from .configuration.red_brief import RED_BRIEF_NAME, RED_STOP_NAME
 from .configuration.verdicts import DEV
 from .event_cause import script_ids
-from .fix_round import since_lead_reset
+from .rungs import rungs_ran
 from .steps_history import hint
-from .util import read_jsonl, read_text, work_path, write_text
-
-
-class Rung(NamedTuple):
-    """One dev session that really ran: its step, its model, and whether it was a second-provider run that failed (its step then ran again on claude)."""
-
-    step: str
-    model: str
-    failed: bool
-
-    def __str__(self) -> str:
-        return f"{self.model} (failed)" if self.failed else self.model
+from .util import read_text, work_path, write_text
 
 
 def _task_events(a, task, mine) -> list[dict]:
@@ -38,15 +26,6 @@ def _reds(events) -> list[tuple[dict, str]]:
         (e, next((c for c in RED_CHECK_NAMES if e.get("id") in ids[c]), "")) for e in reversed(events) if e["ev"] == EV_REPORT and e.get("verdict") == FAIL
     ]
     return [(e, cause) for e, cause in found if cause]
-
-
-def rungs_ran(stage_dir: str, task_id: str, events: list[dict]) -> list[Rung]:
-    """-> the dev sessions of TASK_ID that ran since the lead or the fixer last reset it, oldest first. EVENTS: the whole log of the stage. A session with no
-    model turn is none, whichever provider it ran on; [] when the metrics of the stage name none."""
-    ids = {e["id"] for e in since_lead_reset(events, task_id) if e["ev"] == EV_DISPATCH and e.get("role") == DEV}
-    log = os.path.join(stage_dir, METRICS_LOG)
-    rows = [r for r in read_jsonl(log, quiet=True) if r.get("ev") == "session" and r.get("agent") == DEV and r.get("id") in ids] if os.path.isfile(log) else []
-    return [Rung(r["id"], str(r.get("model")), bool(r.get(SESS_LOST))) for r in rows if r.get("turns")]
 
 
 def _stage_dir(a) -> str:

@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from pipeline.configuration import EV_REPORT, FIXES, ORCH_LOG, PHASES_DIR
-from pipeline.configuration.entry_flow import EXAM_AGAIN_SUFFIX, EXAMINER_STEP_PREFIX
+from pipeline.configuration.entry_flow import EXAM_LATER_SUFFIXES, EXAMINER_STEP_PREFIX
 from pipeline.configuration.exam_batches import EXAM_TRIAGE_KEY, TRIAGE_CLASS, TRIAGE_DEEP, TRIAGE_ENOUGH, TRIAGE_FACTS, TRIAGE_LIGHT
 from pipeline.configuration.verdicts import EXAMINER
 from pipeline.feature_entries import entry_of_step
@@ -33,7 +33,7 @@ class Examined:
 
 def _first_look(event: dict) -> bool:
     step = str(event.get("task"))
-    return event.get("ev") == EV_REPORT and event.get("role") == EXAMINER and step.startswith(EXAMINER_STEP_PREFIX) and not step.endswith(EXAM_AGAIN_SUFFIX)
+    return event.get("ev") == EV_REPORT and event.get("role") == EXAMINER and step.startswith(EXAMINER_STEP_PREFIX) and not step.endswith(EXAM_LATER_SUFFIXES)
 
 
 def examined(work: str) -> list[Examined]:

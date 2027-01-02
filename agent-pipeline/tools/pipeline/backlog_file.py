@@ -39,6 +39,7 @@ from .configuration import (
     LOCK_RETRY_S,
     PIPELINE_PROJECT_FILE,
 )
+from .configuration.exam_fixes import UNMET_BRACKETS, UNMET_NOTE, UNMET_NOTE_RE, UNMET_REASON
 from .configuration.gitbranch import git_dirs
 from .gitx import try_text
 from .verdicts import reports_finished_work
@@ -51,6 +52,7 @@ _SRC_SEP = ","  # joins several src values of one entry
 _FILE_MODE = 0o644  # mode of the backlog file when the store writes it
 _BREAK_RE = re.compile(r"\s*[\r\n]+\s*")  # a line break with its spaces: fit_text turns it into one space
 _SEP_RE = re.compile(r"\s*\|\s*")  # a bar with its spaces: fit_text turns it into a slash, so no field separator survives
+_UNMET_RE = re.compile(UNMET_NOTE_RE)  # the note of note_unmet at the end of a detail; group 1: its batch
 _CUT_MARK = "..."  # the end of a text cut by fit_text
 T = TypeVar("T")
 
@@ -357,6 +359,25 @@ class BacklogStore:
         """Hold the entry back from a batch with `reason`. Raises BacklogError naming the id when absent."""
         _check_value("blocked reason", reason)
         self._change(entry_id, lambda entry: replace(entry, blocked=reason))
+
+    def note_unmet(self, entry_id: str, batch: str, text: str) -> None:
+        """The batch BATCH landed without meeting the entry: it stays, and a note with the open findings TEXT stands behind its own detail, in place of the
+        note of an earlier batch. One that has such a note is blocked too, for a person: a third try would cost the same again. The same BATCH twice
+        changes nothing more."""
+
+        def update(entry: Entry) -> Entry:
+            earlier = _UNMET_RE.search(entry.detail)
+            if earlier and earlier[1] == batch:
+                return entry
+            own = entry.detail[: earlier.start()] if earlier else entry.detail
+            room = max(BACKLOG_PROBLEM_MAX, BACKLOG_DETAIL_MAX - len(own) - 1) - len(
+                UNMET_NOTE.format(batch=batch, text="")
+            )  # the own words are never cut for it
+            note = UNMET_NOTE.format(batch=batch, text=fit_text(text.translate(UNMET_BRACKETS), room))
+            reason = fit_text(UNMET_REASON.format(batch=batch, text=text), BACKLOG_PROBLEM_MAX)
+            return replace(entry, detail=f"{own} {note}".strip(), blocked=reason if earlier else entry.blocked)
+
+        self._change(entry_id, update)
 
     def unblock(self, entry_id: str) -> None:
         """Clear the blocked reason of `entry_id`. Raises BacklogError naming the id when absent."""

@@ -4,6 +4,10 @@ import re
 
 PR_GATE_TIMEOUT_S = 1800  # seconds one pr-ready gate command may run before the step is BLOCKED (default of tool setting pr_gate_timeout_s)
 PR_GATES_STEP = "pr-ready gates"  # step name in the pr-ready report and the BLOCKED text
+# text of a BLOCKED pull request step whose cause is the project's code (configuration/ask_causes.py reads them in its report)
+PR_GATES_RED_MARK = f"{PR_GATES_STEP} red on "  # before the branch: a local gate is red twice
+CHECKS_RED_MARK = " are not green ("  # before the red check names: the merge step found red checks
+ALERTS_MARK = " alert(s)"  # after the count of new findings on the pull request
 CACHED_GREEN_NOTE = "skipped {c}: {how}"  # the note of a Test line or gate not run again: it passed on the identical tree ({how}: the record)
 UV_BIN_ENV = "UV_BIN"  # env var scripts/dev.sh reads for the absolute path of uv (gate runs have a CI-like PATH without the host uv dir)
 COV_GATE_NAME = "cov"  # the pr-ready gate whose command runs under the CI-like PATH (tool setting CI_PATH); other gates keep the host PATH

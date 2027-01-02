@@ -201,6 +201,20 @@ class CiJudgesTest(Case):
         self.assertRegex(text, r"^VERDICT: DONE\nall 2 checks kept from the gate run at \S+Z; none ran now\n")
 
 
+class FinalOnCiTest(Case):
+    """CI judges the final checks, so no gate run here has them, and the comparison on the stage base does not ask for them."""
+
+    more: dict = {"final_gates": "ci", "gates_final": [{"name": "last", "cmd": "false"}]}
+
+    def test_the_comparison_takes_the_gate_run_of_the_preflight(self):
+        self.preflight()
+        self.ran()
+        self.job(T1, "a")
+        self.task_gate(T1)
+        self.assertEqual(self.ran(), {"unit": 1})
+        self.assertEqual(self.not_run(), [("full", "merge", "kept")])
+
+
 class ContainsTest(Case):
     contains = ("unit",)
 
