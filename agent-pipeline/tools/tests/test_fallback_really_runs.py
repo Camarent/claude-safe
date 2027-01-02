@@ -37,6 +37,7 @@ from pipeline.util import read_jsonl
 from tests.support.tmpdirs import tracked_mkdtemp
 
 CAP = 3
+PLANTED = "sk-" + "a1" * 12  # has the shape of a key and opens nothing
 ROUTE = {"provider": "vibe", "model": MISTRAL_LARGE, "reasoning": "medium", "max_turns": CAP, "time_limit": 60}
 # a vibe run that commits, leaves a file, writes a DONE report and then uses its last turn: the run a54 of stage backlog-auto-20270101-144544
 FAKE_VIBE = """
@@ -119,20 +120,18 @@ class FallbackRunsTest(unittest.TestCase):
 
     def test_no_secret_of_the_vibe_error_gets_into_the_prompt(self):
         vibe = Path(self.vibe["vibe_cmd"][-1])
-        secret = "sk-" + "a1" * 12
-        fail = f"\nsys.stderr.write('bad {secret}, MISTRAL_API_KEY=abcdef')\nsys.exit(1)\n"
+        fail = f"\nsys.stderr.write('bad {PLANTED}, MISTRAL_API_KEY=abcdef')\nsys.exit(1)\n"
         vibe.write_text(vibe.read_text(encoding="utf-8") + fail, encoding="utf-8")
         self._run()
         prompt = json.loads(self.log.read_text(encoding="utf-8"))["prompt"]
         self.assertIn(REMOVED, prompt)
-        for text in (secret, "abcdef"):
+        for text in (PLANTED, "abcdef"):
             self.assertNotIn(text, prompt)
 
     def test_a_secret_that_the_cut_of_the_error_splits_is_masked_too(self):
         vibe = Path(self.vibe["vibe_cmd"][-1])
-        secret = "sk-" + "a1" * 12
         before = "x " * ((provider_vibe.ERROR_MAX - 10) // 2)  # the cut falls inside the secret
-        vibe.write_text(f"import sys\nsys.stderr.write({before + secret!r})\nsys.exit(1)\n", encoding="utf-8")
+        vibe.write_text(f"import sys\nsys.stderr.write({before + PLANTED!r})\nsys.exit(1)\n", encoding="utf-8")
         with mock.patch.object(provider_vibe, "VIBE_RETRIES", 0):
             out = provider_vibe.run(ROUTE, "x", str(self.repo), 30, {ENV_SCRATCH_DIR: str(self.tmp / "scratch")}, {}, shape=claude.usage, **self.vibe)
         self.assertNotIn("sk-a1", str(out))
