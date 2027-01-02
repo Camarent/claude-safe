@@ -13,6 +13,7 @@ from pipeline import provider_vibe as pv
 from pipeline.configuration import ENV_SCRATCH_DIR, MISTRAL_LARGE, PROVIDER_ROUTES, VIBE_TURN_WARN_TEXT
 from pipeline.turn_caps import warn_turn
 from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.vibe_home import without_sign_in
 
 CAP = 8
 # one turn: the pre_llm hooks, then a tool call with its post_tool hooks, in the main session and in a subagent. Logs the text each call adds for the model.
@@ -42,6 +43,7 @@ with open(os.path.join(args[args.index("--output-dir") + 1], "export.json"), "w"
 
 class VibeTurnWarningTest(unittest.TestCase):
     def setUp(self):
+        without_sign_in(self)
         self.tmp = Path(tracked_mkdtemp(prefix="vibe-turns-")).resolve()
         (self.tmp / "wt").mkdir()
         env = mock.patch.dict(os.environ, {ENV_SCRATCH_DIR: str(self.tmp / "scratch")})
