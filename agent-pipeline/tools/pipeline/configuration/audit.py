@@ -78,7 +78,6 @@ AGENT_FILE_NAMES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")  # files that coding 
 AGENT_FRONT_MATTER_RE = r"(?s)---(?=(?:(?!\n---).)*\nname:)(?=(?:(?!\n---).)*\ndescription:)"  # agent and skill files begin so
 FRONT_MATTER_MAX_CHARS = 4000  # read of each file for it
 AGENT_FILES_SHOWN = 5  # names in the line of cs-prepare-repo
-EV_LANDED_GUARD = "landed_guard"  # orch.jsonl, no task: `what` did not start because the stage had landed (landing_guard.py)
 EV_AUDIT_SHAPE = "audit_shape"  # orch.jsonl, no task: the fields of audit_shape.Shape, fixed by the first audit that starts or is skipped
 
 SCANS_KEY = "scans"  # the PROJECT_DEFAULTS key: the scan commands that run before the audits (audit/scans.py)

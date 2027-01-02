@@ -108,6 +108,8 @@ class SizeTest(ShapeStage):
     def test_a_task_limit_of_zero_turns_the_combined_audit_off(self):
         self.change(new=1)
         self.assertFalse(self.shape(small_batch_audit_max_tasks=0).small)
+        self.evs, self.tasks = [], []  # also when no task counts
+        self.assertFalse(self.shape(small_batch_audit_max_tasks=0).small)
 
     def test_fix_tasks_do_not_count(self):
         for _ in range(5):
@@ -471,6 +473,13 @@ class RecordTest(ShapeStage):
         self.assertFalse(self.shape().small)
         self.evs += [{"ev": "dispatch", "task": "audit-sec", "role": "sec-auditor"}, {**self.evs[0]}]
         self.change(more=1)
+        self.assertEqual((self.shape().small, self.shape().lines), (False, 701))
+
+    def test_an_early_skip_of_the_merge_does_not_fix_the_shape(self):
+        self.change(new=1)
+        self.assertTrue(self.shape().small)
+        self.evs.append({"ev": "skip", "task": "master-merged"})
+        self.change(more=700)
         self.assertEqual((self.shape().small, self.shape().lines), (False, 701))
 
     def test_a_skipped_audit_fixes_the_shape(self):

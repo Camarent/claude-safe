@@ -49,7 +49,6 @@ from .configuration.publish import publish_words
 from .configuration.release import release_enabled
 from .entry import name_of_stage
 from .exam_last import landing_steps, late_steps
-from .landing_guard import after_landing
 from .phase_audit import DEFAULT_EVERY, audit_due
 from .phases_publish import cleanup_step, publish_steps, push_master
 from .phases_test import test_lines_steps, test_phases
@@ -362,9 +361,7 @@ def audit_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
                 "after the tests: planned tasks vs changed files and the context recall, by script (best effort; logs context-recall for every stage)",
             )
         ]
-    if after_landing(a, evs, "audits and examiners"):  # these phases are built again on every step
-        return
-    if audits_follow:
-        yield from audit_rounds(a, cfg, flags, tasks, evs, beside)
-    else:
+    if not audits_follow:
         yield from examiner_rounds(a, cfg, flags, tasks, evs)  # an entry is proved also when the stage has no audits
+        return
+    yield from audit_rounds(a, cfg, flags, tasks, evs, beside)

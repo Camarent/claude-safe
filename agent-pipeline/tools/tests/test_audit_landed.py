@@ -1,16 +1,18 @@
-"""Which audit sessions a stage starts, through the real driver steps on a stub stage in a real repo: a later round gets no more than the first, and none
-starts after the merge."""
+"""Which audit sessions a stage starts, through the real driver steps on a stub stage in a real repo: a later round gets no more than the first, none starts by
+itself after the merge, and no step of the landing keeps one away that is due or that the lead asks for."""
 
 import sys
 import unittest
 from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import ops_steps
 from pipeline import audit_shape, phases, pr_mode
 from pipeline.audit_batch import SMALL_BATCH_KEY
 from pipeline.configuration import CLEANUP_STEP, EV_AUDIT_SHAPE, LANDING_STEPS, SMALL_AUDIT_LINES_KEY, SMALL_BATCH_AUDIT_MAX_TASKS
-from pipeline.util import append_event, read_jsonl
+from pipeline.util import read_jsonl
 from tests.orch_harness import start_index_patch, stop_index_patch
 from tests.support.entry_stage import FixRoundDrive, audit_report
 from tests.support.gitrepo import git
@@ -54,9 +56,8 @@ class AuditStage(FixRoundDrive):
     def answer(self, d, text):
         text = text.replace(NO_SHA, git(self.d, "rev-parse", "--verify", "-q", "dev", check=False) or NO_SHA)
         step = self.step_of(d)
-        if step == CLEANUP_STEP:  # what the real step deletes
-            for task in self.stage.glob("task-*.md"):
-                task.unlink()
+        if step == CLEANUP_STEP:
+            ops_steps.cleanup(self.d, "s")
         if d["agent"] in MODELS:
             self.rows.append((d["agent"], step))
         return super().answer(d, text)
@@ -138,28 +139,100 @@ class LandedTest(AuditStage, unittest.TestCase):
         self.assertEqual(self.rows, before, after)
         self.assertEqual([s for s in after if s.startswith(("audit", "exam", "fix-plan"))], [])
 
-    def test_an_audit_that_is_open_again_does_not_start(self):
+    def test_a_red_final_test_with_fix_tasks_adds_no_audit_after_the_merge(self):
+        self.plans = {"fix-plan-test": [[(f"task-{n}", "fix", "Origin: fix-plan\nAnswers: final-test/ALL") for n in range(2, 7)]]}
+        self.to_merge({"final-test": ["VERDICT: FAIL"]})
+        before = list(self.rows)
+        self.land()
+        self.assertEqual(self.rows, before)
+
+    def test_an_audit_the_lead_asks_for_again_runs(self):
         self.to_merge()
         before = list(self.rows)
         self.land()
-        append_event(f"{self.stage}/orch.jsonl", {"ev": "retry", "task": "audit-arch", "note": "again"})
+        self.go("retry", "--step", "audit-arch")
         self.drive()
-        self.assertEqual(self.rows, before)
+        self.assertEqual(self.rows, [*before, ("arch-auditor", "audit-arch")])
+
+    def test_a_final_test_that_turns_red_after_the_merge_opens_its_fix_round(self):
+        self.to_merge()
+        self.land()
+        self.go("retry", "--step", "final-test")
+        order, _ = self.drive({"final-test": ["VERDICT: FAIL"]})
+        self.assertEqual(order[:3], ["final-test", "fix-plan-test", "final-test-2"])
 
 
-class NotLandedTest(AuditStage, unittest.TestCase):
-    """With a pull request `local-merge` merges the nested repos only: until `master-merged` is done the stage has not landed."""
+class FlowStage(AuditStage):
+    """A stage whose landing steps are those of one flow."""
 
-    def test_an_audit_retried_before_the_pull_request_is_merged_runs(self):
-        for target, name, value in (
-            (pr_mode, "direct_flow", False),
-            (pr_mode, "pr_active", True),
-            (pr_mode, "local_merge_active", True),
-            (phases, "_has_nested", True),
-        ):
-            patch = mock.patch.object(target, name, return_value=value)
-            patch.start()
-            self.addCleanup(patch.stop)
+    LIMIT = 19  # not small: two auditors
+    FLOWS: ClassVar = {
+        "lead": {},  # the lead merges by hand
+        "direct": {"local_merge_active": True},
+        "pull request": {"local_merge_active": True, "direct_flow": False, "pr_active": True},
+    }
+
+    def flow(self, name):
+        for key, value in self.FLOWS[name].items():
+            self.patch(pr_mode, key, value)
+        self.patch(phases, "_has_nested", name == "pull request")
+
+    def patch(self, target, name, value):
+        patch = mock.patch.object(target, name, return_value=value)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+
+class EarlySkipTest(FlowStage, unittest.TestCase):
+    """The lead skips the merge step before the audits, as the runbook says for a project whose CI cannot run."""
+
+    def setUp(self):
+        super().setUp()
+        self.skip_after = ""
+
+    def answer(self, d, text):
+        got = super().answer(d, text)
+        if self.step_of(d) == self.skip_after:
+            self.go("skip", "--step", "master-merged")
+        return got
+
+    def check(self, flow):
+        self.flow(flow)
+        self.skip_after = "final-test"
+        order, message = self.drive()
+        self.assertEqual(self.audits(), ["audit-arch", "audit-sec"], (order, message))
+
+    def check_after_fixes(self, flow):
+        self.flow(flow)
+        self.plans = {"fix-plan-1": [("task-2", "total", "Answers: audit-sec/A1")]}
+        self.skip_after = "plan-vs-changes-2"  # the step between the fix tasks and the second audit
+        order, message = self.drive({"audit-sec": [WRONG.replace("arch-auditor", "sec-auditor")]})
+        self.assertEqual(self.audits(), ["audit-arch", "audit-sec", "audit-sec-2"], (order, message))
+
+    def test_where_the_lead_merges(self):
+        self.check("lead")
+
+    def test_in_the_direct_flow(self):
+        self.check("direct")
+
+    def test_with_a_pull_request(self):
+        self.check("pull request")
+
+    def test_after_fix_tasks_where_the_lead_merges(self):
+        self.check_after_fixes("lead")
+
+    def test_after_fix_tasks_in_the_direct_flow(self):
+        self.check_after_fixes("direct")
+
+    def test_after_fix_tasks_with_a_pull_request(self):
+        self.check_after_fixes("pull request")
+
+
+class BlockedMergeTest(FlowStage, unittest.TestCase):
+    """`local-merge` is done and `master-merged` says that the stage did not land: an audit the lead asks for again runs."""
+
+    def check(self, flow):
+        self.flow(flow)
         order, message = self.drive({"master-merged": ["VERDICT: BLOCKED"]})
         self.assertEqual([s for s in order if s in LANDING_STEPS], list(LANDING_STEPS), message)
         before = self.audits()
@@ -168,12 +241,11 @@ class NotLandedTest(AuditStage, unittest.TestCase):
         self.drive()
         self.assertEqual(self.audits(), sorted([*before, "audit-arch"]))
 
-    def test_a_final_test_that_turns_red_after_the_merge_opens_its_fix_round(self):
-        self.to_merge()
-        self.land()
-        self.go("retry", "--step", "final-test")
-        order, _ = self.drive({"final-test": ["VERDICT: FAIL"]})
-        self.assertEqual(order[:3], ["final-test", "fix-plan-test", "final-test-2"])
+    def test_in_the_direct_flow(self):
+        self.check("direct")
+
+    def test_with_a_pull_request(self):
+        self.check("pull request")
 
 
 class BigLandedTest(AuditStage, unittest.TestCase):
