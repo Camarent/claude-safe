@@ -47,6 +47,65 @@ class SedPrintAllowedTest(unittest.TestCase):
             self.assertEqual(cmd_guard.verdict(ok), "", ok)
 
 
+class SedReadFormsTest(unittest.TestCase):
+    def test_a_line_count_a_block_and_a_quoted_regex_pass(self):
+        for ok in (
+            "sed -n '/C1/,+22p' f",  # regex, then N more lines
+            "sed -n '1,40p;/sandbox/,+40p' f",
+            "sed -n '5,~4p' f",
+            "sed -n '/def write_task/,+5p' $W/tests/a.py",  # a variable in the file name only
+            'sed -n "/^def cmd_edit_task/,+60p" f',
+            'sed -n "/^## Tasks/,$ p" f',  # a space before the command
+            "sed -n '/^```json status$/,/^```$/p' f",  # characters the shell leaves alone inside single quotes
+            "sed -n '/^```json status$/,/^```$/{/^```/d;p}' f | jq .",  # a block that prints and drops lines
+            "sed -n '/^def start(/,/^) ->/p' a.py",
+            "sed -n '/def client\\b/,+30p;/def db\\b/,+15p' f",
+            "sed -n '/\"scripts\"/,/}/p' package.json",
+            "sed -n '/;w x/p' f",  # text of a regex, no command
+            "sed -n '/abc/Ip' f",
+            "sed -n '1,5{p}' f",
+            "\"/usr/local/bin/snip\" run -- sed -n '/a.b/,+3p' f",
+        ):
+            with self.subTest(ok):
+                self.assertEqual(cmd_guard.verdict(ok), "")
+
+    def test_a_write_or_a_run_in_one_of_these_forms_is_refused(self):
+        bad = (
+            "sed -n '/a/,+3w x' f",
+            "sed -n '/a.b/w x' f",
+            "sed -n '/a.b/e date' f",
+            "sed -n '/a.b/r x' f",
+            "sed -n '/a.b/R x' f",
+            "sed -n '/a.b/W x' f",
+            "sed -n '/a\\/b/w x' f",  # the escaped slash does not end the regex
+            "sed -n '/a.b/{w x\n}' f",
+            "sed -n '/a.b/{p;w x\n}' f",
+            "sed -n '/a.b/{e date\n}' f",
+            "sed -n '1{p;e}' f",
+            "sed -n '/[/]/;w x/p' f",  # refused whether or not a slash inside brackets ends the regex
+            "sed -n '/a.b/p;s/a/b/w x' f",
+            "sed -n '/a.b/p' -i f",
+            "sed -n -i '/a.b/p' f",
+            "sed -ni '/a.b/p' f",
+            "sed -n --in-place=.bak '/a.b/,+3p' f",
+            "sed -n -f s.sed f",
+            'sed -n "/a.b`rm x`/p" f',
+            'sed -n "/a.b$(rm x)/p" f',
+            'sed -n "/a.$B/p" f',
+            "sed -n /a.*b/p f",
+            "sed -n '/a.*b/p' $(rm x)",
+        )
+        wraps = ("{}", "ls; {}", "ls && {}", "env {}", "A=1 {}", "snip run -- {}", '"/usr/local/bin/snip" run -- {}')
+        for form in bad:
+            for wrap in wraps:
+                with self.subTest(wrap.format(form)):
+                    self.assertIn(SED_DENY, cmd_guard.verdict(wrap.format(form)))
+        for shell in ('bash -c "{}"', 'sh -lc "{}"', 'env bash -c "{}"'):
+            for form in (f for f in bad if '"' not in f and "$" not in f and "\\" not in f):
+                with self.subTest(shell.format(form)):
+                    self.assertIn(SED_DENY, cmd_guard.verdict(shell.format(form)))
+
+
 class SedEditDeniedTest(unittest.TestCase):
     def test_edit_and_write_forms_denied(self):
         for bad in (

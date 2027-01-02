@@ -56,6 +56,8 @@ class LoopNameTest(unittest.TestCase):
         more = (
             f"lizard $({BACKLOG_LOOP_WRAPPER} run)",
             f"lizard `{BACKLOG_LOOP_WRAPPER} run`",
+            f'ruff check "a `{BACKLOG_LOOP_SCRIPT} run`"',
+            f'lizard "a $({BACKLOG_LOOP_SCRIPT} run)"',
             f"lizard -E ext {LOOP}",
             f"lizard {LOOP} > {LOOP}",
             f"scripts/dev.sh test {LOOP}",
@@ -95,7 +97,7 @@ class LoopNameTest(unittest.TestCase):
 
 class ServeNameTest(unittest.TestCase):
     def test_each_way_to_run_servectl_outside_its_subcommands_is_refused(self):
-        more = (f"{SERVE_WRAPPER}", f"python3 {SERVE}", f"{SERVE_WRAPPER} start -- rm -rf /tmp/x", f"grep -n x {SERVE} > {SERVE}")
+        more = (f"{SERVE_WRAPPER}", f"python3 {SERVE}", f"{SERVE_WRAPPER} start -- rm -rf /tmp/x", f"grep -n x {SERVE} > {SERVE}", f'ruff check "a `{SERVE} kill`"')
         for command in (*_runs(SERVE, SERVE_WRAPPER, "kill"), *more):
             with self.subTest(command):
                 self.assertNotEqual(cmd_guard.verdict(command), "")

@@ -48,6 +48,7 @@ from pipeline.configuration import (
     CS_PLAN,
     QRUN_WRAPPER,
     SED_PRINT_SCRIPT,
+    SED_QUOTED_SCRIPT,
     SERVE_SCRIPT,
     SERVE_SUBCOMMANDS,
     SERVE_WRAPPER,
@@ -108,13 +109,13 @@ def _sed_scripts(args):
 
 
 def sed_why(segs):
-    """-> deny reason for a `sed -n` call whose script is not one print command (`N`, `N,M`, `$`, `/re/`, `N~M` addresses with `p`; several print scripts go in several -e) or that has an option other than -e (-i, -f, -s, ...): no w/e/r/s commands. `sed -n` is the only form the default allowlist opens (SED_PRINT_ALLOW), so only it is checked here; any other sed form is left to the project's own allow rules. Else ''."""
-    deny = "`sed -n` is allowed only to print lines (`sed -n 'A,Bp' <file>`, addresses N, N,M, $, /re/, N~M with p; several print commands joined by ; or a newline, e.g. `sed -n '3p;7p' <file>`). Read a slice with the Read tool (offset, limit) and change files with the Edit tool."
+    """-> deny reason for a `sed -n` call whose script does not only print (`N`, `N,M`, `N,+M`, `$`, `/re/`, `N~M` addresses with `p` or a `{...}` block of `p` and `d`; several print scripts go in several -e) or that has an option other than -e (-i, -f, -s, ...): no w/e/r/s commands. `sed -n` is the only form the default allowlist opens (SED_PRINT_ALLOW), so only it is checked here; any other sed form is left to the project's own allow rules. Else ''."""
+    deny = "`sed -n` is allowed only to print lines (`sed -n 'A,Bp' <file>`, addresses N, N,M, N,+M, $, /re/, N~M with p; a script with other characters in single quotes; several print commands joined by ; or a newline, e.g. `sed -n '3p;7p' <file>`). Read a slice with the Read tool (offset, limit) and change files with the Edit tool."
     return deny if any(_sed_bad(seg) for seg in segs) else ""
 
 
 def _sed_bad(seg):
-    """-> True when SEG is a `sed -n` call (run through `snip run` too) whose script is not one print command, or has an option other than -e or the quiet flag."""
+    """-> True when SEG is a `sed -n` call (run through `snip run` too) whose script does not only print, or has an option other than -e or the quiet flag."""
     try:  # shell words, quotes removed, env prefix dropped: a quoted `;`, space or newline stays inside one script word
         words, _env = strip_prefix(shlex.split(seg.lstrip("({ ")))
     except ValueError:  # unbalanced quotes: a sed call like that is denied, any other segment is left alone
@@ -124,7 +125,10 @@ def _sed_bad(seg):
             words = rest
         case [first, "run", *rest] if os.path.basename(first) == "snip" and rest:
             words = rest
-    return _sed_call(words) and not _sed_is_print(words)
+    if not _sed_call(words):
+        return False
+    quoted = not _substitutes(seg) and not any(mark in _shell_text(seg) for mark in (*BACKLOG_EXPANSIONS, *BACKLOG_GLOB_CHARS))
+    return not _sed_is_print(words, SED_QUOTED_SCRIPT if quoted else SED_PRINT_SCRIPT)
 
 
 def busy_loop_why(text):
@@ -193,14 +197,14 @@ def _sed_call(words):
     return bool(words) and os.path.basename(words[0]) == "sed" and any(_quiet_flag(w) for w in words[1:])
 
 
-def _sed_is_print(words):
-    """-> True when WORDS (`sed ...`) is a `sed -n` call whose scripts are print commands only (SED_PRINT_SCRIPT): it reads its files and changes none.
+def _sed_is_print(words, allowed=SED_PRINT_SCRIPT):
+    """-> True when WORDS (`sed ...`) is a `sed -n` call whose scripts are print commands only (the pattern ALLOWED): it reads its files and changes none.
     Any other sed call gives False."""
     if not _sed_call(words):
         return False
     scripts = _sed_scripts(words[1:])
     return scripts is not None and all(
-        re.fullmatch(SED_PRINT_SCRIPT, s) for s in scripts
+        re.fullmatch(allowed, s) for s in scripts
     )  # print commands only, joined by ; or newline; any other command denies
 
 
@@ -295,13 +299,19 @@ def _reader_is_data(name, words):
 _DATA_MIN_WORDS = 2  # a command word and at least one argument
 
 
+def _substitutes(seg):
+    """-> True when the shell runs a command from inside an argument of SEG (BACKLOG_SUBSTITUTIONS): it runs nothing inside single quotes, so a backtick
+    there is text; inside double quotes it does."""
+    live = seg if BACKLOG_ANSI_QUOTE in seg else BACKLOG_QUOTED.sub(lambda m: "_" if m.group(0)[0] == "'" else m.group(0), seg)
+    return any(mark in live for mark in BACKLOG_SUBSTITUTIONS)
+
+
 def _words_are_data(seg):
     """-> True when the backlog.md tool names in SEG are only arguments: SEG holds no substitution and its command is a known reader
     (BACKLOG_READERS, `git` with a BACKLOG_GIT_READERS subcommand, `sed -n` print-only, `find` without a BACKLOG_FIND_RUN option; none of them runs a program
     through a BACKLOG_RUN_OPTS or BACKLOG_RUN_SHORT option, and the shell rewrites nothing that matters, see `_command_is_data`) or an agent's own cs-backlog call,
     each optionally behind `snip`, `snip run [--]` or `cs-qrun --`. The words come from shlex, so quotes and escapes resolve as the shell resolves them; unbalanced quotes give False."""
-    live = seg if BACKLOG_ANSI_QUOTE in seg else BACKLOG_QUOTED.sub(lambda m: "_" if m.group(0)[0] == "'" else m.group(0), seg)
-    if any(mark in live for mark in BACKLOG_SUBSTITUTIONS):  # the shell runs nothing inside single quotes, so a backtick there is text
+    if _substitutes(seg):
         return False
     try:
         words = _unwrap_wrappers(shlex.split(seg))
@@ -352,12 +362,12 @@ def _only_names(seg, segs):
     """-> True when SEG, one of the segments SEGS of a command, names a tool file only as an argument of a program that reads, checks or formats it
     (`_words_are_data`, `_checks_source`). False when the shell expands something in it, when it redirects its output to a file, and when any segment runs its
     input as code: the printed name or text could then start the tool."""
-    if any(_runs_shell(other) for other in segs):
+    if _substitutes(seg) or any(_runs_shell(other) for other in segs):
         return False
     if _words_are_data(seg):
         return True
     bare = _shell_text(seg)
-    if any(mark in bare for mark in (*BACKLOG_EXPANSIONS, *BACKLOG_GLOB_CHARS, *BACKLOG_WRITE_MARKS, *BACKLOG_SUBSTITUTIONS)):
+    if any(mark in bare for mark in (*BACKLOG_EXPANSIONS, *BACKLOG_GLOB_CHARS, *BACKLOG_WRITE_MARKS)):
         return False
     try:
         words = _unwrap_runner(shlex.split(seg))
