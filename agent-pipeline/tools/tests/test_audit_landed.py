@@ -18,7 +18,7 @@ from tests.support.gitrepo import git
 NO_SHA = "abcdef1"  # of the stub reports; the reports of this stage name the head they judged
 AUDITORS = ("arch-auditor", "sec-auditor")
 MODELS = ("examiner", *AUDITORS)
-SECRET = "password = read(path)\nwhere = os.path.join(a, b)\n"  # security-relevant: a big stage has a sec audit for it
+RISKY_CODE = "text = read(path)\nwhere = os.path.join(a, b)\n"  # security-relevant: a big stage has a sec audit for it
 WRONG = audit_report("FIXES", ("A1", "wrong", "the total is lost"))
 
 
@@ -41,7 +41,7 @@ class AuditStage(FixRoundDrive):
         Path(self.d, ".git/info/exclude").write_text(".work/\npipeline.local.json\nAUDIT.md\n", encoding="utf-8")
         self.commit("base.txt", "base\n")
         git(self.d, "checkout", "-q", "-b", "dev")
-        self.commit("store.py", SECRET + "".join(f"row {n}\n" for n in range(18)))
+        self.commit("store.py", RISKY_CODE + "".join(f"row {n}\n" for n in range(18)))
         self.setting(**{SMALL_AUDIT_LINES_KEY: self.LIMIT, SMALL_BATCH_KEY: SMALL_BATCH_AUDIT_MAX_TASKS})
         self.stage = Path(self.d, ".work/s")
         self.rows: list[tuple[str, str]] = []  # (agent, step) of every model session
@@ -97,7 +97,7 @@ class SmallStageTest(AuditStage, unittest.TestCase):
 
         def added(*task):
             add(*task)
-            self.commit("more.py", SECRET * 15)
+            self.commit("more.py", RISKY_CODE * 15)
 
         with mock.patch.object(self, "add_task", added):
             self.to_merge({"audit-arch": [WRONG]})
