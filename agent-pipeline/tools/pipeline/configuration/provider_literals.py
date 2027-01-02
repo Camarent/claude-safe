@@ -35,7 +35,17 @@ PROVIDER_API_HOSTS = {VIBE_PROVIDER: ("api.mistral.ai",)}  # the hosts a sandbox
 MISTRAL_LARGE = "mistral-large-4-0"
 MISTRAL_FLASH = "mistral-5-flash"  # alias of mistral-5-0-flash, built for agentic and coding work
 MISTRAL_NANO = "mistral-5-nano"  # alias of mistral-5-0-nano, for high volume; no route runs on it
-# enabled providers (owner decision 2026-12-01: Mistral Large 4 runs the routed roles); only the routed session (routed_session.py) reads it; a route
+GLM_FLASH = "zai-glm-5-3-flash"  # no route runs on it
+# the pipeline's thinking levels, lowest first (the reasoning column of a route)
+VIBE_THINKING_LEVELS = ("low", "medium", "high", "max")
+# (model id, the levels the model accepts). A level it refuses is sent as the nearest accepted one above, else below (provider_vibe.sent_thinking);
+# an empty tuple sends no level; a model without a row gets the level unchanged. Measured 2027-01-02: these refuse 'medium', mistral-large-4-0 takes it
+VIBE_MODEL_THINKING = (
+    (MISTRAL_FLASH, ("low", "high", "max")),
+    (MISTRAL_NANO, ("low", "high", "max")),
+    (GLM_FLASH, ("low", "high", "max")),
+)
+# enabled providers (owner decision 2026-12-01: Mistral runs the routed roles); only the routed session (routed_session.py) reads it; a route
 # naming a disabled one runs on the claude row; env CS_PROVIDERS is a comma list, CS_PROVIDERS=claude turns Mistral off
 PROVIDERS = (
     CLAUDE_PROVIDER,
@@ -49,7 +59,7 @@ PROVIDER_ROUTES = (
     # (role, tier, provider, model, reasoning, max_turns, time_limit s); tier None = n/a. The turn caps are twice those of the runs measured up to
     # 2027-01-01: 38 of 651 good dev runs ended at the old cap of 60, and after a capped run claude needed 28 (dev) to 53 (architect) more turns.
     # A turn takes 6 to 7 s, so a cap is reached within its time_limit.
-    ("dev", 2, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 120, 1500),
+    ("dev", 2, VIBE_PROVIDER, MISTRAL_FLASH, "medium", 120, 1500),
     ("final-docs", None, VIBE_PROVIDER, MISTRAL_LARGE, "low", 140, 1500),
     ("plan-reviewer", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 50, 600),
     ("fix-plan", None, VIBE_PROVIDER, MISTRAL_LARGE, "medium", 90, 1500),

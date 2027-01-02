@@ -24,7 +24,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 
-from . import gitx, prices, vibe_guard, vibe_log, vibe_sign_in
+from . import gitx, prices, vibe_guard, vibe_log, vibe_sign_in, vibe_thinking
 from .agent_sandbox import Box, Start, output_files, report_files, starter, unboxed
 from .configuration import (
     BRIEF_TURNS_RE,
@@ -145,8 +145,7 @@ def _run_once(cmd, route, prompt, cwd, timeout, env, grants, started=unboxed):
             outdir,
             "--model",
             route["model"],
-            "--thinking",
-            route["reasoning"],
+            *(("--thinking", level) if (level := vibe_thinking.sent_thinking(route["model"], route["reasoning"])) else ()),
             "--max-turns",
             str(route["max_turns"]),
             "--time-limit",
@@ -440,6 +439,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
     reads = (read_dirs, vibe_guard.read_only_files(session_home, home, signed_in))
     own, hosts = (session_home, vibe_log.HOOK_LOGS), PROVIDER_API_HOSTS[VIBE_PROVIDER]
     started = starter(opts.sandbox, cmd, cwd, {**opts.environ, **env}, home, reads, own, hosts)
+    vibe_thinking.tell(route)
     attempt_for = functools.partial(_attempt_for, cmd, route, cwd, env, _grants(agent_tools, read_dirs), started, env_extra)
     try:
         with opts.sign_in(cmd, home, session_home) if opts.sign_in and signed_in else contextlib.nullcontext() as token:

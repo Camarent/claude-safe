@@ -2925,7 +2925,7 @@
     "dev",
     2,
     "vibe",
-    "mistral-large-4-0",
+    "mistral-5-flash",
     "medium",
     120,
     1500
