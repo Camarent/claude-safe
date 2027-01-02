@@ -7,9 +7,9 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pipeline import audit_shape
+from pipeline import audit_shape, phases, pr_mode
 from pipeline.audit_batch import SMALL_BATCH_KEY
-from pipeline.configuration import CLEANUP_STEP, EV_AUDIT_SHAPE, SMALL_AUDIT_LINES_KEY, SMALL_BATCH_AUDIT_MAX_TASKS
+from pipeline.configuration import CLEANUP_STEP, EV_AUDIT_SHAPE, LANDING_STEPS, SMALL_AUDIT_LINES_KEY, SMALL_BATCH_AUDIT_MAX_TASKS
 from pipeline.util import append_event, read_jsonl
 from tests.orch_harness import start_index_patch, stop_index_patch
 from tests.support.entry_stage import FixRoundDrive, audit_report
@@ -145,6 +145,35 @@ class LandedTest(AuditStage, unittest.TestCase):
         append_event(f"{self.stage}/orch.jsonl", {"ev": "retry", "task": "audit-arch", "note": "again"})
         self.drive()
         self.assertEqual(self.rows, before)
+
+
+class NotLandedTest(AuditStage, unittest.TestCase):
+    """With a pull request `local-merge` merges the nested repos only: until `master-merged` is done the stage has not landed."""
+
+    def test_an_audit_retried_before_the_pull_request_is_merged_runs(self):
+        for target, name, value in (
+            (pr_mode, "direct_flow", False),
+            (pr_mode, "pr_active", True),
+            (pr_mode, "local_merge_active", True),
+            (phases, "_has_nested", True),
+        ):
+            patch = mock.patch.object(target, name, return_value=value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        order, message = self.drive({"master-merged": ["VERDICT: BLOCKED"]})
+        self.assertEqual([s for s in order if s in LANDING_STEPS], list(LANDING_STEPS), message)
+        before = self.audits()
+        self.commit("more.py", RISKY_CODE)
+        self.go("retry", "--step", "audit-arch")
+        self.drive()
+        self.assertEqual(self.audits(), sorted([*before, "audit-arch"]))
+
+    def test_a_final_test_that_turns_red_after_the_merge_opens_its_fix_round(self):
+        self.to_merge()
+        self.land()
+        self.go("retry", "--step", "final-test")
+        order, _ = self.drive({"final-test": ["VERDICT: FAIL"]})
+        self.assertEqual(order[:3], ["final-test", "fix-plan-test", "final-test-2"])
 
 
 class BigLandedTest(AuditStage, unittest.TestCase):

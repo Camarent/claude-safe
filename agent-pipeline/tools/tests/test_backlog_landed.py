@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # -I drops the script dir; the tests import the tool modules by name
 
 from pipeline.backlog_landed import landed
-from pipeline.configuration import DONE, EV_REPORT, EV_SKIP, LANDING_STEPS, ORCH_LOG, PHASES_DIR, PLAN_FILE, WORK_DIR
+from pipeline.configuration import DONE, EV_REPORT, EV_SKIP, LANDING_STEPS, ORCH_LOG, PHASES_DIR, WORK_DIR
 from tests.support.tmpdirs import tracked_mkdtemp
 
 BATCH = "backlog-auto-1"
@@ -20,9 +20,6 @@ DEV_STEP = "task-1"
 def _write_log(folder: Path, events: list[dict]) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / ORCH_LOG).write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
-    if folder.parent.name == PHASES_DIR:
-        with (folder.parent.parent / PLAN_FILE).open("a", encoding="utf-8") as plan:
-            plan.write(f"| {folder.name} | g | true |  | src | planned |\n")
 
 
 def _report(task: str, verdict: str) -> dict:
@@ -57,15 +54,6 @@ class LandedTest(unittest.TestCase):
         _write_log(self.stage / PHASES_DIR / "01-build", [_report(DEV_STEP, DONE)])
         _write_log(self.stage / PHASES_DIR / "02-finish", [_report(LAND, DONE)])
         self.assertTrue(landed(self.repo, BATCH))
-
-    def test_a_phase_landed_when_its_feature_did(self) -> None:
-        first, last = (self.stage / PHASES_DIR / name for name in ("01-a", "02-finish"))
-        _write_log(first, [_report(DEV_STEP, DONE)])
-        _write_log(last, [_report(DEV_STEP, DONE)])
-        phase = f"{BATCH}/{PHASES_DIR}/01-a"
-        self.assertFalse(landed(self.repo, phase))
-        _write_log(last, [_report(LAND, DONE)])
-        self.assertTrue(landed(self.repo, phase))
 
     def test_landing_step_in_an_earlier_phase_is_not_landed(self) -> None:
         _write_log(self.stage / PHASES_DIR / "01-build", [_report(LAND, DONE)])

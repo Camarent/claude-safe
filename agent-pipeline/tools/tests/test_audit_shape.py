@@ -138,6 +138,11 @@ class SizeTest(ShapeStage):
         self.put("new.bin", "a\0b")
         self.save()
         self.refused("1 files without lines to count, the first is new.bin")
+        while len(self.tasks) < 6:
+            self.task("new.txt")
+        self.evs = []
+        got = self.shape()
+        self.assertEqual((got.small, got.sec, got.tasks), (False, True, 6))
 
     def test_generated_files_count(self):
         self.put("auth.py", "# x\n# do not edit without telling ops\n" + "a\n" * 600)
@@ -290,7 +295,7 @@ class SettingsTest(ShapeStage):
             (SMALL_AUDIT_LINES_KEY, -1),
             (AUDIT_DOCUMENTS_KEY, "*.md"),
             (INSTRUCTION_FILES_KEY, [1]),
-            *((INSTRUCTION_FILES_KEY, [entry]) for entry in ("", "./", "/x", "../x", "a//b")),
+            *((INSTRUCTION_FILES_KEY, [entry]) for entry in ("", "./", "/x", "../x", "a//b", "././a")),
         ):
             with self.subTest(key=key, value=value):
                 self.put("pipeline.local.json", json.dumps({key: value}))
@@ -370,6 +375,8 @@ class DocumentTest(ShapeStage):
             ("./RULES.md", ("RULES.md",), ("x/RULES.md",)),
             ("x/prompts", ("x/prompts/a.md",), ("x/prompts-old/a.md", "prompts/a.md")),
             ("x/*.md", ("x/a.md",), ("a.md",)),
+            ("**/x.md", ("x.md", "a/x.md", "a/b/x.md"), ("y.md", "ax.md")),
+            ("**/prompts/", ("prompts/a.md", "a/b/prompts/c/x.md"), ("my-prompts/a.md",)),
             ("*/prompts/", ("x/prompts/a.md",), ("prompts/a.md",)),
         ):
             for name in (*yes, *no):

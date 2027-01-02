@@ -33,7 +33,7 @@ Parallel tasks each work in their own checkout.
 | **Languages** | | |
 | `guidelines` | The project's own rule file for a language. The languages themselves are detected | `{"python": "<rule file>"}` |
 | **Branch, release, CI** | | |
-| `instruction_files` | Files that instruct an agent or a tool, for example prompts: an entry without a `/` names a file or a folder at any depth, one with a `/` a path from the root, `*` also matches `/`. The audits judge them as code; without this key a prompt in a `.md` file counts as a document | `["<prompts folder>/", "CLAUDE.md"]` |
+| `instruction_files` | Files that instruct an agent or a tool, for example prompts: an entry without a `/` names a file or a folder at any depth, one with a `/` a path from the root, `*` also matches `/`, and `**/` at the start stands for any depth, the root too. An entry with a `.` or `..` part is an error, apart from one `./` at the start. The audits judge them as code; without this key a prompt in a `.md` file counts as a document | `["<prompts folder>/", "CLAUDE.md"]` |
 | `branch` | The branch that work is merged into. Only when git does not show it | `"main"` |
 | `release` | Where the version stands, and the tag pattern ([release](../release.md)) | see the full example |
 | `publish` | The places the result goes to, by name ([below](#where-the-result-goes)). Without it nothing is ever published | see below |

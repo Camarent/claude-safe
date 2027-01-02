@@ -63,7 +63,8 @@ def _instruction(cfg, name: str) -> bool:
         form = entry.removeprefix("./")
         if "/" not in entry and any(fnmatch.fnmatch(part, form) for part in name.split("/")):
             return True
-        if fnmatch.fnmatch(name, form) or fnmatch.fnmatch(name, form.rstrip("/") + "/*"):
+        at_root = form.removeprefix("**/")  # "at any depth" holds for the root too
+        if any(fnmatch.fnmatch(name, path) or fnmatch.fnmatch(name, path.rstrip("/") + "/*") for path in (form, at_root)):
             return True
     return False
 

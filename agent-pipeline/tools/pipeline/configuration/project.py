@@ -298,7 +298,7 @@ def _check_audit_size(cfg) -> None:
     for entry in cfg[INSTRUCTION_FILES_KEY]:
         parts = entry.removeprefix("./").rstrip("/").split("/")
         if not all(parts) or {".", ".."} & {*parts}:
-            raise ConfigError(f"pipeline.json: `instruction_files` has {entry!r}: name a file or a folder below the root of the repo")
+            raise ConfigError(f"pipeline.json: `instruction_files` has {entry!r}: name a path from the root of the repo, without `.` and `..` parts")
 
 
 def _check_web_check_skip(cfg):

@@ -49,7 +49,7 @@ from .configuration.publish import publish_words
 from .configuration.release import release_enabled
 from .entry import name_of_stage
 from .exam_last import landing_steps, late_steps
-from .landing_guard import after_landing, no_fix_round
+from .landing_guard import after_landing
 from .phase_audit import DEFAULT_EVERY, audit_due
 from .phases_publish import cleanup_step, publish_steps, push_master
 from .phases_test import test_lines_steps, test_phases
@@ -168,8 +168,7 @@ def _ready_rounds(c):
         final = k > last
         extra = f"--round {k}" + (" --final" if final else "")
         yield [c.script(sid, "ready", why, extra, ok={DONE} if final else {DONE, FAIL})]
-        # waits for the verdict, or DONE / BLOCKED ends the graph; a fix could not reach a branch that landed
-        if last_verdict(c.evs, sid) != FAIL or final or no_fix_round(c.a, c.evs, f"fix-plan-pr-{k}"):
+        if last_verdict(c.evs, sid) != FAIL or final:  # waits for the verdict, or DONE / BLOCKED ends the graph
             return
         yield [
             check_fix_step(

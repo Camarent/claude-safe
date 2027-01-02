@@ -7,11 +7,9 @@ import os
 import shlex
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from .audit_format import stage_work_branch
-from .backlog_landed import landed
 from .briefs_text import BASH_NOTE, tail
 from .configuration import BLOCKED, CLEAN, FIXES, SCRATCH_DIR, WORK_DIR, allowed, repo_dir
 from .configuration.entry_flow import (
@@ -37,6 +35,7 @@ from .configuration.verdicts import EXAMINER, NOT_CHECKED
 from .entry_drops import dropped_entries
 from .exam_scripts import rule, scripts_folder
 from .feature_entries import entries_text, entry_of_step, last_phase, stage_entries
+from .landing_guard import stage_landed
 from .open_findings import ids_fault
 from .project_commands import commands_clause
 from .verdicts import status_block
@@ -73,7 +72,7 @@ class Judgement:
 def examiner_kinds(a, cfg) -> list[tuple[str, str]]:
     """-> the (step id, agent) pairs of the examiners of stage A: one per entry in the last phase. None for an entry the owner
     dropped, and none at all once the stage landed: a fix could not reach its branch."""
-    if not last_phase(a.stage) or not stage_entries(a.dir, a.stage) or landed(Path(a.dir), a.stage):
+    if not last_phase(a.stage) or not stage_entries(a.dir, a.stage) or stage_landed(a):
         return []
     dropped = dropped_entries(a, cfg)
     return [(EXAMINER_STEP_PREFIX + e.id, EXAMINER) for e in stage_entries(a.dir, a.stage) if e.id not in dropped]
