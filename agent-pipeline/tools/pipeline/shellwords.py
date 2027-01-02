@@ -298,6 +298,21 @@ def quote_masked(cmd) -> str:
     return "".join(out)
 
 
+WORD_RE = re.compile(r"""(?:\\.|'[^']*'|"(?:\\.|[^"\\])*"|[^\s\\'"])+""", re.S)  # one shell word, its quotes and escapes kept
+NULL_REDIRECT_RE = re.compile(r"(?<=\s)\d?>\s*/dev/null(?=\s|$)|(?<=\s)2>&1(?=\s|$)")  # a redirect that writes no file
+VARIABLE_RE = re.compile(r"\$[\w{(@*#?!-]")  # what the shell replaces outside single quotes
+
+
+def plain_words(cmd) -> list[str] | None:
+    """-> the words of CMD with their quotes, read as the shell reads them: an escaped quote inside double quotes ends nothing. None when CMD is more than
+    one command with literal arguments: a quote is left open, or it holds a variable, a substitution, a group, or a redirect other than to /dev/null."""
+    text = NULL_REDIRECT_RE.sub(" ", cmd)
+    literal = re.sub(r"\\.|'[^']*'", "_", text)
+    if quote_undecided(text) or any(c in unquoted_text(text) for c in "<>()`;&|\n") or VARIABLE_RE.search(literal):
+        return None
+    return WORD_RE.findall(cmd)
+
+
 CONTINUATION_RE = re.compile(r"\\\n")
 
 

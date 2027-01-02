@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""qrun: run a command, log full output, print a tiny summary or failure excerpts."""
+"""qrun: run a command, log full output, print a tiny summary or failure excerpts.
+
+    cs-qrun [--cwd DIR] [--log FILE] [--max-lines N] -- COMMAND"""
 
 import argparse
 import contextlib
@@ -22,6 +24,8 @@ from pipeline.configuration import (
     ENV_GATE_KIND,
     ENV_GATE_RUN,
     ENV_QRUN_NO_RECORD,
+    ENV_REVIEW_DIR,
+    ENV_SCRATCH_DIR,
     ENV_SLOW_LOG,
     ENV_TEST_WORKERS,
     GATE_KIND_FULL,
@@ -358,9 +362,28 @@ def main(argv=None):
     return 2
 
 
+def _log_dir():
+    """-> the folder of the run logs: the stage scratch folder of an agent session, which the session may read; else the temp folder. The `env` of a project
+    may set TMPDIR to a folder that no session may read, so the temp folder is not enough there."""
+    scratch = os.environ.get(ENV_SCRATCH_DIR, "")
+    return scratch if os.path.isdir(scratch) and os.access(scratch, os.W_OK) else tempfile.gettempdir()
+
+
+def _folder_fault(folder):
+    """-> why a run may not start in FOLDER (--cwd), "" when it may. A reviewer changes code in one worktree: a run elsewhere would test other code."""
+    if not os.path.isdir(folder):
+        return f"--cwd {folder} is no folder"
+    root = os.environ.get(ENV_REVIEW_DIR, "")
+    real, top = os.path.realpath(folder), os.path.realpath(root)
+    if os.path.isdir(root) and os.path.commonpath([real, top]) != top:
+        return f"--cwd {folder} is outside the worktree under review: use --cwd {root}"
+    return ""
+
+
 def _main(argv):
     ap = argparse.ArgumentParser(prog="qrun")
     ap.add_argument("--log")
+    ap.add_argument("--cwd", default="", metavar="DIR", help="run the command in DIR (default: the current folder); no `cd` is needed")
     ap.add_argument("--max-lines", type=int, default=40)
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
     a = ap.parse_args(argv)
@@ -368,11 +391,24 @@ def _main(argv):
     if not cmd:
         print("qrun: no command", file=sys.stderr)
         return 2
+    if not a.cwd:
+        return _run_command(cmd, a.log, a.max_lines)
+    if fault := _folder_fault(a.cwd):
+        print(f"qrun: nothing was run: {fault}", file=sys.stderr)
+        return 2
+    log = os.path.abspath(a.log) if a.log else None  # a relative path is one of the caller's folder
+    with contextlib.chdir(a.cwd):
+        return _run_command(cmd, log, a.max_lines)
+
+
+def _run_command(cmd, log, max_lines):
+    """Run CMD in the current folder and print its short result of at most MAX_LINES lines; LOG: the file of the full output, None for one in _log_dir().
+    -> the exit code for the caller."""
     env_setting = _test_env_setting()  # before anything starts: a wrong settings file runs no command
-    # pid reuse must not overwrite an older log a report points to; follows TMPDIR, so a test run's scratch dir collects the logs
-    log = a.log or os.path.join(tempfile.gettempdir(), f"qrun-{os.getpid()}-{time.time_ns()}.log")
-    if not a.log:
-        _prune_old_logs(tempfile.gettempdir())
+    if not log:
+        folder = _log_dir()
+        log = os.path.join(folder, f"qrun-{os.getpid()}-{time.time_ns()}.log")  # pid reuse must not overwrite an older log a report points to
+        _prune_old_logs(folder)
         _prune_dead_scratch(dict.fromkeys([QRUN_TMP_BASE, tempfile.gettempdir()]))  # both places _new_scratch uses
     recording = not os.environ.get(ENV_QRUN_NO_RECORD)
     cwd = os.getcwd()
@@ -396,12 +432,12 @@ def _main(argv):
     if rc == 0:
         out, code = _report_ok(lines, sm, log)
     else:
-        out, code = _report_fail(lines, sm, rc, log, a.max_lines), rc
+        out, code = _report_fail(lines, sm, rc, log, max_lines), rc
     if recording:  # CODE, not RC: a run with skipped or no tests is not green for the caller, so it is none for a later gate
         _record_run(cwd, cmd_argv, code, tree, secs=round(seconds, 3), level=level, kind=os.environ.get(ENV_GATE_KIND), env=env_setting)
     if rc == 0 and clean_tree:
         out.insert(0, QRUN_NO_MUTANT_MSG.format(tree=clean_tree))
-    print("\n".join(out[: a.max_lines]))
+    print("\n".join(out[:max_lines]))
     return code
 
 

@@ -51,6 +51,11 @@ from pipeline.configuration import (
     SERVE_SCRIPT,
     SERVE_SUBCOMMANDS,
     SERVE_WRAPPER,
+    SNIP_WRAPPER,
+    SOURCE_RUNNERS,
+    SOURCE_SCRIPTS,
+    SOURCE_TOOL_REFUSED_OPTS,
+    SOURCE_TOOLS,
 )
 from pipeline.qrun_chain import strip_prefix
 from pipeline.serve_rule import start_refusal
@@ -141,8 +146,10 @@ def busy_loop_why(text):
 
 
 def servectl_why(segs):
-    """-> deny reason for a servectl call whose subcommand is not start, stop or list, or whose `start --` command is not allowed (serve_rule.py, the same rule the tool enforces), else ''."""
+    """-> deny reason for a servectl call whose subcommand is not start, stop or list, or whose `start --` command is not allowed (serve_rule.py, the same rule the tool enforces), else ''. A command that only reads or checks the file (`_only_names`) is no call."""
     for seg in segs:
+        if _only_names(seg, segs):
+            continue
         words = [w.strip("\"'") for w in parse(seg)[1].split()]
         at = next((i for i, w in enumerate(words) if os.path.basename(w) in (SERVE_WRAPPER, SERVE_SCRIPT)), None)
         if at is None:
@@ -315,6 +322,50 @@ def _runs_shell(seg):
     return os.path.basename(words[0]) in BACKLOG_SHELL_RUNNERS or _runs_its_input(words)
 
 
+def _unwrap_runner(words):
+    """-> WORDS past a leading `snip run --` (the wrapper by its full path too), `cs-qrun --` and a SOURCE_RUNNERS call with harmless options only."""
+    if words and os.path.basename(words[0]) == SNIP_WRAPPER:
+        words = [SNIP_WRAPPER, *words[1:]]
+    words = _unwrap_wrappers(words)
+    sub, harmless = SOURCE_RUNNERS.get(words[0] if words else "", ("", ()))
+    if not sub or words[1:2] != [sub]:
+        return words
+    at = 2
+    while at < len(words) and words[at] in harmless:
+        at += 1
+    return words[at:]
+
+
+def _checks_source(words):
+    """-> True when WORDS call a program of SOURCE_TOOLS with one of its subcommands, or `python3 [-I]` with a script of SOURCE_SCRIPTS: it reads or formats
+    the python files among its arguments and runs none of them."""
+    match words:
+        case ["python3", "-I", script, *_] | ["python3", script, *_] if script.endswith(tuple(f"/{path}" for path in SOURCE_SCRIPTS)):
+            return True
+        case [program, *args] if program in SOURCE_TOOLS:
+            subs = SOURCE_TOOLS[program]
+            return (not subs or args[:1] in [[sub] for sub in subs]) and not any(w.startswith(SOURCE_TOOL_REFUSED_OPTS) for w in args)
+    return False
+
+
+def _only_names(seg, segs):
+    """-> True when SEG, one of the segments SEGS of a command, names a tool file only as an argument of a program that reads, checks or formats it
+    (`_words_are_data`, `_checks_source`). False when the shell expands something in it, when it redirects its output to a file, and when any segment runs its
+    input as code: the printed name or text could then start the tool."""
+    if any(_runs_shell(other) for other in segs):
+        return False
+    if _words_are_data(seg):
+        return True
+    bare = _shell_text(seg)
+    if any(mark in bare for mark in (*BACKLOG_EXPANSIONS, *BACKLOG_GLOB_CHARS, *BACKLOG_WRITE_MARKS, *BACKLOG_SUBSTITUTIONS)):
+        return False
+    try:
+        words = _unwrap_runner(shlex.split(seg))
+    except ValueError:
+        return False
+    return _checks_source(words) or (len(words) >= _DATA_MIN_WORDS and _command_is_data(words, bare))
+
+
 INTERPRETER_VERSION = re.compile(r"[\d.]+$")
 
 
@@ -377,7 +428,7 @@ def _is_foreign(path, segs):
 
 
 def _backlog_words(segs):
-    """-> (basename, text after the word) for every word of SEGS naming cs-backlog, its script (the old name too) or the loop (LOOP_NAMES); another project's file with an old name is none (`_is_foreign`), unless the segment only reads them (`_words_are_data`). When any segment runs a shell or xargs (`_runs_shell`), no segment counts as data. Fails closed: an unknown command counts as running them."""
+    """-> (basename, text after the word) for every word of SEGS naming cs-backlog, its script (the old name too) or the loop (LOOP_NAMES); another project's file with an old name is none (`_is_foreign`), unless the segment only reads them (`_words_are_data`); the loop is not named by a segment that only checks or formats its file (`_only_names`). When any segment runs a shell or xargs (`_runs_shell`), no segment counts as data. Fails closed: an unknown command counts as running them."""
     names = (BACKLOG_WRAPPER, BACKLOG_SCRIPT, BACKLOG_OLD_SCRIPT, *LOOP_NAMES)
     piped_to_shell = any(_runs_shell(seg) for seg in segs)
     for seg in segs:
@@ -386,6 +437,8 @@ def _backlog_words(segs):
         for m in BACKLOG_TOKEN.finditer(seg):
             word = m.group(0).rsplit("=", 1)[-1].lstrip("!")  # `NAME=cs-backlog` env or git -c value, `!cs-backlog` git alias
             name = os.path.basename(word)
+            if name in LOOP_NAMES and _only_names(seg, segs):
+                continue
             whole = seg[: m.start()][-1:] not in ("$", "}", ")", "`")  # after one of these the word is the rest of a path the shell fills in
             if name in names and not (name in OLD_NAMES and whole and _is_foreign(word, segs)):
                 yield name, seg[m.end() :]

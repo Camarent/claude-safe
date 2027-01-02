@@ -43,7 +43,7 @@ from pipeline import report_guard
 from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REVIEW_DIR, SNIP_WRAPPER
 
 try:
-    from pipeline.shellwords import short_flag, split_commands
+    from pipeline.shellwords import plain_words, short_flag, split_commands
 
     PARSER_FAILURE = ""
 except ImportError as err:  # fail closed: main() denies every call until the shared parser imports (a crashing hook does not block)
@@ -52,6 +52,10 @@ except ImportError as err:  # fail closed: main() denies every call until the sh
     def short_flag(arg, letters) -> bool:
         """Placeholder used only when pipeline.shellwords cannot be imported (main() denies first)."""
         return False
+
+    def plain_words(cmd) -> list[str] | None:
+        """Placeholder used only when pipeline.shellwords cannot be imported (main() denies first)."""
+        return None
 
     def split_commands(cmd, pipe=True, amp=True, newline=True) -> list[str]:
         """Placeholder used only when pipeline.shellwords cannot be imported (main() denies first)."""
@@ -258,8 +262,29 @@ def seg_words(seg):
         words = list(lex)
         shlex.split(seg, posix=True)
     except ValueError:
-        return None
+        return search_words(seg)
     return words
+
+
+def search_words(seg):
+    """Words of SEG with quotes kept when it is one plain `git grep` or `grep` that the lexer of seg_words cannot read, because its text holds an escaped
+    quote; None for every other command, a grep that starts a program (-O) or sets an environment variable included."""
+    words = plain_words(seg)
+    try:
+        plain = shlex.split(seg)
+    except ValueError:
+        return None
+    if not words or not plain or cmd_guard_rules.parse(seg)[0]:
+        return None
+    if os.path.basename(plain[0]) == SNIP_WRAPPER and plain[1:2] == ["run"]:
+        plain = plain[3:] if plain[2:3] == ["--"] else plain[2:]
+    if plain[:1] == ["grep"]:
+        return words
+    if plain[:1] != ["git"] or runs_command(plain[1:]):
+        return None
+    sub, rest, _cwd, moved = git_split(plain[1:], os.sep)
+    opens = any(a.startswith("--op") or short_flag(a, "O") for a in rest)
+    return words if sub == "grep" and not moved and not opens else None
 
 
 def denied_form(cmd):

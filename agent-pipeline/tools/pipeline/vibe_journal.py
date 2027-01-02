@@ -3,7 +3,7 @@
 import json
 
 from .configuration import VIBE_BLOCKED_MARK, VIBE_STOP_NOTICE
-from .vibe_confine import PATH_KEYS
+from .vibe_log import target_of
 
 ERROR_MAX = 300  # chars of an error text of vibe that are kept
 
@@ -24,12 +24,9 @@ def _call_row(entry):
     detail, state = _dict(entry.get("detail")), _dict(entry.get("state"))
     error = _dict(state.get("error"))
     denied = state.get("status") == "skipped" or error.get("code") == "tool_denied"
-    tool_input = _dict(detail.get("input"))
-    # a shell call keeps its command; a write call keeps its path (the first PATH_KEYS value that is set)
-    target = tool_input.get("command") or next((tool_input[k] for k in PATH_KEYS if tool_input.get(k)), "")
     return {
         "tool": str(detail.get("toolName", "?")),
-        "command": str(target),
+        "command": target_of(detail.get("input")),  # a shell call keeps its command, a read, write or edit its path
         "status": "denied" if denied else str(state.get("status", "")),
         "why": str(error.get("message") or "")[:ERROR_MAX],
     }
