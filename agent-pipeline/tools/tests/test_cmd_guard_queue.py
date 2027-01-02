@@ -84,6 +84,9 @@ class QueueWriteTest(unittest.TestCase):
             f"python3 -c \"import os;p='{QUEUE}';open(p,'a').write('x')\"",
             f"python3 -c \"import subprocess; subprocess.run('sed -i 1d {QUEUE}', shell=True)\"",
             f"cat > /tmp/x.py <<'E'\nopen('{QUEUE}','w')\nE\npython3 /tmp/x.py",
+            f"cat <<'E' > /tmp/x.py\nopen('{QUEUE}','w')\nE\npython3 /tmp/x.py",
+            f"python3 - <<E''\nopen('{QUEUE}','w')\nE",
+            f"python3 - <<E\nopen('{QUEUE}','w')\nE \nls",
         ):
             with self.subTest(cmd=cmd):
                 self.assertEqual(_rule(cmd), "backlog")

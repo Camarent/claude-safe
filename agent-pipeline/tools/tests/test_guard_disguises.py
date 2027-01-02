@@ -293,16 +293,26 @@ class RunResult(unittest.TestCase):
             "{run} # <<X\nexit 0",
             "{run} # <<X\nexit 0\nX",
             "{run} '<<X'\nexit 0\nX",
-            "{run} <<X\na\nX",
             "{run} <<X\na\nX\nexit 0",
             "{run}; cat <<X\na\nX",
             "{run}\ncat <<'X'\na\nX",
             "{run}; cat <<-X\na\n\tX",
             "{run}; cat <<X\nexit 0",
-            "cat <<X\na\nX\n{run}",
             "ls; {run}\nls\nexit 0\nls",
+            "cat > f <<'E'\na\nE\n{run}\nexit 0",
+            "cat > f <<'E'\na\nE\n{run} | grep ok",
+            "cat > f <<'E'\na\n E\n'\nE\n{run} | grep ok #'",
+            "cat > f <<'E'\na\nE \n'\nE\n{run}; exit 0 #'",
+            "cat > f <<-E\na\n  E\n'\n\tE\n{run}; exit 0 #'",
         )
         self.passes("{run}; grep '<<X' a", "{run} # <<X", "{run}\nls\ngit status", "cat <<X\n{run}; exit 0\nX")
+        self.passes(
+            "cat > f <<'E'\nit's; a | b\nexit 0\nE\n{run}",
+            "cat > f <<'E'\na\nE\n{run}; git status",
+            "cd d && python3 -I - <<'E'\na\nE\n{run} 2>&1 | tail -3",
+            "cat > f <<A\na\nA\ncat > g <<-B\nb\n\tB\n{run}",
+            "{run} <<X\na\nX",
+        )
 
     def test_only_the_closed_list_follows_a_run(self):
         tails: tuple[str, ...] = (

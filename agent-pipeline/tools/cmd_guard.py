@@ -3,7 +3,7 @@
 
 1. What hides or changes the result of a `qrun.py` call (cmd_guard_run.py): a pipe (except one last pipe into QRUN_PIPE_TAIL), `||`, `&`, a group, `$?`, an
    `exec` or `trap` before the run, and after it anything but another run or a plain read (QRUN_CHAIN_READ_ONLY, is_plain_read) without a redirect or a
-   substitution; a heredoc; a `;` or
+   substitution; a `;` or
    newline after a run whose output goes to a file (then neither the output nor the exit status shows). A run inside a loop, `if`, `case`, function or
    behind `!` is refused. The texts that `sh -c`, `eval` and `python -c` run are checked too, and every rule reads the command behind nice, env, timeout,
    snip, cs-qrun, `uv run` and xargs (pipeline/command_wrap.py names the forms that are not seen through).

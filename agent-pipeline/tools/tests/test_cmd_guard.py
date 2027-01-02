@@ -217,7 +217,7 @@ class CmdGuardTest(unittest.TestCase):
     def test_ignores_heredoc_body_text(self):
         body = "cat >> notes.md <<'EOF'\nrule: nothing after qrun.py; no pipe | tail && more\nEOF"
         self.assertEqual(cmd_guard.verdict(body), "")
-        self.assertIn("heredoc", cmd_guard.verdict(f"{Q} cat <<'EOF'\nbody\nEOF"))  # a run takes no heredoc: its lines would be read as text
+        self.assertEqual(cmd_guard.verdict(f"{Q} cat <<'EOF'\nbody | tail\nEOF"), "")
         self.assertIn("pipe", cmd_guard.verdict(f"{Q} pytest | grep ok <<'EOF'\nx\nEOF"))
 
     def test_denies_env_prefix_on_test_command(self):
@@ -299,7 +299,9 @@ class HeredocStripTest(unittest.TestCase):
         cases = {
             "cat <<EOF\nx | y\nEOF\necho z": "cat <<EOF\necho z",
             "cat <<'EOF' > f\nx\nEOF": "cat <<'EOF' > f",
-            'cat <<"EOF"\nx\n  EOF  \nnext': 'cat <<"EOF"\nnext',
+            'cat <<"EOF"\nx\n  EOF  \nnext': 'cat <<"EOF"\nx\n  EOF  \nnext',  # the shell ends it at the bare word only
+            "cat <<EOF\nx\n EOF\ny\nEOF\nnext": "cat <<EOF\nnext",
+            "cat <<-EOF\nx\n EOF\n\t\tEOF\nnext": "cat <<-EOF\nnext",
             "cat <<-EOF\n\tx\n\tEOF\n": "cat <<-EOF\n",
             "cat <<A\nEOF\nA\nz": "cat <<A\nz",
             "cat <<EOF\nEOF": "cat <<EOF",

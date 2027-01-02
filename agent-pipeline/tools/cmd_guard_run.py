@@ -18,15 +18,13 @@ from pipeline.qrun_chain import (
     redefines_run,
     shell_changes,
 )
-from pipeline.shellwords import unquoted_text
 
 OPERATORS = re.compile(r"(\|\||&&|;|\||(?<![<>])&(?!>)|\n)")
-HEREDOC = re.compile(r"(?<!<)<<(?!<)")
 QRUN_MSG = (
     "Run `cs-qrun -- <command>` alone (a leading `cd dir &&` is fine): one qrun per Bash call. "
     f"This form hides the test result (a red or empty run looks green): no pipe except one last pipe into {', '.join(QRUN_PIPE_TAIL)}, "
     "no `||`, `&`, group or `$?`, no `exec` or `trap` before it, after it only another run or a plain read (ls, cat, grep, `git status`, `git diff`) "
-    "without a pipe, a redirect or `$(...)`, no heredoc, no `;` after a run whose output goes to a file, no loop, `if`, `case`, function or `!` around it. "
+    "without a pipe, a redirect or `$(...)`, no `;` after a run whose output goes to a file, no loop, `if`, `case`, function or `!` around it. "
     "To see the result, run the command bare and read the exit code; qrun already trims the output and prints `FAIL exit N`."
 )
 
@@ -77,16 +75,16 @@ def _shell_states(segs: list[str], runs: list[bool]) -> Iterator[tuple[bool, boo
         unread = unread or not changes.isdisjoint(QRUN_SHELL_TEXTS)
 
 
-def _run_hidden(segs, ops, written, heredoc):
+def _run_hidden(segs, ops, written):
     """-> the index of the first qrun call among SEGS (joined by OPS; WRITTEN: see _part_ok) whose result something hides or changes; None when
-    there is none. With a HEREDOC in the command it is the first qrun call: which lines are text and which run is then not certain."""
+    there is none."""
     runs = [is_qrun(run_head(parse(seg)[1])) for seg in segs]
     controlled = [bool(inner) and is_qrun(run_head(command_head(inner))) for inner in inside_control(segs)]
     if not any(runs) and not any(controlled):
         return None
     plain = [False, *(_part_ok(*part) for part in zip(segs[1:], ops, written[1:], strict=True))]
     for i, (ended, unread) in enumerate(_shell_states(segs, runs)):
-        if controlled[i] or (runs[i] and (heredoc or ended or not _chain_ok(segs, ops, i, plain, unread))):
+        if controlled[i] or (runs[i] and (ended or not _chain_ok(segs, ops, i, plain, unread))):
             return i
     return None
 
@@ -97,9 +95,7 @@ def qrun_why(text, written):
     parts = OPERATORS.split(text)
     ends = list(itertools.accumulate(map(len, parts)))
     segs = parts[0::2]
-    found = _run_hidden(
-        segs, parts[1::2], [written[end - len(part) : end] for part, end in zip(segs, ends[0::2], strict=True)], bool(HEREDOC.search(unquoted_text(written)))
-    )
+    found = _run_hidden(segs, parts[1::2], [written[end - len(part) : end] for part, end in zip(segs, ends[0::2], strict=True)])
     if found is None:
         return ""
     cd = next((s.split()[1] for s in segs[:found] if s.split()[:1] == ["cd"] and len(s.split()) > 1), "")
