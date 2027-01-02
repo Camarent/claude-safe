@@ -10,7 +10,7 @@ import shlex
 from collections.abc import Sequence
 from typing import NamedTuple
 
-from .configuration import QRUN_CHAIN_READ_ONLY, QRUN_PATTERN, QRUN_PIPE_TAIL, QRUN_SEQUENCE_READ_ONLY, QRUN_SHELL_ENDERS
+from .configuration import QRUN_CHAIN_READ_ONLY, QRUN_PATTERN, QRUN_PIPE_TAIL, QRUN_SEQUENCE_READ_ONLY, QRUN_SHELL_ENDERS, QRUN_WRAPPER
 from .configuration.wrappers import (
     CONTROL_CLOSERS,
     CONTROL_INNER,
@@ -177,8 +177,11 @@ def read_head(segment: str) -> tuple[str, bool]:
 CASE_ARM = re.compile(r"[^$(`\s]*\)")  # the pattern of a case arm: `a)`, `*)`
 CASE_HEAD = re.compile(r"case\s.*?\sin\s+[^)]*\)", re.S)  # up to the first arm
 FUNCTION_HEAD = re.compile(r"(?:[\w.-]+\s*\(\)|function\s+[\w.-]+(?:\s*\(\))?)\s*(?:\{(?=[\s(]|$))?")
+COPROC = re.compile(r"coproc\s+(?:\w+\s+(?=[{(]))?")  # with the name of its group: `coproc P { a`
 SHELL_WORD = re.compile(r"[^\s(]+")  # a shell word a bracket may follow without a blank: `then(a)`, `{(a)`
 BRACKETS = "( \t\n"
+RUN_FUNCTION = re.compile(rf"[\s({{]*(?:function\s+{QRUN_WRAPPER}(?![\w.-])|{QRUN_WRAPPER}\s*\(\))")
+RUN_ALIAS = re.compile(rf"^[\s({{]*(?:(?:builtin|command)\s+)*alias\s(?:.*\s)?{QRUN_WRAPPER}=", re.S)
 GROUP_END = "}"
 
 
@@ -211,8 +214,8 @@ def _opens(text: str) -> tuple[str, bool, str] | None:
 
 
 def _leading_controls(segment: str, open_ends: list[tuple[str, bool]]) -> tuple[str, bool]:
-    """-> (SEGMENT without the brackets and shell words of control structures it starts with, in any order; True when a `!` was one). OPEN_ENDS, the closing
-    word of each structure that is open and whether it is more than a group, is brought up to date."""
+    """-> (SEGMENT without the brackets and shell words of control structures it starts with, in any order; True when a `!` or `coproc` was one). OPEN_ENDS,
+    the closing word of each structure that is open and whether it is more than a group, is brought up to date."""
     text, negated = segment.lstrip(BRACKETS), False
     while text:
         opened = _opens(text)
@@ -222,6 +225,8 @@ def _leading_controls(segment: str, open_ends: list[tuple[str, bool]]) -> tuple[
             rest = opened[2]
         elif arm:
             rest = text[arm.end() :]
+        elif coproc := COPROC.match(text):  # it runs in the background
+            negated, rest = True, text[coproc.end() :]
         else:
             word = SHELL_WORD.match(text)
             if word is None or not (word.group() in CONTROL_INNER or _close(word.group(), open_ends)):
@@ -233,8 +238,8 @@ def _leading_controls(segment: str, open_ends: list[tuple[str, bool]]) -> tuple[
 
 
 def inside_control(segments: Sequence[str]) -> list[str]:
-    """-> for each of SEGMENTS, the parts of one command line, its command text when it stands inside a loop, an `if`, a `case`, a function or behind `!`;
-    "" for every other part."""
+    """-> for each of SEGMENTS, the parts of one command line, its command text when it stands inside a loop, an `if`, a `case`, a function or behind `!` or
+    `coproc`; "" for every other part."""
     open_ends: list[tuple[str, bool]] = []
     found = []
     for segment in segments:
@@ -252,6 +257,11 @@ def shell_changes(segment: str) -> list[str]:
     """-> the words of SEGMENT that change the running shell before a later part: `exec` (its output or its end), the command word."""
     found = read_prefix([unquoted(w) for w in drop_controls(segment).split()])
     return [*(name for name in found.names if name in QRUN_SHELL_ENDERS), *found.words[:1]]
+
+
+def redefines_run(segment: str) -> bool:
+    """-> True when SEGMENT gives the name of the run wrapper to an alias or a function: the later call is then no run."""
+    return bool(RUN_FUNCTION.match(segment) or RUN_ALIAS.search(QUOTE_MARK.sub("", segment)))
 
 
 def command_head(segment: str) -> str:

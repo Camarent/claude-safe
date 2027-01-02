@@ -16,6 +16,7 @@ from . import claude, early_plan_state, gitx, plan_check, plan_check_stage, scra
 from . import plan_files as pf
 from . import session as session_mod
 from .briefs_leads import PATTERN_RE
+from .briefs_text import scratch_note
 from .configuration import (
     EARLY_PLAN_PLANNED,
     EARLY_PLAN_PLANNING,
@@ -186,5 +187,6 @@ def replan_prompt(feature: str, phase_dir: str, ids: list[str], files: list[str]
 
 def _replan(a, folder: str, ids: list[str], files: list[str]) -> None:
     """One architect session that replans the touched tasks of FOLDER (the phase folder of the run A)."""
-    prompt = replan_prompt(a.feature, os.path.basename(folder), ids, files)
-    session_mod.session_of(a)(claude.claude_args("architect", None, None, prompt, a.dir), a.dir, None)
+    own = scratch.made_scratch(folder, a.dir)
+    prompt = replan_prompt(a.feature, os.path.basename(folder), ids, files) + scratch_note(own)
+    session_mod.session_of(a)(claude.claude_args("architect", None, None, prompt, a.dir, scratch=own), a.dir, None)

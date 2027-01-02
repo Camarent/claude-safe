@@ -2,7 +2,8 @@
 """cmd_guard: PreToolUse hook for Bash. Denies four always-wrong command shapes with a clear message (rule 4 is rewritten when that is safe).
 
 1. What hides or changes the result of a `qrun.py` call (cmd_guard_run.py): a pipe (except one last pipe into QRUN_PIPE_TAIL), `||`, `&`, a group, `$?`, an
-   `exec` or `trap` before the run, and after it anything but another run or a plain read (QRUN_CHAIN_READ_ONLY) without a redirect or a substitution; a `;` or
+   `exec` or `trap` before the run, and after it anything but another run or a plain read (QRUN_CHAIN_READ_ONLY, is_plain_read) without a redirect or a
+   substitution; a `;` or
    newline after a run whose output goes to a file (then neither the output nor the exit status shows). A run inside a loop, `if`, `case`, function or
    behind `!` is refused. The texts that `sh -c`, `eval` and `python -c` run are checked too, and every rule reads the command behind nice, env, timeout,
    snip, cs-qrun, `uv run` and xargs (pipeline/command_wrap.py names the forms that are not seen through).
@@ -42,11 +43,11 @@ IMPORT_FAILURE = ""  # set when the pipeline package does not import: verdict() 
 try:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import denial_log
+    from cmd_guard_loops import busy_loop_why
     from cmd_guard_queue import queue_write_why
     from cmd_guard_rules import (
         BENIGN_REDIRECT,
         backlog_why,
-        busy_loop_why,
         parse,
         sed_why,
         servectl_why,
@@ -353,7 +354,8 @@ def segments_why(segs):
 
 
 PYTHON_TEXT_ASK = (
-    " A command in a `python3 -c` text is judged like one you type. If your brief lets you run own scripts, put the code in a script file and run that."
+    " A command in a `python3 -c` text is judged like one you type. If your brief lets you run your own scripts, "
+    "write the code to a file in the scratch folder it names and run it with `python3 -I <path>`."
 )
 
 
@@ -377,7 +379,7 @@ def _verdict_rule(cmd, agent):
     text = strip_quotes(cmd)
     segs = split_commands(text)
     for rule, why in (
-        ("qrun", lambda: qrun_why(text)),
+        ("qrun", lambda: qrun_why(text, join_continuations(strip_heredocs(cmd)))),
         ("cd_git", lambda: cd_git_why(segs)),
         ("servectl", lambda: servectl_why(segs)),
         ("sed", lambda: sed_why(unquoted_segments(cmd))),

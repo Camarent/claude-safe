@@ -479,7 +479,8 @@
     "--python-e"
    ],
    "rg": [
-    "--pre"
+    "--pre",
+    "--hostname-bin"
    ],
    "ruff": [
     "--fix",

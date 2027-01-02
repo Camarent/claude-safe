@@ -178,13 +178,113 @@ class RunResult(unittest.TestCase):
             "! ls",
             "x=1",
             "[[ 1 ]]",
-            "git status",
             "f",
             "rm a",
         )
         self.refused(*(f"{{run}}{op}{tail}" for op in ("; ", "\n") for tail in tails))
-        self.refused("{run} && true", "{run} && git status")
+        self.refused("{run} && true")
         self.passes("{run}; ls", "{run}\nwc -l a", "{run}; \\ls", "{run}; 'cat' a", f"{{run}}; {SNIP_PATH} run -- ls", "{run} && test -f a")
+
+    def test_a_reader_that_writes_or_starts_a_program_may_not_follow_a_run(self):
+        tails: tuple[str, ...] = (
+            "git checkout -- a",
+            "git add a",
+            "git commit -m x",
+            "git restore a",
+            "git push",
+            "git stash list",
+            "git -c core.pager=x log",
+            "git diff --output=x",
+            "git diff --output x",
+            "git log --outp=x",
+            "git grep -O x",
+            "git grep --open-files-in-pager=sh x",
+            "git branch",
+            "git branch -D x",
+            "git branch new",
+            "git branch --list -D x",
+            "git branch --show-current -m x",
+            "git",
+            "GIT_PAGER=x git log",
+            "env git log",
+            "nice git log",
+            "/tmp/x/git log",
+            "./grep x a",
+        )
+        tails += (
+            "git log $X",
+            "git log $(rm a)",
+            "git log `rm a`",
+            "git diff <(ls)",
+            "grep x a > b",
+            "grep x < b",
+            "git diff --no-index a - <b",
+            "grep x a | tee b",
+            "rg --pre sh x",
+            "rg --hostname-bin=sh x",
+            "ruff check --fix a",
+            "ruff format a",
+            "ruff check -o b a",
+            "find . -delete",
+            "find . -exec rm a",
+            "find . -fprint b",
+            "sed -i s/a/b/ a",
+            "sed s/a/b/ a",
+            "sed -n '1w b' a",
+            "sed -n '1e rm a' a",
+            "tee b",
+            "sort -o b a",
+            "cs-backlog add x",
+            "cs-plan note x",
+            "cs-qrun-x -- a",
+        )
+        self.refused(*(f"{{run}}{op}{tail}" for op in ("; ", "\n", " && ") for tail in tails))
+
+    def test_a_plain_read_may_follow_a_run(self):
+        tails = (
+            "git status",
+            "git -C d status --short",
+            "git --no-pager log --oneline -3",
+            "git diff --stat",
+            "git show HEAD",
+            "git blame a",
+            "git branch --list",
+            "git branch --list 'x*'",
+            "git branch --show-current",
+            "git rev-parse HEAD",
+            "git ls-files d",
+            "git grep -n 'a; b' d",
+            "grep -rn 'a|b' d",
+            "rg x d",
+            "sed -n 1,5p a",
+            "sed -n '1p;3p' a",
+            "find d -name a.py",
+            "stat a",
+            "diff a b",
+            "snip run -- git log",
+            f"{SNIP_PATH} grep x a",
+            "git diff --stat 2>/dev/null",
+        )
+        self.passes(*(f"{{run}}{op}{tail}" for op in ("; ", "\n", " && ") for tail in tails))
+        self.passes("{run}; git status; {run}; git log -1", "cd d && {run}; grep x a")
+
+    def test_another_thing_under_the_name_of_the_run(self):
+        self.refused(
+            "coproc {run}",
+            "coproc {{ {run}; }}",
+            "coproc P {{ {run}; }}",
+            "coproc ({run})",
+            "alias cs-qrun=true; {run}",
+            "alias a=b cs-qrun=true\n{run}",
+            "alias 'cs-qrun=true'; {run}",
+            "builtin alias cs-qrun=true; {run}",
+            "cs-qrun() {{ true; }}; {run}",
+            "cs-qrun () {{ true; }}; {run}",
+            "function cs-qrun {{ true; }}; {run}",
+            "function cs-qrun() (true); {run}",
+            "{{ cs-qrun() {{ true; }}; }}; {run}",
+        )
+        self.passes("alias; {run}", "alias ll=ls; {run}", "grep 'alias cs-qrun=' a; {run}")
 
     def test_a_quoted_run_is_a_run(self):
         for run in ('"cs-qrun" -- a', "'cs-qrun' -- a", "\\cs-qrun -- a", 'snip run -- "cs-qrun" -- a'):

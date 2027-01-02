@@ -1,3 +1,4 @@
+import json
 import os
 import shlex
 import shutil
@@ -61,6 +62,15 @@ class InstallClaudeConfigTest(unittest.TestCase):
     def sync(self):
         env = {**os.environ, "HOME": str(self.home)}
         return subprocess.run(["bash", str(self.script)], capture_output=True, text=True, check=False, timeout=60, env=env)
+
+    def test_the_installed_guards_block_the_call_when_they_fail(self):
+        shutil.copy(REPO / "agent-pipeline" / "settings.json", self.src / "settings.json")
+        self.assertIn("done claude-config", self.sync().stdout)
+        installed = json.loads((self.dst / "settings.json").read_text(encoding="utf-8"))
+        handlers = [hook for entry in installed["hooks"]["PreToolUse"] for hook in entry["hooks"]]
+        guards = [hook for hook in handlers if "-guard" in hook["command"]]
+        self.assertEqual([hook.get("onFailure") for hook in guards], ["block"] * 4)
+        self.assertEqual([hook for hook in handlers if hook not in guards and "onFailure" in hook], [])
 
     def test_rerun_without_changes_is_skipped(self):
         self.assertIn("done claude-config", self.sync().stdout)

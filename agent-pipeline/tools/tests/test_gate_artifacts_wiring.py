@@ -12,14 +12,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import testrun
 from pipeline import fixer_hook, worktree_base
 from pipeline import session as session_mod
-from pipeline.briefs_text import BASH_NOTE
+from pipeline.briefs_text import BASH_NOTE, OWN_SCRIPT_NOTE
 from pipeline.configuration.layout import (
     FIXER_ARTIFACT_PROMPT,
     FIXER_PROMPT,
-    FIXER_SCRATCH_PROMPT,
     GATE_ARTIFACT_DIR,
     GATE_ARTIFACT_LINE,
     SCRATCH_DIR,
+    SCRATCH_PROMPT,
     WORK_DIR,
 )
 from tests.support.tmpdirs import tracked_mkdtemp
@@ -101,7 +101,7 @@ class FixerPromptArtifactsTest(unittest.TestCase):
     def _plain(self):
         """-> the prompt of an ask of a stage without kept artifacts: the asks, the scratchpad and the Bash rules."""
         scratch = os.path.abspath(os.path.join(self.cwd, WORK_DIR, "s", SCRATCH_DIR))
-        return f"{FIXER_PROMPT.format(asks='a1', reports='r1.md')} {FIXER_SCRATCH_PROMPT.format(folder=scratch)}{BASH_NOTE}"
+        return f"{FIXER_PROMPT.format(asks='a1', reports='r1.md')} {SCRATCH_PROMPT.format(folder=scratch)}{BASH_NOTE}{OWN_SCRIPT_NOTE.format(folder=scratch)}"
 
     def test_prompt_names_no_artifacts_when_no_artifact_folder_exists(self):
         self.assertEqual(self._prompt(), self._plain())

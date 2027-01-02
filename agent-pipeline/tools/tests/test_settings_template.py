@@ -54,6 +54,13 @@ class SettingsTemplateTest(unittest.TestCase):
         found = {m for c in commands for m in GUARD_NAME.findall(c)}
         self.assertEqual(found, GUARD_NAMES)
 
+    def test_a_guard_that_fails_blocks_the_call(self):
+        """A hook that times out or ends with an unknown exit code lets the call through unless its handler says `onFailure: block`."""
+        handlers = [hook for entries in self.data["hooks"].values() for entry in entries for hook in entry["hooks"]]
+        blocking = {m for hook in handlers if hook.get("onFailure") == "block" for m in GUARD_NAME.findall(hook["command"])}
+        self.assertEqual(blocking, GUARD_NAMES)
+        self.assertEqual([hook["command"] for hook in handlers if "onFailure" in hook and not GUARD_NAME.search(hook["command"])], [])
+
     def test_template_exists(self):
         self.assertTrue(glob.glob(SETTINGS))
 

@@ -45,9 +45,8 @@ from pipeline.configuration import (
     BACKLOG_WRAPPER,
     BACKLOG_WRITE_MARKS,
     BACKLOG_WRITE_OPTS,
-    BUSY_LOOP_NOOP,
-    BUSY_LOOP_WAIT,
     CS_PLAN,
+    GIT_PLAIN_READS,
     QRUN_WRAPPER,
     SED_PRINT_SCRIPT,
     SED_QUOTED_SCRIPT,
@@ -59,22 +58,12 @@ from pipeline.configuration import (
     SOURCE_TOOLS,
     TOOLS_DIR,
 )
-from pipeline.qrun_chain import read_head
+from pipeline.qrun_chain import REDIRECT, read_head
 from pipeline.serve_rule import start_refusal
 from sed_forms import sed_call, sed_is_print
 
 BENIGN_REDIRECT = re.compile(r"\s\d?>&\d\b|\s\d?>\s*/dev/null\b")  # a redirect that writes no file
 ASSIGN_WORDS = {"export", "declare", "typeset", "local", "readonly"}
-# a while, until or C-style for loop: its head, then its body between `do` and `done`; head and body stop at the next `do`, so a nested loop is matched on its own
-BUSY_LOOP = re.compile(
-    r"(?:^|[;&|\n({)!]|\b(?:then|do|else)\b)\s*(?:time(?:\s+-p)?\s+)?(?:(?:while|until)\b|for\s*\(\([^)]*\)\))(?P<head>(?:(?!\bdo\b).)*?)\bdo\b(?P<body>(?:(?!\bdo\b).)*?)\bdone(?![\w.-])",
-    re.S,
-)
-BUSY_LOOP_QUOTED = re.compile(
-    r"'[^']*'|\"[^\"]*\"|(?P<comment>(?<![^\s;&|(])#[^\n]*)"
-)  # a quoted span or a comment: not shell code, so busy_loop_why blanks it
-# a BUSY_LOOP_WAIT word run as a command in a loop head: at the head start or after a separator or `!`, behind any `NAME=value` prefixes
-BUSY_LOOP_HEAD_WAIT = re.compile(r"(?:^|[;&|(!\n])\s*(?:\w+=\S*\s+)*(?:" + "|".join(sorted(BUSY_LOOP_WAIT)) + r")(?![\w.-])")
 
 
 def parse(seg):
@@ -103,24 +92,6 @@ def _sed_bad(seg):
         return False
     quoted = not _substitutes(seg) and not any(mark in _shell_text(seg) for mark in (*BACKLOG_EXPANSIONS, *BACKLOG_GLOB_CHARS))
     return not sed_is_print(words, SED_QUOTED_SCRIPT if quoted else SED_PRINT_SCRIPT)
-
-
-def busy_loop_why(text):
-    """-> deny reason when TEXT (the strip_quotes form of a command) holds a loop whose body does no work:
-    empty, or only BUSY_LOOP_NOOP words, each cut at ; & or newline. A loop whose head runs a waiting
-    command (BUSY_LOOP_WAIT), or whose body sleeps or does work, passes; quoted text and comments are
-    no loop and no work. Else ''."""
-    bare = BUSY_LOOP_QUOTED.sub(lambda span: "" if span.group("comment") else "_" * len(span.group(0)), text)
-    for loop in BUSY_LOOP.finditer(bare):
-        if BUSY_LOOP_HEAD_WAIT.search(loop.group("head")):
-            continue
-        parts = [part.strip() for part in re.split(r"[;&\n]", loop.group("body"))]
-        if all(not part or part in BUSY_LOOP_NOOP for part in parts):
-            return (
-                "A loop whose body does no work spins the CPU. To wait, end the turn and take the background command's notification, or use a loop that sleeps between checks "
-                "(`until <test>; do sleep <seconds>; done`)."
-            )
-    return ""
 
 
 def servectl_why(segs):
@@ -195,8 +166,10 @@ def _shell_text(seg):
 
 
 def _writes_output(words, bare):
-    """-> True when BARE (`_shell_text`) holds an output redirect (BACKLOG_WRITE_MARKS) or WORDS an option naming an output file (BACKLOG_WRITE_OPTS, `--output=FILE` too)."""
-    return any(mark in bare for mark in BACKLOG_WRITE_MARKS) or any(w.split("=")[0] in BACKLOG_WRITE_OPTS for w in words)
+    """-> True when BARE (`_shell_text`) holds an output redirect (BACKLOG_WRITE_MARKS) or WORDS an option naming an output file (BACKLOG_WRITE_OPTS, `--output=FILE` and
+    a shortened `--outp FILE` too)."""
+    names = [w.split("=")[0] for w in words if w.startswith("--") and len(w) > len("--")]
+    return any(mark in bare for mark in BACKLOG_WRITE_MARKS) or any(opt.startswith(name) for name in names for opt in BACKLOG_WRITE_OPTS)
 
 
 def _plan_sub(words):
@@ -225,6 +198,12 @@ def _plan_writes_text(words):
     return _plan_sub(words) in BACKLOG_PLAN_TEXT_SUBS
 
 
+def _shell_rewrites(name, bare):
+    """-> True when BARE (`_shell_text`) of a call of NAME holds a BACKLOG_EXPANSIONS character, or a BACKLOG_GLOB_CHARS one in a command that is none of
+    BACKLOG_GLOB_READERS: the words the command gets are not the words in the text."""
+    return any(mark in bare for mark in (BACKLOG_EXPANSIONS if name in BACKLOG_GLOB_READERS else BACKLOG_EXPANSIONS + BACKLOG_GLOB_CHARS))
+
+
 def _command_is_data(words, bare):
     """-> True when WORDS (at least a command word and a second word, wrappers removed) is an agent's own cs-backlog call, a cs-plan text
     subcommand (`_plan_writes_text`) or a reader call that runs no program, writes no output (BACKLOG_WRITE_MARKS, BACKLOG_WRITE_OPTS) and leaves no
@@ -233,8 +212,7 @@ def _command_is_data(words, bare):
     name, sub = os.path.basename(words[0]), words[1]
     if name == BACKLOG_WRAPPER:
         return sub in BACKLOG_AGENT_SUBCOMMANDS
-    marks = BACKLOG_EXPANSIONS if name in BACKLOG_GLOB_READERS else BACKLOG_EXPANSIONS + BACKLOG_GLOB_CHARS
-    if any(mark in bare for mark in marks) or _writes_output(words, bare):
+    if _shell_rewrites(name, bare) or _writes_output(words, bare):
         return False
     if _plan_writes_text(words):
         return True
@@ -275,6 +253,32 @@ def _words_are_data(seg):
     except ValueError:  # unbalanced quotes: the segment is judged as a command
         return False
     return len(words) >= _DATA_MIN_WORDS and _command_is_data(words, _shell_text(seg))
+
+
+def is_plain_read(seg):
+    """-> True when SEG, quotes kept, is one plain read: a reader by the rule above (BACKLOG_READERS) or a git call of GIT_PLAIN_READS, by its bare
+    name or behind `snip`. It has no redirect, writes nothing, starts no program, and no variable or substitution changes its words."""
+    try:
+        words = shlex.split(seg)
+    except ValueError:
+        return False
+    words = _unwrap_wrappers(words) if words and is_snip(words[0]) else words
+    bare = _shell_text(seg)
+    if len(words) < _DATA_MIN_WORDS or _substitutes(seg) or REDIRECT.search(bare):
+        return False
+    if _shell_rewrites(words[0], bare) or _writes_output(words, bare):
+        return False
+    return _git_reads(words) if words[0] == "git" else _reader_is_data(words[0], words)
+
+
+def _git_reads(words):
+    """-> True when WORDS (`git ...`) is a call of GIT_PLAIN_READS with the options it may have, and starts no program."""
+    sub = _git_sub(words)
+    options = GIT_PLAIN_READS.get(sub)
+    if options is None or _runs_program(f"git {sub}", words):
+        return False
+    given = [w for w in words[words.index(sub) + 1 :] if w.startswith("-")]
+    return not options or (bool(given) and all(w in options for w in given))
 
 
 @functools.cache  # each part of a command asks it of all parts

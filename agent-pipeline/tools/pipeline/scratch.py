@@ -1,4 +1,5 @@
-"""Scratch dirs named `<prefix><pid>-<random>` (qrun TMPDIR): the pid in the name tells the leftover of a dead process from the dir of a live one."""
+"""The scratch folder of a stage, and scratch dirs named `<prefix><pid>-<random>` (qrun TMPDIR): the pid in the name tells the leftover of a dead process
+from the dir of a live one."""
 
 import contextlib
 import os
@@ -6,7 +7,27 @@ import shutil
 import tempfile
 from collections.abc import Generator
 
+from .configuration.layout import SCRATCH_DIR
 from .configuration.limits import QRUN_TMP_MAX_PATH, QRUN_TMP_PREFIX
+
+
+def stage_scratch(stage_dir: str) -> str:
+    """-> the absolute scratch folder of the stage or plan in STAGE_DIR: the one its briefs name and its sessions may run their own scripts from. Created."""
+    folder = os.path.join(os.path.abspath(stage_dir), SCRATCH_DIR)
+    os.makedirs(folder, exist_ok=True)
+    return folder
+
+
+def own_scratch(stage_dir: str, run_dir: str) -> str:
+    """-> the folder of stage_scratch for a session that works in RUN_DIR, "" when a link leads it out of RUN_DIR: the session may not write there, so it gets
+    no script permission either. Creates nothing."""
+    folder = os.path.join(os.path.abspath(stage_dir), SCRATCH_DIR)
+    return folder if os.path.realpath(folder).startswith(os.path.realpath(run_dir) + os.sep) else ""
+
+
+def made_scratch(stage_dir: str, run_dir: str) -> str:
+    """-> own_scratch, created when the session gets one."""
+    return stage_scratch(stage_dir) if own_scratch(stage_dir, run_dir) else ""
 
 
 def owner_pid(name, prefix) -> int | None:

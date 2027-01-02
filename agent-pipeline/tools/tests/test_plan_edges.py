@@ -449,7 +449,7 @@ class AskedTest(StageCase):
                 self.assertTrue(plan_edges.reasons_asked(self.planned))
             self.prompts.append(" ".join(args))
             if tasks:
-                tasks.parent.mkdir(parents=True)
+                tasks.parent.mkdir(parents=True, exist_ok=True)  # the phase's scratch folder is made before the session
                 tasks.write_text("", encoding="utf-8")
             return result
 

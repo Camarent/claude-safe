@@ -83,6 +83,10 @@ SOURCE_TOOLS = {
 SOURCE_SCRIPTS = ("pipeline/affected.py",)  # our scripts, by their path in the tools folder, that read the python files they name
 SOURCE_RUNNERS = {"uv": ("run", ("--frozen", "--no-sync", "--locked", "-q", "--quiet"))}  # runner -> its subcommand and the options that change no program
 BACKLOG_GIT_READERS = ("add", "blame", "checkout", "commit", "diff", "grep", "log", "restore", "show", "status")  # the git subcommands read the same way
+GIT_PLAIN_READS = {  # the git subcommands that only read -> the options one call may have, () = any: what may follow a test run (cmd_guard_run)
+    **dict.fromkeys(("blame", "diff", "grep", "log", "ls-files", "rev-parse", "show", "status"), ()),
+    "branch": ("--list", "--show-current"),  # at least one of them, and no other option: every other form makes, moves or deletes a branch
+}
 BACKLOG_GIT_DIR_OPT = "-C"  # a git global option that takes a path before the subcommand: cmd_guard skips it and the path
 BACKLOG_GIT_FLAG_OPTS = ("--no-pager",)  # git global options with no value before the subcommand: cmd_guard skips them (`-c` is not one: it runs config values)
 BACKLOG_FIND_RUN = (
@@ -97,11 +101,11 @@ BACKLOG_FIND_RUN = (
     "-fprintf",
 )  # find options that run a command per file or write a file: a find that holds one is no reader
 BACKLOG_RUN_OPTS = {
-    "rg": ("--pre",),
+    "rg": ("--pre", "--hostname-bin"),
     "mypy": ("--python-e",),
     "git grep": ("--op",),
     "ruff": ("--fix", "--unsafe-fixes", "--add-noqa", "--add-ignore"),
-}  # long option prefixes that make a reader run a program or rewrite files: rg --pre COMMAND, mypy's unique abbreviations of --python-executable, git grep's abbreviations of --open-files-in-pager, ruff --fix, --add-noqa and --add-ignore
+}  # long option prefixes that make a reader run a program or rewrite files: rg --pre COMMAND and --hostname-bin COMMAND, mypy's unique abbreviations of --python-executable, git grep's abbreviations of --open-files-in-pager, ruff --fix, --add-noqa and --add-ignore
 BACKLOG_RUN_SUBS = {"ruff": ("format",)}  # subcommands that make a reader rewrite files: `ruff format` (cmd_guard denies it, `ruff check` stays a reader)
 BACKLOG_RUN_SHORT = {
     "git grep": "O",

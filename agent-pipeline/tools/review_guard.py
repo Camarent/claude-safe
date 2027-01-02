@@ -219,8 +219,8 @@ def write_ok(tok, cwd, root):
 
 
 PROOF_ASK = (
-    " This command stands in a `python3 -c` text. For a proof in a repository of its own, write the code to a script file in the stage scratch dir and run it "
-    "by its path: `python3 -I <scratch dir>/proof.py`."
+    " This command stands in a `python3 -c` text. For a proof in a repository of its own, write the code to a script file in the scratch folder named "
+    "in your brief and run it with `python3 -I <path>`."
 )
 
 

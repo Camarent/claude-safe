@@ -38,6 +38,7 @@ from . import (
     plan_testrun,
     pr_ops,
     progress,
+    scratch,
     slow_suite,
 )
 from . import plan_files as pf
@@ -45,7 +46,7 @@ from . import session as session_mod
 from .backlog_checks import loop_lock_refusal
 from .backlog_file import backlog_store
 from .branches import dirty_block, ensure_work_branch, red_base_block
-from .briefs_text import BASH_NOTE
+from .briefs_text import BASH_NOTE, scratch_note
 from .cli_plan import build as plan_parser
 from .cli_plan_phase import mark_phase_done
 from .configuration import (
@@ -128,6 +129,10 @@ def phase_ctx(a, phase) -> None:
         return
 
 
+def _phase_folder(a, phase) -> str:
+    return os.path.join(pf.feature_dir(a), "phases", phase["dir"])
+
+
 def plan_prompt(a, phase) -> str:
     stage_name = pf.stage_of(a.feature, phase)
     phase = repo_phase(a, phase)
@@ -144,7 +149,7 @@ def plan_prompt(a, phase) -> str:
         f"parallel wherever no edge is needed. {EDGE_RULE} Then `plan.py check --stage {stage_name}` until it prints OK. "
         f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{plan_syntax.usage_text(plan_parser())}"
         "Reply `VERDICT: DONE` or `VERDICT: BLOCKED` with the reason.\n" + planner_rules(a.dir, pf.feature_dir(a), one_phase=True) + BASH_NOTE
-    )
+    ) + scratch_note(scratch.own_scratch(_phase_folder(a, phase), a.dir))
 
 
 def plan_phase(a, phase, runner=run_timed) -> list[str]:
@@ -163,13 +168,14 @@ def _feature_ctx(a) -> Ctx:
 
 def _plan_phase(a, phase, runner, parts) -> list[str]:
     """plan_phase; PARTS gets the seconds of each part."""
-    folder = os.path.join(pf.feature_dir(a), "phases", phase["dir"])
+    folder = _phase_folder(a, phase)
     print(progress.phase_line(folder, "planning started: building the phase context"), flush=True)
     with metrics.timed(parts, "context_s"):
         phase_ctx(a, phase)
     print(progress.phase_line(folder, f"phase context done in {parts['context_s']:.0f}s, architect planning"), flush=True)
     with metrics.timed(parts, "architect_s"):
-        res = session_mod.session_of(a)(claude.claude_args("architect", None, None, plan_prompt(a, phase), a.dir), a.dir, None, env_extra=ASKED_ENV)
+        args = claude.claude_args("architect", None, None, plan_prompt(a, phase), a.dir, scratch=scratch.made_scratch(folder, a.dir))
+        res = session_mod.session_of(a)(args, a.dir, None, env_extra=ASKED_ENV)
     if not os.path.exists(pf.tasks_path(folder)):
         why = ""
         if res.get("denials"):

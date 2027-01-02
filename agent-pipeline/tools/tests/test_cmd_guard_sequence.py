@@ -32,8 +32,6 @@ HIDES = (  # what follows the run, or stands around it
     "{run}; command true",
     "{run}; rc=$?",
     "{run}; echo $?",
-    "{run}; git status --short",
-    "{run} && git diff --stat",
     "{run}; test $? -lt 9",
     '{run}; echo "${{PIPESTATUS[0]}}"',
     "{run} > /dev/null; echo ok",
@@ -52,6 +50,13 @@ HIDES = (  # what follows the run, or stands around it
     "{run}; ls `rm -rf d`",
     "git status; {run} | grep ok",
     "{run}; {run} | grep ok",
+    "{run}; git log | head -3",
+    "{run}; grep x a | head -3",
+    "{run}; git status || true",
+    "{run}; git status &",
+    "{run}; git diff > out.txt",
+    "{run} > out.txt; git status",
+    "({run}; git status)",
 )
 SEQUENCES = (
     "{run}; ls -l",
@@ -67,6 +72,8 @@ SEQUENCES = (
     "{run}; ls d 2>/dev/null",
     "{run} > out.txt",
     "{run} | tail -5",
+    "{run}; git status --short",
+    "{run} && git diff --stat",
 )
 
 

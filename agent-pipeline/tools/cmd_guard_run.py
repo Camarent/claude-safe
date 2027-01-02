@@ -1,29 +1,43 @@
 """The cs-qrun rule of cmd_guard: nothing around a test run may hide or change its result."""
 
+import itertools
 import re
 from collections.abc import Iterator
 
-from cmd_guard_rules import BENIGN_REDIRECT, parse
+from cmd_guard_rules import BENIGN_REDIRECT, is_plain_read, parse
 from pipeline.command_wrap import past_snip, run_head
 from pipeline.configuration import QRUN_PIPE_TAIL, QRUN_SHELL_ENDERS, QRUN_SHELL_TEXTS
-from pipeline.qrun_chain import REDIRECT, SUBSTITUTION, command_head, inside_control, is_qrun, may_follow, pipe_tail_ok, shell_changes
+from pipeline.qrun_chain import (
+    REDIRECT,
+    SUBSTITUTION,
+    command_head,
+    inside_control,
+    is_qrun,
+    may_follow,
+    pipe_tail_ok,
+    redefines_run,
+    shell_changes,
+)
 
 OPERATORS = re.compile(r"(\|\||&&|;|\||(?<![<>])&(?!>)|\n)")
 STREAM_JOIN = re.compile(r"\s\d?>&\d\b")  # `2>&1`: the output of the run still shows
 QRUN_MSG = (
     "Run `cs-qrun -- <command>` alone (a leading `cd dir &&` is fine): one qrun per Bash call. "
     f"This form hides the test result (a red or empty run looks green): no pipe except one last pipe into {', '.join(QRUN_PIPE_TAIL)}, "
-    "no `||`, `&`, group or `$?`, no `exec` or `trap` before it, after it only another run or a plain read (ls, echo, wc, cat, head, tail) "
-    "without a redirect or `$(...)`, no `;` after a run whose output goes to a file, no loop, `if`, `case`, function or `!` around it. "
+    "no `||`, `&`, group or `$?`, no `exec` or `trap` before it, after it only another run or a plain read (ls, cat, grep, `git status`, `git diff`) "
+    "without a pipe, a redirect or `$(...)`, no `;` after a run whose output goes to a file, no loop, `if`, `case`, function or `!` around it. "
     "To see the result, run the command bare and read the exit code; qrun already trims the output and prints `FAIL exit N`."
 )
 
 
-def _part_ok(seg, op):
-    """-> True when SEG, a part joined to a qrun call by OP, is another qrun call without a substitution or a plain read (may_follow)."""
+def _part_ok(seg, op, written):
+    """-> True when SEG, a part joined to a qrun call by OP, is another qrun call without a substitution or a plain read (may_follow, is_plain_read of WRITTEN,
+    the same part with its quoted texts as they stand in the command)."""
     head = parse(seg)[1]
     if is_qrun(run_head(head)):
         return not SUBSTITUTION.search(seg)
+    if is_plain_read(written):
+        return True
     return not any(word in QRUN_SHELL_ENDERS for word in shell_changes(seg)) and may_follow(past_snip(head), BENIGN_REDIRECT.sub(" ", seg), op)
 
 
@@ -50,35 +64,38 @@ def _chain_ok(segs, ops, i, plain, after_text):
 
 
 def _shell_states(segs: list[str], runs: list[bool]) -> Iterator[tuple[bool, bool]]:
-    """-> for each of SEGS (RUNS: the qrun calls): (a part before it ended or redirected the shell, a part up to it opened a group or a part before it ran a
-    text no guard reads)."""
+    """-> for each of SEGS (RUNS: the qrun calls): (a part before it ended or redirected the shell or gave the name of the run to something
+    else, a part up to it opened a group or a part before it ran a text no guard reads)."""
     ended = unread = False
     for seg, run in zip(segs, runs, strict=True):
         unread = unread or seg.lstrip().startswith(("{", "("))  # a pipe or redirect behind the group would take the output of the run
         yield ended, unread
         changes = set() if run else set(shell_changes(seg))
-        ended = ended or not changes.isdisjoint(QRUN_SHELL_ENDERS)
+        ended = ended or redefines_run(seg) or not changes.isdisjoint(QRUN_SHELL_ENDERS)
         unread = unread or not changes.isdisjoint(QRUN_SHELL_TEXTS)
 
 
-def _run_hidden(segs, ops):
-    """-> the index of the first qrun call among SEGS (joined by OPS) whose result something hides or changes; None when there is none."""
+def _run_hidden(segs, ops, written):
+    """-> the index of the first qrun call among SEGS (joined by OPS; WRITTEN: see _part_ok) whose result something hides or changes; None when
+    there is none."""
     runs = [is_qrun(run_head(parse(seg)[1])) for seg in segs]
     controlled = [bool(inner) and is_qrun(run_head(command_head(inner))) for inner in inside_control(segs)]
     if not any(runs) and not any(controlled):
         return None
-    plain = [False, *(_part_ok(seg, op) for seg, op in zip(segs[1:], ops, strict=True))]
+    plain = [False, *(_part_ok(*part) for part in zip(segs[1:], ops, written[1:], strict=True))]
     for i, (ended, unread) in enumerate(_shell_states(segs, runs)):
         if controlled[i] or (runs[i] and (ended or not _chain_ok(segs, ops, i, plain, unread))):
             return i
     return None
 
 
-def qrun_why(text):
-    """-> deny reason when something around a qrun call hides or changes its result (_run_hidden), else ''."""
+def qrun_why(text, written):
+    """-> deny reason when something around a qrun call hides or changes its result (_run_hidden), else ''. TEXT is the command WRITTEN with the operators
+    inside its quotes masked, each at its place."""
     parts = OPERATORS.split(text)
+    ends = list(itertools.accumulate(map(len, parts)))
     segs = parts[0::2]
-    found = _run_hidden(segs, parts[1::2])
+    found = _run_hidden(segs, parts[1::2], [written[end - len(part) : end] for part, end in zip(segs, ends[0::2], strict=True)])
     if found is None:
         return ""
     cd = next((s.split()[1] for s in segs[:found] if s.split()[:1] == ["cd"] and len(s.split()) > 1), "")

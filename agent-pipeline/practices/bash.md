@@ -17,7 +17,7 @@ Resolve the repo root from the script path (`cd "$(dirname "${BASH_SOURCE[0]}")/
 ## Commands
 - Run a script as `bash scripts/<x>.sh` or `scripts/<x>.sh` (the headless allowlist covers both); do not wrap it in `sh -c`.
 - Test one function: source the script behind a `[[ "${BASH_SOURCE[0]}" == "$0" ]]` main guard.
-- One qrun call per Bash call. After qrun only `&& <another cs-qrun call>` or `&& <read-only command>` (ls, echo, wc, cat, head, tail, test), e.g. `cs-qrun -- pytest && ls out`; `|`, `||`, `&` and any other command after it are denied. Do not put `env` or `VAR=value` before a test command.
+- One qrun call per Bash call. After qrun only `&& <another cs-qrun call>` or `&& <read-only command>` (ls, echo, wc, cat, head, tail, test, grep, `git status`, `git diff`), e.g. `cs-qrun -- pytest && ls out`; `|`, `||`, `&` and any other command after it are denied. Do not put `env` or `VAR=value` before a test command.
 
 ## Denied command forms
 The hook denies these; use the allowed form:

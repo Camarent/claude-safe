@@ -11,6 +11,7 @@ from .configuration import (
     REPORT_WRITE_CMD,
     REPORTS_DIR,
     SCRATCH_DIR,
+    SCRATCH_PROMPT,
     WORK_DIR,
     report_input_path,
 )
@@ -21,6 +22,11 @@ def report_ask(what: str, allowed: str, report: str, command: str = REPORT_WRITE
     """-> the brief text that tells a role to write WHAT, the file REPORT (absolute), with COMMAND, one of the verdicts ALLOWED.
     KEYS: the text on the fields it may give."""
     return REPORT_TOOL_ASK.format(what=what, source=report_input_path(report), command=command, allowed=allowed) + keys
+
+
+def scratch_note(folder: str) -> str:
+    """-> the brief text on the scratch FOLDER of a session that may run its own scripts from it (claude_args scratch=); "" without one."""
+    return f" {SCRATCH_PROMPT.format(folder=folder)}{OWN_SCRIPT_NOTE.format(folder=folder)}" if folder else ""
 
 
 def tail(a, rid, allowed, what="your full report", keys=STATUS_KEYS_TEXT, own_scripts=False) -> str:

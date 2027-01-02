@@ -29,7 +29,6 @@ E501	agent-pipeline/tools/cmd_guard.py	serve_why	1
 E501	agent-pipeline/tools/cmd_guard.py	strip_quotes	1
 E501	agent-pipeline/tools/cmd_guard.py	unquoted_segments	1
 E501	agent-pipeline/tools/cmd_guard.py	verdict_rule	1
-E501	agent-pipeline/tools/cmd_guard_rules.py	<module>	1
 E501	agent-pipeline/tools/cmd_guard_rules.py	_backlog_words	1
 E501	agent-pipeline/tools/cmd_guard_rules.py	_git_sub	1
 E501	agent-pipeline/tools/cmd_guard_rules.py	_runs_program	1
@@ -37,7 +36,6 @@ E501	agent-pipeline/tools/cmd_guard_rules.py	_shell_text	1
 E501	agent-pipeline/tools/cmd_guard_rules.py	_words_are_data	2
 E501	agent-pipeline/tools/cmd_guard_rules.py	_writes_output	1
 E501	agent-pipeline/tools/cmd_guard_rules.py	backlog_why	2
-E501	agent-pipeline/tools/cmd_guard_rules.py	busy_loop_why	1
 E501	agent-pipeline/tools/cmd_guard_rules.py	sed_why	2
 E501	agent-pipeline/tools/cmd_guard_rules.py	servectl_why	2
 E501	agent-pipeline/tools/cs_backlog.py	<module>	1
