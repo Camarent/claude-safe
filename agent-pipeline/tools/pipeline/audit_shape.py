@@ -1,6 +1,7 @@
 """The shape of a stage's audits: whether one combined audit does for architecture and security, or a separate security audit runs.
 
-The rule of it: before a stage lands it never has less audit than without this module, but for one thing: a small batch has one auditor for both. Two answers
+The rule of it: the first review of a stage never has less audit than without this module, but for one thing: a small batch has one auditor for both. An
+auditor that finished is not started again for work planned later (known limit, see flow.md). Two answers
 are recorded in the stage log, because the driver builds its phases again on each step and the facts go away (the cleanup after the merge deletes the task
 files and the branch): whether the stage is small, and which planned tasks were counted for that. The record holds
 - through the fix rounds: a task of a fix plan is never counted. In a stage that is not small, a later round that touches security still gets its audit;
