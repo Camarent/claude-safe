@@ -147,7 +147,7 @@ class TurnLimitTest(StageCase):
 class CutSessionTest(StageCase):
     def report_of(self, role, step, **used) -> str:
         """-> the report the driver leaves for a session of ROLE in STEP that ended with the usage USED and wrote none."""
-        usage = {**claude.usage({}), "result": "", "error": True, "turn_cap": 40, **used}
+        usage = {**claude.usage({}), "result": "", "error": True, "turns": 40, "turn_cap": 40, **used}
         c = Ctx(Run(stage="s", dir=self.root, session=lambda *_a, **_k: usage))
         fakes: dict[str, Any] = {
             "orch": lambda *a, **k: {"verdict": "BLOCKED"},

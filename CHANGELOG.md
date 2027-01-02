@@ -20,6 +20,15 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- dev ladder: a stop after red Test lines or task gates names the models that took a turn, and its block holds the failing tests, the decisive lines, where the red began and the report of each dev run, so the fixer or the lead starts from there. In one batch a task stopped "after Sonnet" though the Sonnet session had been killed, and the fixer changed one line
+- rework briefs: after a red Test line or gate the brief of the next dev opens with the failing tests and the decisive lines of the output, also of a red that a rebase dropped. A red in no file the task changed runs once more on the stage branch, for at most 5 minutes, and the brief says whether it was red before. Only a red that the stage branch has too may be fixed outside the Predicted paths, and only in a file that its output names: the test and gate steps fail the task for any other file, and the reviewer is told which brief allowed it
+- throwaway checkouts of the plan and origin checks: a command leaves no process behind, also when its step is killed; they get `node_modules` and the prebuilt files like a job worktree, and one that a kill left is removed at the next start
+- second provider: a session that did no work is never a result: it is dispatched again and is no rung of the ladder. A report or commit it made itself counts as work, also when its turns could not be counted. Before a session starts, an older report at its path is set aside: the claude session after a failed Mistral run was killed after a minute, because Mistral's report already stood there, and that report was taken as its own. The claude session is told what Mistral left in the worktree
+- second provider: the turn caps are about double (dev 120, docs 140, plan review 50, fix plans 90), and from a share of the cap on each tool output says how many turns are left and asks for the commit and the report. Before, a session just stopped
+- second provider: the reasoning level of a route reaches Vibe (`--thinking`); before, it was only written in the table
+- second provider: `mistral-5-flash` and `mistral-5-nano` have prices; the routes stay on `mistral-large-4-0`
+- `cs-numbers` shows the fixer sessions by the cause their reports name; `code` is marked as a routing fault
+- metrics: a claude session that was ended after its report has its turns, tokens and cost, read from its transcript; before, they were 0
 - providers: the connectors of the Mistral account are off in a Vibe session
 - plan review: the brief of a gap round says that no clause of a backlog entry's Done criterion is removed or reversed, and that a wrong one is named as a gap for the lead; `cs-numbers` counts the criteria such rounds changed
 - examiner: a finding may say where the fault comes from (`cause`); `cs-numbers` counts the findings by cause and prints the answers per entry with every rerun

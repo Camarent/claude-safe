@@ -78,6 +78,12 @@ VIBE_NO_VERDICT_RETRIES = 1  # re-runs on vibe of a session whose report file ha
 # text added to the prompt of that re-run
 VIBE_NO_VERDICT_NOTE = "Your last run left no valid report file. Finish the work and write the report as the assignment says, then answer."
 VIBE_REPORT_ONLY_NOTE = "The work is already committed ({range}). Change no code. Run the task's Test lines, write the report as the assignment says, then answer."  # text put in front of the prompt when a no-verdict session committed work (HEAD moved): a report-only re-run on vibe, or the claude fallback of a re-run that still gave no report; {range} is the commit range
+# text put in front of the prompt of the claude session that follows a failed vibe run: what that run left, so the work is used and not trusted
+VIBE_LEFT_NOTE = (
+    "An earlier session of this assignment ended before it was done ({error}). What it left, checked by nobody:\n{left}\n"
+    "Read that first: keep what is right, correct what is wrong, finish the rest. Run the checks yourself and write your own report."
+)
+VIBE_LEFT_FILES_MAX = 20  # most uncommitted files that note names
 VIBE_REPORT_ONLY_CAP_S = 600  # seconds the report-only re-run may take (within the time cap left); smaller than VIBE_TIME_CAP_S: it only writes the report
 VIBE_SAME_REFUSAL_STOP = 2  # refusals of one rule (the same refusal text, backticked spans and absolute paths replaced) after which a vibe run stops; the total cap VIBE_MAX_DENIALS still applies to all rules; 0 = no same-rule stop
 GIT_LOCK_RETRY_CMDS = (("commit",), ("worktree", "add"))  # git subcommands gitx.run_locked retries when they fail on a lock file; every other call runs once
@@ -128,6 +134,7 @@ HOOK_MIN_ARGS = 3  # vibe hook argv: the mode, worktree and scratch words before
 HOOK_STATE_ARG = 3  # vibe hook argv index of the state dir (the scratch dir when absent)
 HOOK_LIMIT_ARG = 4  # vibe hook argv index of the LIMIT of `pre-llm` (vibe_confine._side_hook)
 HOOK_MARK_ARG = 5  # vibe hook argv index of the MARK of `pre-llm`
+HOOK_WARN_ARGS = slice(4, 6)  # vibe hook argv of `post-tool`: the turn of the first warning and the turn cap
 CD_CHAIN_MIN_PARTS = 3  # split parts of `cd DIR && rest`: the cd segment, its joiner and the next segment (vibe_confine_rules.rewrite_command)
 GIT_ALIAS_VALUE_WORDS = 2  # words of `git config alias.NAME VALUE` after the subcommand: the name and the value (vibe_git)
 STAGE_REPO_ROOTS_STOP = 2  # stagedir.stage_root: the upward walk stops after this many git repo roots (a nested repo sits inside its workspace)

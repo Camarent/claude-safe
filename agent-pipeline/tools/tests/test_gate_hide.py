@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import merge_wave
 import testrun
 from audit import final_check
-from pipeline import gate_hide, gate_slots, gitx, sandbox_host
+from pipeline import gate_hide, gate_slots, gitx, red_origin, sandbox_host, secret_mask
 from pipeline.configuration.sandbox import SESSION_MARK
 from pipeline.configuration.vibe_sign_in import ENV_SIGN_IN_HOME
 from pipeline.verdicts import BLOCKED, DONE, FAIL
@@ -71,6 +71,25 @@ class HideTest(unittest.TestCase):
             with self.assertRaises(subprocess.TimeoutExpired) as caught:
                 run(["sleep", "30"], cwd=self.cwd, timeout=0.2)
             self.assertEqual(caught.exception.cmd, ["sleep", "30"])
+
+    def on_the_stage_branch(self, project) -> tuple[int, str]:
+        """-> the run of a red Test line that prints the store, in a checkout outside of PROJECT."""
+        tools = red_origin.Tools(tree=lambda *_: contextlib.nullcontext(self.cwd))
+        line = f"cat {self.store}"
+        return red_origin._outputs(red_origin._Job(project, "s", project, gate_slots.Slots(0)), tools, tools.clock() + 60, "stage", [line])[line]
+
+    @BOXED
+    def test_the_run_of_a_red_on_the_stage_branch_hides_them_as_the_gate_step_did(self):
+        code, output = self.on_the_stage_branch(self.project({}))
+        self.assertNotEqual(code, 0)
+        self.assertNotIn(PLANTED, output)
+        # the checkout holds no settings file: those of the project say that its tests need a sandbox of their own
+        self.assertEqual(self.on_the_stage_branch(self.project({"ui": {"own_browser_tests": True}})), (0, PLANTED))
+
+    def test_the_output_on_the_stage_branch_is_masked_like_the_report(self):
+        self.store.write_text("token=abcdef")
+        with mock.patch.object(gate_hide, "words", side_effect=lambda argv, *_, **__: argv):
+            self.assertEqual(self.on_the_stage_branch(self.cwd), (0, secret_mask.REMOVED))
 
     def test_a_host_without_a_sign_in_runs_the_command_as_it_is(self):
         self.store.unlink()

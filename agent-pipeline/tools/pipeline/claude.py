@@ -69,6 +69,7 @@ from .configuration import (
     REPORT_GRACE_S,
     SCRATCH_ADD_AGENTS,
     SCRATCH_ADD_DIR,
+    SESSION_ID_FLAG,
     SESSION_TIMEOUT_RESULT,
     SYSTEM_FLAG,
     TUNING_EXEMPT_AGENTS,
@@ -84,7 +85,7 @@ from .configuration import (
     INIT_PID as INIT_PID,
 )
 from .guidelines import lang_allow
-from .report_input import drop_inputs
+from .report_input import start_clean
 
 ENV_PIPELINE_TOKEN = "PIPELINE_CLAUDE_TOKEN"  # noqa: S105  # nosec B105  # KEEP: the env var NAME, not a secret; long-lived `claude setup-token` token of a second account, for headless sessions only
 NO_TOKEN_AGENTS = ("publisher",)  # need the main login (artifacts): a setup-token token only makes model requests
@@ -163,7 +164,7 @@ def claude_args(agent, model, effort, prompt, run_dir=None, max_turns=None, scra
 def report_done(path) -> bool:
     """True when the agent's report file exists and its first line is a VERDICT line."""
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             return f.readline().startswith("VERDICT:")
     except OSError:
         return False
@@ -233,17 +234,20 @@ def run_claude(args, cwd, timeout, done_file=None, env_extra=None, pgid_file=Non
     """Run `claude <args>`, -> parsed json dict (is_error set on any failure). done_file: report path; session is closed REPORT_GRACE_S after its VERDICT line appears. pgid_file: stage file that lists the live sessions' group ids. stopped=True when the driver is stopping: the session did not run to an answer, so no report is due."""
     if claude_proc.STOPPING:
         return {"stopped": True, "is_error": True, "result": "wave: driver stopping, session not started"}
-    p = None
+    p, sid = None, str(uuid.uuid4())  # named here: a session that is killed prints no result, its transcript still tells what it used
+    begun: dict[str, Any] = {"session_id": sid}
     try:
-        drop_inputs(env_extra)
+        start_clean(env_extra, done_file)
+        begun["started"] = time.time()  # from here on a report at its path is the work of this session
         env = session_env(args, env_extra)
         p = track(
             subprocess.Popen(
-                ["claude", *add_dir_allow(artifact_allow(args))],
+                ["claude", *add_dir_allow(artifact_allow([*args[:1], SESSION_ID_FLAG, sid, *args[1:]]))],
                 cwd=cwd,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                errors="replace",
                 env=env,
                 start_new_session=True,
             )
@@ -255,9 +259,9 @@ def run_claude(args, cwd, timeout, done_file=None, env_extra=None, pgid_file=Non
                 kill_group(p)  # unrecorded session would outlive the driver: kill it, then report the failure
                 raise
         out, err, closed, timed_out = _wait(p, timeout, done_file)
-        return _session_result(p, out, err, closed, timed_out)
+        return {**begun, **_session_result(p, out, err, closed, timed_out)}
     except Exception as e:  # noqa: BLE001  # KEEP: any failure of the claude call becomes an is_error result for the caller, never a crash of the driver
-        return {"is_error": True, "result": f"wave: claude call failed: {e}"}
+        return {**begun, "is_error": True, "result": f"wave: claude call failed: {e}"}
     finally:
         if p is not None:
             untrack(p)
@@ -357,12 +361,15 @@ def usage(res, guards=(), turn_cap=0) -> dict[str, Any]:
         "stopped": bool(res.get("stopped")),
         "denials": denial_lines(res.get("permission_denials"), guards),
         "sid": res.get("session_id") or "",
+        "started": res.get("started", 0),  # epoch seconds, 0 when the session never started
         "tools": tool_counts(res.get("session_id")),
         "search": search_counts(res.get("session_id")),
         "turn_cap": turn_cap,
     }
     if segmented(res):  # the result json holds the last segment only: take the whole session from the transcript
         out.update(session_totals.totals_of(res.get("session_id")))
+    elif not {"num_turns", "total_cost_usd"} & res.keys():  # a session closed or killed before its result: the transcript is all there is
+        out.update(session_totals.totals_of(res.get("session_id")), cost_usd=session_totals.cost_of(res.get("session_id")))
     if res.get("subtype") == MAX_TURNS_SUBTYPE:
         out["cap_hit"] = True
     return out

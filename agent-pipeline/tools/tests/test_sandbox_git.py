@@ -173,7 +173,9 @@ for p in glob.glob('{self.common}/objects/??/*'):
         start = mock.MagicMock()
         start.return_value.__enter__.return_value = agent_sandbox.Start([])
         start.return_value.__exit__.side_effect = sandbox_git.SandboxError("no")
-        res = provider_vibe._run_once(("true",), {"model": "m", "max_turns": 1, "time_limit": 1}, "p", str(self.root), 9, dict(os.environ), [], start)
+        res = provider_vibe._run_once(
+            ("true",), {"model": "m", "reasoning": "medium", "max_turns": 1, "time_limit": 1}, "p", str(self.root), 9, dict(os.environ), [], start
+        )
         self.assertEqual((res["rc"], res["err"]), (None, "vibe sandbox: no"))
 
 

@@ -232,14 +232,14 @@ class FitCpusTest(unittest.TestCase):
 
     def test_the_gate_runs_take_the_fitted_count(self):
         with mock.patch.object(testrun.os, "cpu_count", return_value=4):
-            self.assertEqual(testrun.slots_of("", {}).normal, 1)
+            self.assertEqual(gate_slots.slots_of("", {}).normal, 1)
 
 
 class SlotLimitsTest(unittest.TestCase):
     def test_a_project_count_is_kept_and_the_default_is_cut_to_the_cpus(self):
         with mock.patch.object(testrun.os, "cpu_count", return_value=4):
-            self.assertEqual([testrun.slots_of("", {"gate_slots": n}).normal for n in (3, 1, 0)], [3, 1, 0])
-            self.assertEqual(testrun.slots_of("", {"gate_slots": None}).normal, gate_slots.fit_cpus(testrun.GATE_SLOTS_DEFAULT, 4))
+            self.assertEqual([gate_slots.slots_of("", {"gate_slots": n}).normal for n in (3, 1, 0)], [3, 1, 0])
+            self.assertEqual(gate_slots.slots_of("", {"gate_slots": None}).normal, gate_slots.fit_cpus(gate_slots.GATE_SLOTS_DEFAULT, 4))
 
     def test_the_wait_for_a_normal_slot_ends_at_max_wait_and_the_run_goes_on(self):
         now = [0.0]
@@ -263,7 +263,7 @@ class SlotLimitsTest(unittest.TestCase):
         lines = mock.Mock()
         with tempfile.TemporaryDirectory() as base, real(1, base=base, heavy_n=1):
             held = functools.partial(real, base=base, sleep=sleep, clock=lambda: now[0], log=lines)
-            slots = testrun.slots_of("Heavy: yes", {"gate_slots": 1})
+            slots = gate_slots.slots_of("Heavy: yes", {"gate_slots": 1})
             with mock.patch.object(gate_slots, "held", held):
                 red, _notes = testrun.run_merged_lines(base, ["true", "true a", "true b"], testrun._run_group, slots, {})
         self.assertIsNone(red)

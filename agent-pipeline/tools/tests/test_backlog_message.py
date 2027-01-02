@@ -12,6 +12,7 @@ from pipeline import backlog_message
 from pipeline.backlog_file import Entry
 from pipeline.backlog_state import HistoryRow
 from pipeline.configuration import EV_FIXER_RUN, METRICS_LOG
+from pipeline.secret_mask import REMOVED
 from tests.support.tmpdirs import tracked_mkdtemp
 
 PAUSE = "cs-backlog pause"
@@ -266,7 +267,7 @@ class GiveUpMessageTest(unittest.TestCase):
         text = self.give_up(root_cause="push refused at https://user:hunter2@example.com/repo.git\n")
 
         self.assertNotIn("hunter2", text)
-        self.assertIn(backlog_message.REMOVED, text)
+        self.assertIn(REMOVED, text)
 
     def test_root_cause_with_no_fitting_sentence_gives_unknown(self):
         long_line = "word " * 200 + "end."
@@ -338,7 +339,7 @@ class SecretTest(unittest.TestCase):
     def assert_plain_removes(self, secret: str) -> None:
         text = backlog_message.plain(f"git error near {secret} here")
         self.assertNotIn(secret, text)
-        self.assertIn(backlog_message.REMOVED, text)
+        self.assertIn(REMOVED, text)
 
     def test_github_app_and_user_tokens_are_removed(self):
         self.assert_plain_removes("ghs_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8")

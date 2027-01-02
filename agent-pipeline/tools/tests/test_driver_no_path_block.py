@@ -19,7 +19,7 @@ class DevOutsidePredictedPaths(unittest.TestCase):
         w = tracked_mkdtemp()
         c = SimpleNamespace(w=w, stage="s", dir=w, log=os.path.join(w, "orch.jsonl"))
         d = {"id": "t1", "agent": "dev", "model": "m", "prompt": "p"}
-        done = dict(claude.usage({}), error=False, stopped=False, result=f"{VERDICT_PREFIX}DONE\nchanged outside predicted paths: other/file.py")
+        done = dict(claude.usage({}), turns=1, error=False, stopped=False, result=f"{VERDICT_PREFIX}DONE\nchanged outside predicted paths: other/file.py")
         with (
             mock.patch.object(driver, "session_cwd", return_value=w),
             mock.patch.object(driver, "scratch_env", return_value={ENV_SCRATCH_DIR: w}),

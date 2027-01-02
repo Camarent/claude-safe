@@ -36,6 +36,10 @@ from pipeline.configuration import (
     EV_SESSION,
     EV_SKIP,
     FAIL,
+    FIX_CODE,
+    FIX_PIPELINE,
+    FIX_REPORT_NAME,
+    FIXES_DIR,
     GATE_KIND_FULL,
     GATE_KIND_MERGE,
     GATE_KIND_TASK,
@@ -54,6 +58,7 @@ from pipeline.configuration import (
 from pipeline.configuration.entry_flow import CRITERIA_CHANGED_FILE
 from pipeline.configuration.event_causes import EVENT_KNOWN_KEY, EVENT_LATE_KEY, KIND_AUDIT, KIND_FIX_PLAN, KIND_MERGE
 from pipeline.event_cause import cause
+from pipeline.fixer_report import parse_header
 from pipeline.metrics import busy_of, step_spans
 from pipeline.plan_files import depth_of
 from pipeline.session_totals import tool_uses
@@ -69,6 +74,8 @@ from retro.stop_causes import stop_causes
 E1_CAUSES = (CAUSE_E1A, CAUSE_E1B, CAUSE_E1C, CAUSE_E1D)
 EDIT_TOOLS = {"Edit": "file_path", "Write": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}  # tool -> the input that names its file
 FIXER = "fixer"
+FIXER_CAUSES = (FIX_CODE, FIX_PIPELINE)  # the causes "Fixer sessions" names, the first one that a session's reports hold; any other is "other"
+FIXER_NO_REPORT = "no report"
 RED_CHECK_PARTS = {GATE_KIND_MERGE: "merge", GATE_KIND_FULL: "final"}  # gate kind -> the part of "Red checks" it counts in
 
 
@@ -79,6 +86,7 @@ class Stage:
     events: list[dict]
     metrics: list[dict]
     tasks: list[dict]  # the tasks of TASKS.md, manual steps left out
+    folder: str = ""  # where its fix reports are
     criteria_changed: int | None = None  # Done criteria of backlog entries that the fix rounds of the plan review changed; None without such a round
 
     @property
@@ -114,7 +122,7 @@ def load(folder: str) -> list[Stage]:
         events, metrics = (read_jsonl(os.path.join(d, name), quiet=True, errors="replace") for name in (ORCH_LOG, METRICS_LOG))
         if events or metrics:
             tasks = [t for t in parse_tasks(os.path.join(d, TASKS_FILE)) if not t.get("manual")]
-            stages.append(Stage(events, metrics, tasks, _criteria_changed(d)))
+            stages.append(Stage(events, metrics, tasks, d, _criteria_changed(d)))
     return stages
 
 
@@ -289,6 +297,22 @@ def _stops(stages: Sequence[Stage]) -> Numbers:
     return {"all": causes.total(), "by_cause": dict(causes.most_common())}
 
 
+def _fixer_cause(s: Stage, run: dict) -> str:
+    """-> the cause that the fix reports of the fixer session RUN name."""
+    headers = [parse_header(read_text(os.path.join(s.folder, FIXES_DIR, FIX_REPORT_NAME.format(ask_id=ask)))) for ask in run.get("ask_ids") or []]
+    causes = {h.cause for h in headers if h}
+    return next((c for c in FIXER_CAUSES if c in causes), "other" if causes else FIXER_NO_REPORT)
+
+
+def _fixer(stages: Sequence[Stage]) -> dict[str, dict]:
+    """-> {cause: {usd, sessions}}. A fixer is for faults of the pipeline: a session with cause `code` did the work of a dev, a routing fault."""
+    runs = [(s, r) for s in stages for r in s.metrics if r.get("ev") == EV_FIXER_RUN]
+    groups: dict[str, list[dict]] = {}
+    for s, r in runs:
+        groups.setdefault(_fixer_cause(s, r), []).append(r)
+    return {c: {"usd": round(_usd(rs), 2), "sessions": len(rs)} for c, rs in sorted(groups.items(), key=lambda kv: -_usd(kv[1]))}
+
+
 def _escalated_sessions(s: Stage) -> list[dict]:
     """-> the sessions that ran on a stronger model because a cheaper one gave up or failed: an E1 dispatch, the rerun of an audit, and the planner that
     follows a planner with the verdict ESCALATE."""
@@ -386,6 +410,7 @@ def numbers(name: str, stages: Sequence[Stage], find: Callable[[str], str | None
         "reviews": _reviews(stages),
         "criteria_changed": sum(criteria) if criteria else None,
         "stops": _stops(stages),
+        "fixer_by_cause": _fixer(stages),
         "escalations": _escalations(stages),
         "audits": _audits(stages),
         "examiners": exam_session_numbers.numbers(r for s in stages for r in s.sessions),

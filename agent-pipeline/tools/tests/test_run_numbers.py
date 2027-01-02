@@ -242,6 +242,19 @@ class RunNumbersTest(unittest.TestCase):
     def test_stops_of_one_cause_count_together(self):
         self.assertEqual(self.found["stops"], {"all": 3, "by_cause": {"review failed 2 rounds": 2, "fix plan <step> still fails the plan check": 1}})
 
+    def test_fixer_sessions_go_by_the_cause_of_their_report(self):
+        runs = [
+            {"ev": "fixer_run", "ask_ids": [ask], "start": 0, "end": 1, "cost_usd": usd} for ask, usd in (("x", 1.0), ("y", 2.0), ("z", 3.0), ("none", 0.5))
+        ]
+        stage = write_stage(self.folder / ".work" / "fixed", metrics=runs)
+        (stage / "fixes").mkdir()
+        for ask, cause in (("x", "code"), ("y", "pipeline"), ("z", "plan")):
+            (stage / "fixes" / f"fix-{ask}.md").write_text(f"ask id: {ask}\nstep: s\ncause: {cause}\nstatus: fixed\nproof command: true\n", encoding="utf-8")
+        found = run_numbers.numbers("fixed", run_numbers.load(str(stage)), lambda _sid: None)["fixer_by_cause"]
+        self.assertEqual({cause: row["usd"] for cause, row in found.items()}, {"other": 3.0, "pipeline": 2.0, "code": 1.0, "no report": 0.5})
+        out, _ = self.printed(stage)
+        self.assertRegex(out, r"Fixer sessions by cause\n(?:.*\n)*?  code \(routing fault: work of a dev\) +\$1\.00, 1 session")
+
     def test_escalations_are_e1_sessions_and_the_planner_after_an_escalate(self):
         self.assertEqual(
             self.found["escalations"], {"all": 2, "usd": 4.4, "by_role": {"architect": {"usd": 4.0, "sessions": 1}, "reviewer": {"usd": 0.4, "sessions": 1}}}

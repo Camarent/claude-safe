@@ -77,7 +77,8 @@ def _claude_session(args, cwd, run) -> dict[str, Any]:
         if res.get("stopped"):
             return _claude_usage(res, args, run)
         lw = claude.limit_wait(res, run.now())
-        if lw is None:
+        # its report stands when the limit came after it: every attempt starts without one (report_input.start_clean)
+        if lw is None or (run.done_file and claude.report_done(run.done_file)):
             return _claude_usage(res, args, run)
         other = run.on_limit(res) if run.on_limit else None
         if other is not None:

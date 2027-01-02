@@ -3,6 +3,7 @@
 The claude result json covers only the last segment of a segmented session; the transcript covers all of it.
 """
 
+import contextlib
 import glob
 import json
 import os
@@ -12,6 +13,7 @@ from typing import Any
 
 import turn_warning
 
+from . import prices
 from .configuration.paths import CLAUDE_PROJECTS_DIR
 
 USAGE_KEYS = {  # result key -> assistant message usage key
@@ -113,6 +115,18 @@ def _read_records(path, last_usage: dict, stamps: list) -> None:
         found = _assistant_usage(rec)
         if found:
             last_usage[found[0]] = found[1]
+
+
+def cost_of(session_id) -> float:
+    """-> USD of the whole session by the price table, for a session that ended before claude could say it; 0.0 when no transcript or no price is found."""
+    costs: dict[str, float] = {}
+    for path in transcript_paths(session_id):
+        with contextlib.suppress(OSError):
+            for rec in _records(path):
+                if found := _assistant_usage(rec):
+                    used = (found[1][key] for key in USAGE_KEYS.values())
+                    costs[found[0]] = prices.cost(rec["message"].get("model"), *used) or 0.0
+    return round(sum(costs.values()), 6)
 
 
 def totals_of(session_id) -> dict[str, Any]:
