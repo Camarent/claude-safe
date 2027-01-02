@@ -119,7 +119,7 @@ class ReviewRounds(unittest.TestCase):
         fixed = self._fix()
         d = self.review()
         self.assertIn("- `F1` (wrong, src/a.txt:5): F1 is broken\n- `F2` (risky, src/a.txt:20)", d["prompt"])
-        self.assertIn(f"diff {first} {fixed}`", d["prompt"])
+        self.assertIn(f"diff -p {first} {fixed}`", d["prompt"])
         self.assertIn("+fixed", d["prompt"])
         self.assertNotIn("line 40", d["prompt"])
         logged = self.event("dispatch")

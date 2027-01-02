@@ -268,7 +268,7 @@ def seg_words(seg):
 
 def _plain_git_grep(plain):
     """-> True when the words PLAIN are a `git grep` that starts no program and works in no other repository."""
-    if plain[:1] != ["git"] or runs_command(plain[1:]):
+    if not plain or plain[0] != "git" or runs_command(plain[1:]):
         return False
     sub, rest, _cwd, moved = git_split(plain[1:], os.sep)
     return sub == "grep" and not moved and not any(a.startswith("--op") or short_flag(a, "O") for a in rest)
