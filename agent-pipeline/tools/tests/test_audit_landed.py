@@ -24,6 +24,7 @@ AUDITORS = ("arch-auditor", "sec-auditor")
 MODELS = ("examiner", *AUDITORS)
 RISKY_CODE = "text = read(path)\nwhere = os.path.join(a, b)\n"  # security-relevant: a big stage has a sec audit for it
 PLAIN_CODE = "first\nsecond\n"
+RISKY_CALLS = "check_permission(user)\nrun(cmd, shell=True)\n"
 WRONG = audit_report("FIXES", ("A1", "wrong", "the total is lost"))
 
 
@@ -39,6 +40,7 @@ class AuditStage(FixRoundDrive):
     """Two entries, one task for both, and a change of 20 lines in store.py on the work branch."""
 
     LIMIT = 25
+    TASKS = SMALL_BATCH_AUDIT_MAX_TASKS  # 0: no stage is small
     CODE = RISKY_CODE
 
     def setUp(self):
@@ -48,7 +50,7 @@ class AuditStage(FixRoundDrive):
         self.commit("base.txt", "base\n")
         git(self.d, "checkout", "-q", "-b", "dev")
         self.commit("store.py", self.CODE + "".join(f"row {n}\n" for n in range(18)))
-        self.setting(**{SMALL_AUDIT_LINES_KEY: self.LIMIT, SMALL_BATCH_KEY: SMALL_BATCH_AUDIT_MAX_TASKS})
+        self.setting(**{SMALL_AUDIT_LINES_KEY: self.LIMIT, SMALL_BATCH_KEY: self.TASKS})
         self.stage = Path(self.d, ".work/s")
         self.rows: list[tuple[str, str]] = []  # (agent, step) of every model session
 
@@ -261,8 +263,8 @@ class BlockedMergeTest(FlowStage, unittest.TestCase):
         self.check("pull request")
 
 
-class NewWorkTest(AuditStage, unittest.TestCase):
-    """New planned tasks in the log of a stage that had its audits: they are judged like the work of a new stage, not by the old record."""
+class NewWorkStage(AuditStage):
+    """A stage whose log goes on with new planned tasks after its audits."""
 
     CODE = PLAIN_CODE
     SKIPPED = False  # the lead skips the audit of the first round
@@ -279,26 +281,36 @@ class NewWorkTest(AuditStage, unittest.TestCase):
         self.to_merge()
         self.rows = []
 
-    def new_work(self, init=True):
-        """Seven planned tasks and their change of 3000 lines, after a new `stage-init` with INIT. -> the audits they get."""
+    def new_work(self, init=True, numbers=range(2, 9), text=RISKY_CALLS * 1500, documents=()):
+        """The planned tasks NUMBERS and their change TEXT, after a new `stage-init` with INIT. DOCUMENTS: those that change a document only.
+        -> the audits they get."""
         if init:
             self.plan("stage-init", "--stage", "s", "--goal", "g", "--flags", "no-docs no-index no-retro", "--archive")
             self.assertEqual(list(Path(self.d, ".work").glob("s-*")), [])  # its cleanup did not run: the folder and the log stay
-        for n in range(2, 9):
+        for n in numbers:
             if init:
                 self.plan("task", "--stage", "s", "--id", str(n), "--title", f"new {n}", "--paths", f"n{n}.py", "--test", "true", "--done", "y")
             else:
                 self.add_task(f"task-{n}", "new", "")
-        self.commit("new.py", "check_permission(user)\nrun(cmd, shell=True)\n" * 1500)
+        for n in documents:
+            (self.stage / "patches").mkdir(exist_ok=True)
+            change = f"diff --git a/d{n}.md b/d{n}.md\n--- a/d{n}.md\n+++ b/d{n}.md\n@@ -0,0 +1 @@\n+a\n"
+            (self.stage / f"patches/task-{n}.patch").write_text(change, encoding="utf-8")
+            self.commit(f"d{n}.md", "a\n")
+        self.commit("new.py", text)
         self.to_merge()
         return self.audits()
+
+
+class NewWorkTest(NewWorkStage, unittest.TestCase):
+    """New planned tasks are judged like the work of a new stage, not by the old record."""
 
     def test_a_small_stage_planned_again(self):
         self.first_round()
         self.assertEqual(self.new_work(), ["audit-sec"])
 
     def test_a_big_stage_without_security_planned_again(self):
-        self.setting(**{SMALL_AUDIT_LINES_KEY: 5})
+        self.setting(**{SMALL_BATCH_KEY: 0})
         self.first_round()
         self.assertEqual(self.new_work(), ["audit-sec"])
 
@@ -335,10 +347,64 @@ class NewWorkTest(AuditStage, unittest.TestCase):
         self.assertEqual(self.rows, before)
 
 
+class LittleNewWorkTest(NewWorkStage, unittest.TestCase):
+    """New work within both limits is not small after an audit: `audit-arch` stands as done, so no combined audit would judge it."""
+
+    LIMIT = 600
+    FEW = RISKY_CALLS * 100
+
+    def test_five_tasks_that_touch_security(self):
+        self.first_round()
+        self.assertEqual(self.new_work(numbers=range(2, 7), text=self.FEW), ["audit-sec"])
+
+    def test_two_code_tasks_and_four_of_documents(self):
+        self.first_round()
+        self.assertEqual(self.new_work(numbers=range(2, 8), text=self.FEW, documents=range(4, 8)), ["audit-sec"])
+
+    def test_after_a_first_round_that_was_not_small(self):
+        for n in range(2, 9):
+            self.add_task(f"task-{n}", "first", "")
+        self.commit("plain.py", "row\n" * 280)
+        self.first_round()
+        self.assertEqual(self.new_work(numbers=range(9, 14), text=self.FEW), ["audit-sec"])
+
+    def test_four_tasks_added_without_a_new_plan(self):
+        self.first_round()
+        self.assertEqual(self.new_work(init=False, numbers=range(2, 6), text=self.FEW), ["audit-sec"])
+
+    def test_plain_code_needs_no_security_audit(self):
+        self.first_round()
+        self.assertEqual(self.new_work(numbers=range(2, 7), text="row\n" * 200), [])
+
+
+class FewTasksManyLinesTest(AuditStage, unittest.TestCase):
+    """Three tasks with more lines than the limit get two auditors, also when nothing in the lines touches security."""
+
+    LIMIT, CODE = 600, PLAIN_CODE
+
+    def check(self, files, answers=None, fixes=()):
+        for n in (2, 3):
+            self.add_task(f"task-{n}", "more", "")
+        for name, lines in files.items():
+            self.commit(name, "row\n" * lines)
+        self.to_merge(answers)
+        self.assertEqual(self.audits(), sorted(["audit-arch", "audit-sec", *fixes]))
+
+    def test_plain_lines_and_a_fix_round(self):
+        self.plans = {"fix-plan-1": [("task-4", "total", "Answers: audit-arch/A1")]}
+        self.check({"plain.py": 700}, {"audit-arch": [WRONG]}, ["audit-arch-2"])
+
+    def test_the_lines_of_tests_count(self):
+        self.check({"code.py": 2, "test_code.py": 700})
+
+    def test_a_new_module(self):
+        self.check({"module.py": 768})
+
+
 class GrowthTest(AuditStage, unittest.TestCase):
     """A stage that is not small and has no security audit: a fix round that touches security brings it, as in a stage that had it from the start."""
 
-    LIMIT, CODE = 19, PLAIN_CODE
+    TASKS, CODE = 0, PLAIN_CODE
 
     def test_the_security_audit_starts_with_the_round_that_needs_it(self):
         self.plans = {"fix-plan-1": [("task-2", "total", "Answers: audit-arch/A1")]}
@@ -357,7 +423,7 @@ class GrowthTest(AuditStage, unittest.TestCase):
 
 
 class BigLandedTest(AuditStage, unittest.TestCase):
-    LIMIT, CODE = 5, PLAIN_CODE
+    TASKS, CODE = 0, PLAIN_CODE
 
     def test_the_branch_that_is_gone_brings_back_no_sec_audit(self):
         self.to_merge()

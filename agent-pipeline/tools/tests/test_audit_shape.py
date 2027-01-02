@@ -29,6 +29,7 @@ from pipeline.configuration import (
 )
 from pipeline.configuration.errors import ConfigError
 from pipeline.exam_tasks import files_in
+from pipeline.plan_files import times_replanned
 from pipeline.tasks import parse_tasks
 from pipeline.util import append_event, read_jsonl
 from tests.support.gitrepo import git
@@ -110,6 +111,14 @@ class SizeTest(ShapeStage):
                 got = self.shape()
                 self.assertEqual((got.tasks, got.lines, got.small, got.why), (tasks, lines, small, why))
 
+    def test_few_tasks_with_too_many_lines_always_have_a_security_audit(self):
+        self.change(new=601)  # plain lines
+        self.assertEqual((self.shape().small, self.shape().sec, self.shape().why), (False, True, "too many lines"))
+        while len(self.tasks) < 6:
+            self.task("code.txt")
+        self.evs = []
+        self.assertEqual((self.shape().small, self.shape().sec), (False, False))
+
     def test_a_task_limit_of_zero_turns_the_combined_audit_off(self):
         self.change(new=1)
         self.assertFalse(self.shape(small_batch_audit_max_tasks=0).small)
@@ -128,8 +137,8 @@ class SizeTest(ShapeStage):
         got = self.shape()
         self.assertEqual((got.small, got.sec, got.why), (False, True, "tasks changed code in the repo, its range shows none"))
 
-    def test_the_security_audit_runs_for_a_range_with_an_open_end(self):
-        for spec in ("...stage/s", "master..."):
+    def test_the_security_audit_runs_for_a_range_with_an_open_or_an_unknown_end(self):
+        for spec in ("...stage/s", "master...", "master...gone"):
             self.assertTrue(sec_needed_in(self.cfg, self.d, spec))
         self.assertFalse(sec_needed_in(self.cfg, self.d, "master...stage/s"))
 
@@ -323,6 +332,14 @@ class ReplannedPhaseTest(FeatureStage):
         self.assertFalse(Path(self.d, ".work/F/phases/01-a/orch.jsonl").exists())  # a stage that never ran has no log
         got = self.phase("code", "code")
         self.assertEqual((got.small, got.planned), (False, ("F/phases/01-a#1/task-1", "F/phases/01-a#1/task-2")))
+
+    def test_only_a_folder_that_was_moved_aside_counts(self):
+        for name in ("01-a-foo", "01-a-20270101-120000-old", "01-ab-20270101-120000"):
+            Path(self.d, ".work/F/phases", name).mkdir()
+        self.assertEqual(times_replanned(f"{self.d}/.work/F/phases/01-a"), 0)
+        self.assertEqual(self.phase("code").planned, ("F/phases/01-a/task-1",))
+        Path(self.d, ".work/F/phases/01-a-20270101-120000").mkdir()
+        self.assertEqual(times_replanned(f"{self.d}/.work/F/phases/01-a/"), 1)
 
 
 class SettingsTest(ShapeStage):
@@ -598,12 +615,30 @@ class RecordTest(ShapeStage):
         self.grow(self.RISKY * 700)
         self.assertEqual((self.shape(), len(self.evs)), (first, 2))
 
-    def test_a_small_stage_with_little_new_work_keeps_its_one_audit(self):
+    def test_little_new_work_after_an_audit_or_its_skip_is_not_small(self):
+        starts = ({"ev": "dispatch", "task": "audit-arch", "role": "arch-auditor"}, {"ev": "skip", "task": "audit-arch"})
         self.change(new=1)
-        self.audited()
+        for start in starts:
+            for again in ([], [{"ev": EV_PLANNED}]):
+                for text, sec in ((self.PLAIN, False), (self.RISKY, True)):
+                    with self.subTest(start=start["ev"], again=bool(again), sec=sec):
+                        self.evs = []
+                        del self.tasks[1:]
+                        self.grow(self.PLAIN)
+                        self.assertTrue(self.shape().small)
+                        self.evs += [start, *again]
+                        self.task("code.txt")
+                        self.grow(text)
+                        for _ in range(2):  # the second answer comes from the record of the first
+                            got = self.shape()
+                            self.assertEqual((got.small, got.sec, got.tasks, got.why), (False, sec, 2, audit_shape.AUDITED))
+
+    def test_a_stage_planned_again_before_any_audit_can_be_small(self):
+        self.change(new=1)
+        self.shape()
+        self.evs.append({"ev": EV_PLANNED})
         self.task("code.txt")
-        self.change(more=1)
-        self.assertEqual((self.shape().small, self.shape().sec, self.shape().tasks), (True, False, 2))
+        self.assertTrue(self.shape().small)
 
     def test_new_work_that_touches_security_adds_the_audit_of_a_stage_that_is_not_small(self):
         self.big()
@@ -621,17 +656,16 @@ class RecordTest(ShapeStage):
 
     def test_new_work_takes_no_audit_away(self):
         self.change(new=1)
-        limit = {SMALL_AUDIT_LINES_KEY: 0}
         for sec in (True, False):
-            with self.subTest(sec=sec), mock.patch.object(audit_shape, "sec_audit_needed", return_value=sec):
+            with self.subTest(sec=sec):
                 self.evs = []
-                self.assertEqual((self.shape(**limit).small, self.shape(**limit).sec), (False, sec))
+                with mock.patch.object(audit_shape, "sec_audit_needed", return_value=sec):
+                    got = self.shape(**{SMALL_BATCH_KEY: 0})
+                self.assertEqual((got.small, got.sec), (False, sec))
                 self.evs.append({"ev": "dispatch", "task": "audit-arch", "role": "arch-auditor"})
                 self.task("code.txt")
-                self.assertEqual((self.shape().small, self.shape().sec, self.shape().why), (False, sec, "too many lines"))
-                self.task("code.txt")
-                with mock.patch.object(audit_shape, "sec_audit_needed", return_value=False):
-                    self.assertEqual((self.shape(**limit).small, self.shape(**limit).sec), (False, sec))
+                got = self.shape()
+                self.assertEqual((got.small, got.sec, got.why), (False, sec, audit_shape.AUDITED))
 
     def test_a_later_round_that_touches_security_gets_its_audit_in_a_stage_that_is_not_small(self):
         first = self.big()
