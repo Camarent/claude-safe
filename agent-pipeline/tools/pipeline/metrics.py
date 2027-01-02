@@ -16,6 +16,7 @@ from .configuration import (
     SESS_FALLBACK_COST,
     SESS_LOST,
     SESS_LP_CALLS,
+    SESS_PROVIDER_SKIPPED,
     SESS_SEARCH_CALLS,
     SESS_TASK_TYPE,
     SESS_TURN_CAP,
@@ -139,6 +140,8 @@ def _add_session_fields(rec, u) -> None:
 def _add_vibe_fields(rec, u) -> None:
     """Add the vibe metrics: on the claude row that reran a failed vibe run, why that run failed (kind, error text, seconds); on a vibe row, its kill cap, its stop reason and its refused-call count.
     Each field is absent when its source is empty, so old readers and claude rows are unchanged."""
+    if u.get(SESS_PROVIDER_SKIPPED):
+        rec[SESS_PROVIDER_SKIPPED] = str(u[SESS_PROVIDER_SKIPPED])  # the session went to claude at once: that provider was at its usage limit
     if u.get("vibe_failure_kind"):
         rec[SESS_VIBE_FAILURE_KIND] = str(u["vibe_failure_kind"])
         rec[SESS_VIBE_FAILURE_ERROR] = str(u.get("vibe_failure_error") or "")[:VIBE_ERROR_KEEP]

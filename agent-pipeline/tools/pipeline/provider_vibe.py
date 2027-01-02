@@ -25,7 +25,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 
 from . import gitx, prices, vibe_guard, vibe_log, vibe_sign_in
-from .agent_sandbox import Box, Start, output_files, starter, unboxed
+from .agent_sandbox import Box, Start, output_files, report_files, starter, unboxed
 from .configuration import (
     BRIEF_TURNS_RE,
     ENV_AGENT_KIND,
@@ -47,6 +47,8 @@ from .configuration import (
     VIBE_RETRIES,
     VIBE_TIME_CAP_S,
     VIBE_TURN_CAP_MARK,
+    VIBE_USAGE_LIMIT_MARK,
+    VIBE_USAGE_LIMIT_RE,
 )
 from .configuration.handoff import TASK_TEXT_MARK
 from .configuration.vibe_sign_in import SIGN_IN_ENV, SIGN_IN_FAILED_MARK, SIGN_IN_UNBOXED
@@ -59,9 +61,11 @@ PROMPT_FILE_NAME = "prompt.txt"  # the prompt file of one run, inside its temp o
 TIME_LIMIT_EXIT = 3  # vibe exit code of a session that hit its time limit
 TRANSIENT_RE = re.compile(r"\b(429|5\d\d)\b|rate.?limit|network|connection (?:reset|refused|error|aborted|dropped)", re.IGNORECASE)
 LP_CALL_RE = re.compile(r"^\s*lp\s+(?:nav|find)\b")
+USAGE_LIMIT = "usage_limit"  # the failure kind of a plan that is used up: provider_pause.py skips the provider for a while
 FAIL_KIND_PREFIXES = (  # (error text prefix, failure kind): the first match names why a clean failure failed; see failure_kind
     (VIBE_BLOCKED_MARK, "blocked"),
     (VIBE_TURN_CAP_MARK, VIBE_FAILURE_TURN_CAP),
+    (VIBE_USAGE_LIMIT_MARK, USAGE_LIMIT),
     ("vibe config:", "config"),
     (SIGN_IN_FAILED_MARK, "sign_in"),
     ("vibe timed out", "cap_timeout"),
@@ -171,12 +175,22 @@ def _run_once(cmd, route, prompt, cwd, timeout, env, grants, started=unboxed):
             err = f"vibe did not start: {e}"
         except RuntimeError as e:  # the sandbox could not be built, or the session left a branch that is not taken over
             rc, err = None, f"vibe sandbox: {e}"
-        return {"rc": rc, "err": err, "export": with_journal(_read_export(outdir), journal), "seconds": round(time.monotonic() - start, 3)}
+        # before anything is cut: a token cut in two has no form to find
+        err, journal, export = vibe_sign_in.redacted((err, journal, _read_export(outdir)))
+        return {"rc": rc, "err": err, "export": with_journal(export, journal), "seconds": round(time.monotonic() - start, 3)}
+
+
+def _usage_limit(res) -> str:
+    """-> the error of a run that ended because the usage of the plan is used up (VIBE_USAGE_LIMIT_RE), "" for any other. Vibe ends such a run with
+    a non-zero exit code and the text on stderr."""
+    ended = res["rc"] not in (None, 0, TIME_LIMIT_EXIT) or (res["rc"] == 0 and not (res["export"] or {}).get("result"))
+    found = re.search(VIBE_USAGE_LIMIT_RE, res["err"], re.IGNORECASE) if ended else None
+    return f"{VIBE_USAGE_LIMIT_MARK} {res['err'][max(found.start() - ERROR_MAX // 2, 0) :][:ERROR_MAX].strip()}" if found else ""
 
 
 def _is_transient(res):
-    """True for a failure a retry may fix: a non-time-limit exit whose stderr names HTTP 429, a 5xx or a network drop."""
-    return res["rc"] not in (None, 0, TIME_LIMIT_EXIT) and bool(TRANSIENT_RE.search(res["err"]))
+    """True for a failure a retry may fix: a non-time-limit exit whose stderr names HTTP 429, a 5xx or a network drop, and no used-up plan."""
+    return not _usage_limit(res) and res["rc"] not in (None, 0, TIME_LIMIT_EXIT) and bool(TRANSIENT_RE.search(res["err"]))
 
 
 def failure_kind(error) -> str:
@@ -252,6 +266,8 @@ def _failed_run(route, res, retries, shape):
     """The clean-failure _result for a last attempt RES that produced no export (transient, crash, no export), else None."""
     seconds, rc, export = res["seconds"], res["rc"], res["export"]
     err = res["err"][:ERROR_MAX]
+    if limit := _usage_limit(res):
+        return _result(route, {}, seconds, limit, True, "", shape)
     if _is_transient(res):
         return _result(route, {}, seconds, f"vibe transient failure after {retries} retries: {err}", True, "", shape)
     if rc is None or rc not in (0, TIME_LIMIT_EXIT):
@@ -397,9 +413,10 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
     shape, read_dirs = opts.shape, opts.read_dirs
     cmd = tuple(opts.vibe_cmd) if opts.vibe_cmd is not None else tuple(VIBE_CMD.split())
     home = os.path.expanduser("~")
-    signed_in = opts.sign_in is not None and vibe_sign_in.uses_sign_in(home)
-    if signed_in and opts.sandbox is None:  # the refresh token in the home folder would be open to it
+    signed_in = vibe_sign_in.uses_sign_in(home)
+    if signed_in and opts.sandbox is None:  # the refresh token in the home folder would be open to it, whoever calls
         return _result(route, {}, 0.0, f"{SIGN_IN_FAILED_MARK} {SIGN_IN_UNBOXED}", True, "", shape)
+    signed_in = signed_in and opts.sign_in is not None
     try:
         config = _confine_for(cwd, home, env_extra, read_dirs, opts.sandbox is not None, signed_in)
     except (OSError, ValueError) as e:
@@ -407,7 +424,8 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
     session_home = os.path.dirname(config)  # the private Vibe home of this run: config, hooks and the logs of the hooks
     env = {**_vibe_env(), vibe_guard.VIBE_HOME_ENV: session_home, **(SIGN_IN_ENV if signed_in else {}), **(env_extra or {})}
     reads = (read_dirs, vibe_guard.read_only_files(session_home, home, signed_in))
-    started = starter(opts.sandbox, cmd, cwd, {**opts.environ, **env}, home, reads, (session_home, vibe_log.HOOK_LOGS), PROVIDER_API_HOSTS[VIBE_PROVIDER])
+    own, hosts = (session_home, vibe_log.HOOK_LOGS), PROVIDER_API_HOSTS[VIBE_PROVIDER]
+    started = starter(opts.sandbox, cmd, cwd, {**opts.environ, **env}, home, reads, own, hosts)
     attempt_for = functools.partial(_attempt_for, cmd, route, cwd, env, _grants(agent_tools, read_dirs), started, env_extra)
     try:
         with opts.sign_in(cmd, home, session_home) if opts.sign_in and signed_in else contextlib.nullcontext() as token:
@@ -425,14 +443,14 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
 
 def _attempt_for(cmd, route, cwd, env, grants, started, env_extra, text):
     """-> the function that runs one vibe process with the prompt TEXT for at most the seconds it is given.
-    No token stays in the report and the listed outputs it wrote."""
+    No token stays in the reports and the listed outputs it wrote; what the sandbox brings out is clean already (agent_sandbox)."""
 
     def attempt(seconds):
         drop_inputs(env_extra)
         try:
             return _run_once(cmd, route, text, cwd, seconds, env=env, grants=grants, started=started)
         finally:
-            for path in ((env_extra or {}).get(ENV_REPORT_FILE, ""), *output_files(env_extra)):
+            for path in (*report_files(env_extra), *output_files(env_extra)):
                 vibe_sign_in.redact_file(path)
 
     return attempt

@@ -11,6 +11,7 @@ from pipeline import claude
 from pipeline import provider_vibe as pv
 from pipeline.configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, MISTRAL_LARGE, VIBE_NO_VERDICT_NOTE
 from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.vibe_home import without_sign_in
 
 ROUTE = {"model": MISTRAL_LARGE, "max_turns": 40, "time_limit": 900}
 AGENT_TOOLS = ("Read", "Edit", "Bash", "Task")
@@ -44,6 +45,7 @@ with open(target, "w", encoding="utf-8") as f:
 
 class NoVerdictRetryTests(unittest.TestCase):
     def setUp(self):
+        without_sign_in(self)
         self.tmp = tracked_mkdtemp(prefix="pv-nv-test-")
         self.log = os.path.join(self.tmp, "calls.jsonl")
         self.counter = os.path.join(self.tmp, "counter.txt")

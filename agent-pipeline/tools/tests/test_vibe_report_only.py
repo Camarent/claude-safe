@@ -23,6 +23,7 @@ from pipeline.configuration import (
     VIBE_TIME_CAP_S,
 )
 from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.vibe_home import without_sign_in
 
 
 class NoteTextTest(unittest.TestCase):
@@ -72,6 +73,7 @@ def git(repo, *args):
 
 class ReportOnlyRerunTests(unittest.TestCase):
     def setUp(self):
+        without_sign_in(self)
         self.tmp = tracked_mkdtemp(prefix="pv-ro-test-")
         self.log = os.path.join(self.tmp, "calls.jsonl")
         self.counter = os.path.join(self.tmp, "counter.txt")

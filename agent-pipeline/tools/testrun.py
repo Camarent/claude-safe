@@ -24,6 +24,7 @@ from pipeline import (
     dev_gate_audit,
     file_commands,
     gate_artifacts,
+    gate_hide,
     gate_paths,
     gate_record,
     gate_secrets,
@@ -201,7 +202,7 @@ def job_base(cwd, d, stage):
 def gate_findings(cwd, d, stage):
     """Secret scan and path-dependent asserts of the task diff in cwd, against the job base -> finding lines and scanner note lines."""
     base = job_base(cwd, d, stage)
-    return gate_secrets.scan_diff(cwd, base) + gate_paths.path_dependent_tests(cwd, base)
+    return gate_secrets.scan_diff(cwd, base, strict=gitx.session_worked(cwd)) + gate_paths.path_dependent_tests(cwd, base)
 
 
 class _FileRun(NamedTuple):
@@ -242,6 +243,12 @@ def _gate(cwd, d, stage, scan):
         return [], [f"gate scan could not run: {e}"]
     notes = [x for x in lines if x.startswith(SCAN_NOTE_PREFIXES)]
     return [x for x in lines if not x.startswith(SCAN_NOTE_PREFIXES)], notes
+
+
+def _scanned(cwd, d, stage, scan):
+    """-> ((verdict, note) that ends the task or None, note lines) of _gate."""
+    findings, notes = _gate(cwd, d, stage, scan)
+    return gate_secrets.refusal(findings, notes, bool(notes) and gitx.session_worked(cwd)), notes
 
 
 def _affected_files(text, cwd="."):
@@ -309,18 +316,19 @@ def _kill_group(pgid):
 
 
 def _run_group(argv, **kw):
-    """subprocess.run stand-in (keywords cwd, capture_output, text, errors, timeout): the command leads its own process group. A timeout or any interruption kills the group, reaps and re-raises; a normal exit kills the group too, so a stray child dies."""
+    """subprocess.run stand-in (keywords cwd, capture_output, text, errors, timeout): the command sees no sign-in folder, its output is masked (gate_hide), and it leads its own process group. A timeout or any interruption kills the group, reaps and re-raises; a normal exit kills the group too, so a stray child dies."""
     pipe = subprocess.PIPE if kw.pop("capture_output", False) else None
     timeout = kw.pop("timeout", None)
     env, started = kw.pop("env", None) or slow_suite.child_env(), time.monotonic()  # this runner writes the slow-pass row itself
-    with subprocess.Popen(argv, stdout=pipe, stderr=pipe, start_new_session=True, env=env, **kw) as proc:
+    with subprocess.Popen(gate_hide.words(argv, kw.get("cwd"), env), stdout=pipe, stderr=pipe, start_new_session=True, env=env, **kw) as proc:
+        proc.args = argv  # the error of a timeout names the Test line
         try:
             out, err = proc.communicate(timeout=timeout)
         finally:
             _kill_group(proc.pid)
     if proc.returncode == 0:
         slow_suite.note_step_pass(kw.get("cwd") or os.getcwd(), time.monotonic() - started)
-    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+    return subprocess.CompletedProcess(argv, proc.returncode, gate_hide.masked(out), gate_hide.masked(err))
 
 
 def _red_with_artifacts(red, cwd, d, stage, task, started, cfg):
@@ -341,6 +349,8 @@ def run(stage, task, d, runner=_run_group, scan=gate_findings, diff_fn=worktree_
         return refused
     cwd = workdir(d, stage, task)
     if not test_lines(text) and not lead_lines(text):  # nothing to verify the task with; its changed tests still run or are listed
+        if cwd and gitx.session_worked(cwd) and (refused := _scanned(cwd, d, stage, scan)[0]):
+            return refused
         red, notes = _extra_checks(cwd, d, stage, task, text, _FileRun(runner, slots_of(text, project(d)), _tree(cwd), [])) if cwd else (None, [])
         return red or (DONE, "\n".join([NO_TEST_NOTE, *notes]))
     if cwd is None:
@@ -372,9 +382,9 @@ def _run_lines(cwd, d, stage, task, text, runner, scan, diff_fn):
     cmds, leads = test_lines(text), lead_lines(text)
     cfg = project(d)
     slots = slots_of(text, cfg)
-    findings, gate_notes = _gate(cwd, d, stage, scan)
-    if findings:
-        return FAIL, "\n".join(["secret or path gate: findings in the task diff", *findings])
+    refused, gate_notes = _scanned(cwd, d, stage, scan)
+    if refused:
+        return refused
     tree = _tree(cwd)  # taken once, before any line runs: each line is keyed on the tree the dev left
     started = time.time()  # the gate artifacts are the files the Test lines write in the job worktree from here on
     red, skipped = _run_cmds(cwd, cmds, tree, runner, slots, cfg.get(TEST_ENV_KEY) or {})
@@ -463,7 +473,7 @@ def main(argv=None):
         print("repair done: worktree_setup reran")
         return 0
     v, note = run(a.stage, a.task, os.path.abspath(a.dir))
-    print(f"VERDICT: {v}\n{note}")
+    print("\n".join(filter(None, (f"VERDICT: {v}\n{note}", gate_hide.note()))))
     return 0
 
 

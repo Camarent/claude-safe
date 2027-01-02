@@ -7,6 +7,7 @@ Candidates: the backticked model ids on the doc line that names them (CANDIDATE_
 A candidate named on a line marked `DROPPED:` (not `none`) is skipped and never invoked.
 Per model and case it records gate pass, reviewer verdict, tokens, cost (priced from the token counts), time, steps, denied or failed tool calls and files read.
 A failed or slow run gets a cause from the journal: `setup` (denied call, command not run, missing file or rule, wrong working directory) or `model`.
+It starts vibe without a sandbox, so it refuses to run beside a browser sign-in, which the models could read: it is for a host with an API key.
 Timeouts, the slow threshold and the vibe command come from pipeline.configuration (VIBE_BAKEOFF_*, VIBE_CMD).
 """
 
@@ -24,6 +25,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
 # agent-pipeline/tools is on sys.path (set above): the import below must follow it
 from pipeline.configuration import VIBE_BAKEOFF_PRICES, VIBE_BAKEOFF_SLOW_S, VIBE_BAKEOFF_TIMEOUT_S, VIBE_CMD
+from pipeline.configuration.vibe_sign_in import SIGN_IN_UNBOXED
+from pipeline.vibe_sign_in import uses_sign_in
 
 # the doc line that names the candidate model ids; backticked ids on any other line are not candidates
 CANDIDATE_LINE = "Account limits:"
@@ -116,7 +119,10 @@ def read_journal(outdir):
 
 
 def run_case(model, case_name, prompt, repo, vibe_cmd=None, slow_s=None, timeout=None):
-    """One vibe run for model and case; the output dir is removed when the run ends. A malformed export counts as a failed run."""
+    """One vibe run for model and case; the output dir is removed when the run ends. A malformed export counts as a failed run.
+    ValueError, and no run, on a host whose Vibe is signed in by browser."""
+    if uses_sign_in(os.path.expanduser("~")):
+        raise ValueError(SIGN_IN_UNBOXED)
     if vibe_cmd is None:
         vibe_cmd = tuple(VIBE_CMD.split())
     if timeout is None:
@@ -201,7 +207,11 @@ def main(argv=None):
         return 2
     with open(a.doc, encoding="utf-8") as f:
         doc_text = f.read()
-    results = bakeoff(doc_text, a.repo, vibe_cmd, a.slow)
+    try:
+        results = bakeoff(doc_text, a.repo, vibe_cmd, a.slow)
+    except ValueError as e:
+        print(f"vibe_bakeoff: {e}", file=sys.stderr)
+        return 2
     print(table(results))
     return 0
 

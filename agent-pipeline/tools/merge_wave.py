@@ -140,7 +140,7 @@ def _task_red(run, results, env, lines) -> dict[str, bool]:
     if not red:
         return {}
     started = CLOCK()
-    runner, groups = run.runner or final_check.run_group, final_check.gate_groups(run.cfg, merge=True)
+    runner, groups = run.runner or final_check.run_gate, final_check.gate_groups(run.cfg, merge=True)
 
     def run_in(root, cmds):
         done = final_check.run_all(cmds, root, {**env, ENV_QRUN_NO_RECORD: "1"}, runner=runner, groups=groups)

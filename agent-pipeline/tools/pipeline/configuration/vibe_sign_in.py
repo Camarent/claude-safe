@@ -12,8 +12,15 @@ SIGN_IN_RETRY_S = 30  # seconds between two tries to renew
 SIGN_IN_WRITER = "vibe_token_writer.py"  # the program that renews and writes the token, run with the Python of Vibe
 SIGN_IN_WRITER_TIMEOUT_S = 180  # above every time limit of Vibe's own refresh: a kill between the exchange and the save would sign the user out
 SIGN_IN_JOIN_S = 5  # most seconds the end of a session waits for a renewal that runs
+SIGN_IN_TURN = ".cache/cs-pipeline/vibe-renewal"  # below the home folder: only the writer that holds a lock on this file renews, on the whole host
+SIGN_IN_TURN_WAIT_S = 240  # most seconds to wait for that lock; above SIGN_IN_WRITER_TIMEOUT_S, so no writer starts while another may still exchange
+SIGN_IN_TURN_POLL_S = 0.2  # seconds between two looks at it
+SIGN_IN_READ_LOCK_FORM = ".{name}.lock"  # file beside a token file that Vibe locks while it reads it; the writer holds it while it writes
+SIGN_IN_READ_LOCK_WAIT_S = 5  # most seconds the writer waits for it: a session that keeps it harms only itself
+ENV_SIGN_IN_HOME = "PIPELINE_VIBE_HOME"  # env of the driver: another Vibe home with a sign-in of its own for the pipeline; unset: the home of the user
 SIGN_IN_FAILED_MARK = "vibe sign-in:"  # the first words of the error of a run that had no valid token
 SIGN_IN_UNBOXED = "a session outside the sandbox could read the whole sign-in"  # why such a session does not start
-SIGN_IN_ADVICE = "run `vibe` once on this host and sign in"
-SIGN_IN_JWT_RE = r"eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}"  # the form of an ID token; none leaves a session in its result or report
+SIGN_IN_ADVICE = "on this host run `{home}VIBE_TOKEN_STORE=file vibe --setup` and sign in"  # also right for a sign-in in the keyring
+SIGN_IN_ADVICE_HOME = "VIBE_HOME={folder} "  # its {home} when ENV_SIGN_IN_HOME is set
+SIGN_IN_JWT_RE = r"eyJ[\w-]{8,}(?:\.[\w-]*){0,2}"  # an ID token, or the first part of one that was cut: its second part holds the name and the email
 SIGN_IN_REDACTED = "[token removed]"

@@ -44,8 +44,8 @@ ORIGIN_SEPARATOR = "@"  # an origin is `project@batch`, or the bare project when
 REMOVED = "[removed]"
 NO_REASON = "no reason recorded"
 SEE_LOG = "see the batch log."  # shown for a failure or reason with no sentence that fits
-SECRET_PATTERNS = (  # what never reaches a message: URLs, bot tokens, bearer values, named secrets and long opaque keys
-    re.compile(r"\b[a-z][a-z0-9+.-]{0,31}://[^\s'\"<>]*[^\s'\"<>.,;:)]", re.IGNORECASE),
+URL_RE = re.compile(r"\b[a-z][a-z0-9+.-]{0,31}://[^\s'\"<>]*[^\s'\"<>.,;:)]", re.IGNORECASE)
+CREDENTIAL_PATTERNS = (  # bot tokens, bearer values, named secrets and long opaque keys
     re.compile(r"\b\d{6,}:[A-Za-z0-9_-]{30,}"),
     re.compile(r"(?<=\bbearer )[A-Za-z0-9._~+/=-]+", re.IGNORECASE),
     re.compile(r"\bauthorization:\s*basic\s+[A-Za-z0-9+/=._~-]+", re.IGNORECASE),
@@ -54,6 +54,7 @@ SECRET_PATTERNS = (  # what never reaches a message: URLs, bot tokens, bearer va
     re.compile(r"(?<![A-Za-z0-9_-])AKIA[0-9A-Z]{16}(?![A-Za-z0-9_-])"),  # AWS access key id
     re.compile(r"(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}"),  # Google API key
 )
+SECRET_PATTERNS = (URL_RE, *CREDENTIAL_PATTERNS)  # what never reaches a message
 
 
 @dataclass(frozen=True, slots=True)

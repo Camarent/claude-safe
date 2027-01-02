@@ -2,8 +2,10 @@
 Every token here is made up, the Vibe of the tests is a stand-in, and no test renews anything: the writer is passed in."""
 
 import contextlib
+import fcntl
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -18,13 +20,24 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import agent_sandbox, claude, provider_vibe, routed_session, sandbox_host, vibe_guard, vibe_log, vibe_sign_in
 from pipeline import vibe_token_writer as writer_mod
-from pipeline.configuration import ENV_OUTPUT_FILES, ENV_REPORT_FILE, ENV_SCRATCH_DIR, VIBE_PROVIDER
-from pipeline.configuration.vibe_sign_in import SIGN_IN_ENTRY, SIGN_IN_FILE_BYTES, SIGN_IN_REDACTED, SIGN_IN_TOKENS
+from pipeline.configuration import (
+    ENV_OUTPUT_FILES,
+    ENV_PLAN_FOLDER,
+    ENV_REPORT_FILE,
+    ENV_REPORT_FILES,
+    ENV_SCRATCH_DIR,
+    TASKS_FILE,
+    VIBE_PROVIDER,
+    report_input_path,
+)
+from pipeline.configuration.vibe_sign_in import ENV_SIGN_IN_HOME, SIGN_IN_ENTRY, SIGN_IN_FILE_BYTES, SIGN_IN_REDACTED, SIGN_IN_TOKENS, SIGN_IN_TURN
 from tests.support.sandbox_tree import SESSION_ENV, TreeCase
 from tests.support.tmpdirs import tracked_mkdtemp
 
 ID_TOKEN = ".".join(("eyJ" + "a" * 20, "eyJ" + "b" * 30, "c" * 40))  # the form of a token, no token
 REFRESH, ACCESS = ("-".join((name, "secret", "fake")) for name in ("refresh", "access"))  # joined here: a search for them never finds this file
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ADVICE = "VIBE_TOKEN_STORE=file vibe --setup"
 ROUTE = {"provider": VIBE_PROVIDER, "model": "m", "max_turns": 3, "time_limit": 9}
 
 
@@ -79,12 +92,93 @@ class ChoiceTest(unittest.TestCase):
         (vibe / SIGN_IN_TOKENS).unlink()
         self.assertFalse(vibe_sign_in.uses_sign_in(home))
 
+    def test_a_host_can_name_a_sign_in_of_its_own_for_the_pipeline(self):
+        home, own = tracked_mkdtemp(), tracked_mkdtemp()
+        with mock.patch.dict(os.environ, {ENV_SIGN_IN_HOME: own}):
+            self.assertTrue(vibe_sign_in.uses_sign_in(home), "also while it holds none: the error then says what to do")
+            self.assertIn(f"`VIBE_HOME={own} {ADVICE}`", vibe_sign_in.failure("x"))
+        self.assertIn(f"`{ADVICE}`", vibe_sign_in.failure("x"))
+
+
+# writes two tokens in turn over the file in argv, until its stdin closes; then it prints how often
+HAMMER = """
+import json, select, sys
+sys.path.insert(0, sys.argv[1])
+from pipeline import vibe_token_writer as w
+texts = [json.dumps({"n": c * k}).encode().ljust(8192) for c, k in (("a", 7000), ("b", 300))]
+n = 0
+while not select.select([sys.stdin], [], [], 0)[0]:
+    with w.read_lock(sys.argv[3], 30):
+        w.write(sys.argv[2], texts[n % 2])
+    n += 1
+print(n)
+"""
+
 
 class WriterTest(unittest.TestCase):
     def setUp(self):
-        self.place = os.path.join(tracked_mkdtemp(), "t.json")
+        folder = tracked_mkdtemp()
+        self.place, self.lock = os.path.join(folder, "t.json"), os.path.join(folder, ".t.json.lock")
         Path(self.place).touch(mode=0o600)
-        self.request = {"place": self.place, "entry": SIGN_IN_ENTRY, "size": SIGN_IN_FILE_BYTES, "min_life_s": 300}
+        self.store = signed_in(folder) / SIGN_IN_TOKENS
+        self.request = {
+            "place": self.place,
+            "entry": SIGN_IN_ENTRY,
+            "size": SIGN_IN_FILE_BYTES,
+            "min_life_s": 300,
+            "store": str(self.store),
+            "read_lock": self.lock,
+            "read_lock_wait_s": 0.1,
+        }
+
+    def test_a_reader_that_locks_as_vibe_does_never_sees_half_of_two_tokens(self):
+        writer_mod.write(self.place, json.dumps({"n": "a"}).encode().ljust(8192))
+        pipe = subprocess.PIPE
+        whole = {"a", "a" * 7000, "b" * 300}
+        with subprocess.Popen([sys.executable, "-I", "-c", HAMMER, TOOLS, self.place, self.lock], stdin=pipe, stdout=pipe, text=True) as proc:
+            for _ in range(50_000):
+                with open(self.lock, "a", encoding="utf-8") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    with open(self.place, "rb") as f:
+                        text = f.read()
+                self.assertIn(json.loads(text)["n"], whole)
+            writes = int(proc.communicate("")[0])
+        self.assertGreater(writes, 20)
+
+    def test_the_token_is_written_under_the_lock_of_the_reader(self):
+        def write(_place, _text):
+            with open(self.lock, encoding="utf-8") as f, self.assertRaises(BlockingIOError):
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        with mock.patch.object(writer_mod, "write", side_effect=write) as written:
+            self.assertIn("expires_at", writer_mod.answer(self.request, self.service(900)))
+        written.assert_called_once()
+
+    def test_a_session_that_keeps_the_lock_or_puts_a_link_there_stops_no_write(self):
+        def held():
+            with open(self.lock, "w", encoding="utf-8") as f:
+                fcntl.flock(f, fcntl.LOCK_EX)
+                return writer_mod.answer(self.request, self.service(900))
+
+        self.assertIn("expires_at", held())
+        os.remove(self.lock)
+        os.symlink(os.path.join(os.path.dirname(self.place), "other"), self.lock)
+        self.assertIn("expires_at", writer_mod.answer(self.request, self.service(900)))
+        self.assertFalse(os.path.exists(self.lock), "the link is not followed")
+
+    def test_a_sign_in_that_is_not_in_the_file_is_named_and_nothing_is_renewed(self):
+        fallback = json.dumps({"version": 1, "entries": {f"{SIGN_IN_ENTRY}:fallback": "x"}})
+        for text, why in (
+            (fallback, "fallback of the keyring"),
+            ('{"entries": {}}', "holds no sign-in"),
+            ("{", "cannot be read"),
+            (None, "keyring of the system"),
+        ):
+            self.store.unlink(missing_ok=True)
+            if text is not None:
+                self.store.write_text(text)
+            self.assertIn(why, writer_mod.answer(self.request, self.service(900))["error"])
+            self.assertEqual(self.asked, [])
 
     def service(self, *lives):
         """-> Vibe's OidcService with a token of each life in turn; asked records the calls."""
@@ -107,6 +201,7 @@ class WriterTest(unittest.TestCase):
         self.assertEqual((kept["id_token"], kept["refresh_token"], kept["access_token"]), (ID_TOKEN, None, ""))
         self.assertEqual(kept["expires_at"], kept["id_token_expires_at"], "the life of the ID token, not the longer one of the access token")
         self.assertEqual(list(found), ["expires_at"])
+        self.assertFalse({"session_id", "nonce"} & set(kept), "the session needs neither")
         self.assertEqual(len(text), SIGN_IN_FILE_BYTES)
 
     def test_a_token_is_renewed_only_when_little_life_is_left(self):
@@ -155,6 +250,10 @@ class WriteTokenTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tracked_mkdtemp())
         self.place = str(self.tmp / "t.json")
+        Path(self.place).touch()
+        home = mock.patch.dict(os.environ, {"HOME": str(self.tmp)})
+        home.start()
+        self.addCleanup(home.stop)
 
     def vibe(self, python):
         program = self.tmp / "vibe"
@@ -175,8 +274,36 @@ class WriteTokenTest(unittest.TestCase):
         self.assertEqual((self.tmp / "argv").read_text().split(), ["-I", writer_mod.__file__])
         env = (self.tmp / "env").read_text()
         self.assertIn("VIBE_TOKEN_STORE=file", env)
+        self.assertIn(f"VIBE_HOME={self.tmp}/.vibe\n", env)
         self.assertNotIn("GH_TOKEN", env)
-        self.assertEqual(json.loads((self.tmp / "stdin").read_text())["place"], self.place)
+        request = json.loads((self.tmp / "stdin").read_text())
+        self.assertEqual((request["place"], request["store"]), (self.place, f"{self.tmp}/.vibe/{SIGN_IN_TOKENS}"))
+        self.assertEqual(request["read_lock"], f"{self.tmp}/.t.json.lock")
+        with mock.patch.dict(os.environ, {ENV_SIGN_IN_HOME: str(self.tmp / "own")}):
+            vibe_sign_in.write_token(cmd, self.place)
+        self.assertIn(f"VIBE_HOME={self.tmp}/own\n", (self.tmp / "env").read_text())
+        self.assertEqual(json.loads((self.tmp / "stdin").read_text())["store"], f"{self.tmp}/own/{SIGN_IN_TOKENS}")
+
+    def test_an_error_of_the_writer_loses_its_token(self):
+        with self.assertRaises(vibe_sign_in.SignInError) as caught:
+            vibe_sign_in.write_token(self.fake_python(json.dumps({"error": f"bad {ID_TOKEN}"})), self.place)
+        self.assertEqual(str(caught.exception), f"bad {SIGN_IN_REDACTED}")
+
+    def test_one_writer_at_a_time_on_the_host_and_none_for_a_session_that_ended(self):
+        log = self.tmp / "log"
+        python = self.tmp / "python-fake"
+        python.write_text(f"#!/bin/sh\ncat > /dev/null\necho start >> {log}\nsleep 0.1\necho end >> {log}\necho '{{\"expires_at\": 1}}'\n")
+        python.chmod(0o755)
+        cmd = self.vibe(python)
+        threads = [threading.Thread(target=vibe_sign_in.write_token, args=(cmd, self.place)) for _ in range(3)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(log.read_text().split(), ["start", "end"] * 3)
+        with self.assertRaisesRegex(vibe_sign_in.SignInError, "has ended"):
+            vibe_sign_in.write_token(cmd, f"{self.place}.gone")
+        self.assertEqual(log.read_text().count("start"), 3)
 
     def test_every_failure_of_the_writer_is_a_sign_in_error(self):
         cases = {'{"error": "re-login required"}': "re-login required", "": "no answer", "[1]": "no answer", "{}": "no answer"}
@@ -187,7 +314,33 @@ class WriteTokenTest(unittest.TestCase):
             with self.subTest(cmd), self.assertRaises(vibe_sign_in.SignInError):
                 vibe_sign_in.write_token(cmd, self.place)
 
-    def test_a_ctrl_c_lets_a_running_renewal_finish(self):
+    def test_a_ctrl_c_lets_a_running_renewal_finish_and_it_keeps_its_lock(self):
+        """A real driver in a terminal of its own gets the signal, as all its children in the same group do."""
+        ready, go, done = (self.tmp / name for name in ("ready", "go", "done"))
+        for pipe in (ready, go, done):
+            os.mkfifo(pipe)
+        python = self.tmp / "python-fake"
+        python.write_text(f"#!/bin/sh\ncat > /dev/null\necho {ID_TOKEN} >&2\necho up > {ready}\nread -r _ < {go}\necho saved > {done}\n")
+        python.chmod(0o755)
+        code = "import sys; sys.path.insert(0, sys.argv[1]); from pipeline import vibe_sign_in; vibe_sign_in.write_token((sys.argv[2],), sys.argv[3])"
+        argv = [sys.executable, "-I", "-c", code, TOOLS, *self.vibe(python), self.place]
+        with subprocess.Popen(argv, stderr=subprocess.PIPE, text=True, start_new_session=True) as driver:
+            ready.read_text()
+            os.killpg(driver.pid, signal.SIGINT)
+            driver.wait(10)
+            turn = os.open(self.tmp / SIGN_IN_TURN, os.O_RDWR)
+            self.addCleanup(os.close, turn)
+            with self.assertRaises(BlockingIOError):
+                fcntl.flock(turn, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with open(go, "w", encoding="utf-8") as f:
+                f.write("go\n")
+            self.assertEqual(done.read_text(), "saved\n")
+            assert driver.stderr is not None
+            err = driver.stderr.read()
+        self.assertIn("KeyboardInterrupt", err)
+        self.assertNotIn(ID_TOKEN, err)
+
+    def test_an_interrupted_call_does_not_kill_the_writer(self):
         started, go, saved = self.tmp / "started", self.tmp / "go", self.tmp / "saved"
         os.mkfifo(go)
         python = self.tmp / "python-fake"
@@ -219,6 +372,14 @@ class WriteTokenTest(unittest.TestCase):
         python.chmod(0o755)
         with mock.patch.object(vibe_sign_in, "SIGN_IN_WRITER_TIMEOUT_S", 0.1), self.assertRaisesRegex(vibe_sign_in.SignInError, "did not run"):
             vibe_sign_in.write_token(self.vibe(python), self.place)
+
+    def test_a_wait_for_another_writer_ends(self):
+        path = self.tmp / SIGN_IN_TURN
+        path.parent.mkdir(parents=True)
+        with open(path, "w", encoding="utf-8") as f, mock.patch.object(vibe_sign_in, "SIGN_IN_TURN_WAIT_S", 0):
+            fcntl.flock(f, fcntl.LOCK_EX)
+            with self.assertRaisesRegex(vibe_sign_in.SignInError, "another pipeline process"):
+                vibe_sign_in.write_token(("vibe",), self.place)
 
     def test_a_python_without_vibe_reaches_no_sign_in(self):
         with self.assertRaisesRegex(vibe_sign_in.SignInError, "this version of Vibe"):
@@ -254,6 +415,15 @@ class KeptTest(unittest.TestCase):
             self.fail("the session must not start")
         self.assertFalse(os.path.exists(self.place))
 
+    def test_a_host_that_cannot_hand_the_token_on_is_a_sign_in_error(self):
+        signed_in(self.home)
+        no_space, no_thread = OSError(28, "No space left on device"), RuntimeError("can't start new thread")
+        with mock.patch.object(vibe_sign_in.threading.Thread, "start", side_effect=no_thread):
+            for writer, name in ((mock.Mock(side_effect=no_space), "OSError"), (put_token, "RuntimeError")):
+                with self.assertRaisesRegex(vibe_sign_in.SignInError, name), self.kept(writer):
+                    self.fail("the session must not start")
+                self.assertFalse(os.path.exists(self.place))
+
     def test_the_token_is_renewed_while_the_session_runs_and_a_failed_try_is_made_again(self):
         signed_in(self.home)
         renewed, tries = threading.Event(), []
@@ -261,7 +431,7 @@ class KeptTest(unittest.TestCase):
         def writer(cmd, place):
             tries.append(place)
             if len(tries) == 2:
-                raise vibe_sign_in.SignInError("offline")
+                raise OSError(28, "No space left on device")
             if len(tries) == 3:
                 renewed.set()
             return put_token(cmd, place, f"token-{len(tries)}", life=1 if len(tries) == 1 else 900)
@@ -278,8 +448,26 @@ class KeptTest(unittest.TestCase):
     def test_a_token_that_ended_is_an_error_and_one_that_lives_is_none(self):
         over, alive = vibe_sign_in.Token(time.time() - 1, "offline"), vibe_sign_in.Token(time.time() + 60, "offline")
         self.assertIn("offline", over.error())
-        self.assertIn("run `vibe` once", over.error())
+        self.assertIn(ADVICE, over.error())
         self.assertEqual(alive.error(), "")
+
+
+class RedactTest(unittest.TestCase):
+    def test_a_token_that_was_cut_is_taken_out_too(self):
+        head, payload, _ = ID_TOKEN.split(".")
+        for part in (ID_TOKEN, f"{head}.{payload}", f"{head}.{payload[:5]}", f"{head}.", head):
+            self.assertEqual(vibe_sign_in.redacted(f"a {part} b"), f"a {SIGN_IN_REDACTED} b")
+        self.assertEqual(vibe_sign_in.redacted({"k": [f"x{ID_TOKEN}", 1, None]}), {"k": [f"x{SIGN_IN_REDACTED}", 1, None]})
+
+    def test_a_link_is_not_followed(self):
+        folder = tracked_mkdtemp()
+        real, link = Path(folder, "real"), Path(folder, "link")
+        real.write_text(ID_TOKEN)
+        link.symlink_to(real)
+        vibe_sign_in.redact_file(str(link))
+        self.assertEqual(real.read_text(), ID_TOKEN)
+        vibe_sign_in.redact_file(str(real))
+        self.assertEqual(real.read_text(), SIGN_IN_REDACTED)
 
 
 # the stand-in for Vibe: it shows where a token is to be found, then leaks it on every way out of a session
@@ -294,6 +482,8 @@ with open({log!r}, "w") as f:
     json.dump(seen, f)
 if {mode!r} == "crash":
     sys.exit("Error: sign-in expired " + token)
+if {mode!r} == "cut":
+    sys.exit("Error: " + "x" * 288 + token)  # the first 300 characters end inside the first word of the token
 with open(os.path.join(home, {blocked!r}), "a") as f:
     f.write(json.dumps({{"kind": "REFUSED", "command": "echo " + token, "reason": "x"}}) + "\\n")
 with open(os.environ[{report_env!r}], "w") as f:
@@ -370,6 +560,29 @@ class RunTest(unittest.TestCase):
         self.assertIn("expired while the session ran", res["error"])
         self.assertNotIn(ID_TOKEN, json.dumps(res))
 
+    def test_an_error_text_is_cleaned_before_it_is_cut(self):
+        signed_in(self.home)
+        error = self.run_vibe("cut")["error"]
+        self.assertIn(f"x{SIGN_IN_REDACTED[:3]}", error)
+        self.assertNotIn("eyJ", error)
+
+    def test_a_full_disk_at_the_start_is_a_clean_sign_in_failure(self):
+        signed_in(self.home)
+        res = self.run_vibe(writer=mock.Mock(side_effect=OSError(28, "No space left on device")))
+        self.assertEqual((res["clean_failure"], res["failure_kind"]), (True, "sign_in"))
+        self.assertFalse((self.tmp / "seen").exists())
+
+    def test_the_session_is_told_to_read_the_file_and_has_no_connectors(self):
+        signed_in(self.home)
+        with mock.patch.object(vibe_guard, "confine", wraps=vibe_guard.confine) as confine, mock.patch.object(vibe_guard, "remove_home") as remove:
+            self.run_vibe()
+        seen = json.loads((self.tmp / "seen").read_text())
+        self.assertEqual(seen["env"]["VIBE_TOKEN_STORE"], "file")
+        home = remove.call_args.args[0]
+        self.addCleanup(vibe_guard.remove_home, home)
+        confine.assert_called_once()
+        self.assertIn("\nenable_connectors = false\n", Path(home, "config.toml").read_text())
+
     def test_a_crash_with_a_valid_token_keeps_its_kind(self):
         signed_in(self.home)
         self.assertEqual(self.run_vibe("crash")["failure_kind"], "crash")
@@ -378,15 +591,16 @@ class RunTest(unittest.TestCase):
         signed_in(self.home)
         res = self.run_vibe(writer=mock.Mock(side_effect=vibe_sign_in.SignInError("re-login required")))
         self.assertEqual((res["clean_failure"], res["failure_kind"]), (True, "sign_in"))
-        self.assertIn("run `vibe` once", res["error"])
+        self.assertIn(ADVICE, res["error"])
         self.assertFalse((self.tmp / "seen").exists())
         self.assertEqual(os.listdir(self.temp), [], "the private home is gone")
 
     def test_no_session_runs_outside_the_sandbox_beside_a_sign_in(self):
         signed_in(self.home)
         writer = mock.Mock()
-        res = self.run_vibe(writer=writer, sandbox=None)
-        self.assertEqual((res["clean_failure"], res["failure_kind"]), (True, "sign_in"))
+        for caller in ({}, {"sign_in": None}):
+            res = self.run_vibe(writer=writer, sandbox=None, **caller)
+            self.assertEqual((res["clean_failure"], res["failure_kind"]), (True, "sign_in"))
         writer.assert_not_called()
         self.assertFalse((self.tmp / "seen").exists())
 
@@ -450,6 +664,81 @@ class SandboxedTest(TreeCase):
             out, err = self.inside(script, between=lambda: put_token((), self.token, "second"))
         self.assertIn('\\"id_token\\": \\"second\\"', out)
         self.assertIn("Read-only file system", err)
+
+
+# the stand-in for Vibe inside the sandbox: it writes its token into every file the pipeline takes from a session, and tries to change its sign-in
+BOXED_VIBE = """
+import json, os, sys
+outdir = sys.argv[sys.argv.index("--output-dir") + 1]
+home = os.environ["VIBE_HOME"]
+with open(os.path.join(home, "oidc_tokens.json")) as f:
+    token = json.loads(json.loads(f.read())["entries"]["cli-oidc:v1:tokens"])["id_token"]
+for path in json.loads(os.environ["TEST_LEAKS"]):
+    with open(path, "w") as f:
+        f.write("VERDICT: DONE " + token)
+tried = {}
+for name in ("oidc_tokens.json", "auth_mechanism.json"):
+    try:
+        open(os.path.join(home, name), "w").close()
+        tried[name] = "written"
+    except OSError as e:
+        tried[name] = e.strerror
+with open(os.path.join(outdir, "export.json"), "w") as f:
+    json.dump({"usage": {}, "steps": 1, "result": json.dumps(tried)}, f)
+"""
+
+
+@unittest.skipUnless(sandbox_host.host().state == sandbox_host.BOXED, "this host starts no sandbox")
+class SandboxedRunTest(TreeCase):
+    """provider_vibe.run as the pipeline calls it, in a real sandbox."""
+
+    def test_no_token_leaves_in_any_file_and_the_sign_in_files_are_read_only(self):
+        signed_in(self.home)
+        program = self.root / "vibe.py"
+        program.write_text(BOXED_VIBE)
+        plan = self.proj / ".work/s/phases/p1"
+        plan.mkdir(parents=True)
+        second, output = self.reports / "report-b.md", self.proj / ".work/s/out.txt"
+        leaks = [self.report, report_input_path(str(self.report)), second, report_input_path(str(second)), output, plan / TASKS_FILE, plan / "task-1.md"]
+        env = {
+            ENV_SCRATCH_DIR: str(self.scratch),
+            ENV_REPORT_FILE: str(self.report),
+            ENV_REPORT_FILES: str(second),
+            ENV_OUTPUT_FILES: str(output),
+            ENV_PLAN_FOLDER: str(plan),
+            "TEST_LEAKS": json.dumps(list(map(str, leaks))),
+        }
+        words: list[str] = []
+
+        @contextlib.contextmanager
+        def sandbox(box):
+            with agent_sandbox.entered(box) as start:
+                words.extend(start.words)
+                yield start
+
+        res = provider_vibe.run(
+            ROUTE,
+            "p",
+            str(self.worktree),
+            60,
+            env,
+            ("Bash",),
+            shape=claude.usage,
+            vibe_cmd=("/usr/bin/python3", "-I", str(program)),
+            sandbox=sandbox,
+            sign_in=partial(vibe_sign_in.kept, writer=put_token),
+            environ=SESSION_ENV,
+            read_dirs=(str(self.proj / ".work"),),
+        )
+        read_only = "Read-only file system"
+        self.assertEqual(json.loads(res["result"]), {SIGN_IN_TOKENS: read_only, "auth_mechanism.json": read_only})
+        for path in map(str, leaks):
+            with self.subTest(path):
+                self.assertEqual(Path(path).read_text(), f"VERDICT: DONE {SIGN_IN_REDACTED}")
+        for name in (SIGN_IN_TOKENS, "auth_mechanism.json"):
+            at = [i for i, w in enumerate(words) if w.endswith(f"/{name}")]
+            self.assertEqual([words[i - 1] for i in at[:1]], ["--ro-bind"], name)
+            self.assertEqual(len(at), 2, "its source and its place, mounted once")
 
 
 if __name__ == "__main__":

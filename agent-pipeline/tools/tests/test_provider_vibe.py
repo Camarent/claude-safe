@@ -26,6 +26,7 @@ from pipeline.configuration import (
     VIBE_TURN_CAP_MARK,
 )
 from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.vibe_home import without_sign_in
 
 KEY = "sk-test-FAKEKEY-123"
 ROUTE = {"model": MISTRAL_LARGE, "max_turns": 40, "time_limit": 900}
@@ -91,6 +92,7 @@ if mode == "timelimit":
 
 class VibeTests(unittest.TestCase):
     def setUp(self):
+        without_sign_in(self)
         self.tmp = tracked_mkdtemp(prefix="pv-test-")
         self.log = os.path.join(self.tmp, "calls.jsonl")
         self.conc = os.path.join(self.tmp, "conc.txt")
