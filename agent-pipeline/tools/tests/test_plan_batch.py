@@ -198,17 +198,16 @@ class BatchBehaviourTest(unittest.TestCase):
         self.assertIn("task #2 must be a JSON object", str(ctx.exception))
 
     def test_snapshot_and_restore_round_trip_a_stage_dir(self):
-        Path(self.d, "a.txt").write_bytes(b"one")
-        Path(self.d, "b.txt").write_bytes(b"two")
+        was = {"TASKS.md": b"one", "task-1.md": b"two", "Plan.md": b"three"}
+        for name, data in was.items():
+            Path(self.d, name).write_bytes(data)
         snap = plan_undo.snapshot(self.d)
-        self.assertEqual(snap, {"a.txt": b"one", "b.txt": b"two"})
-        Path(self.d, "a.txt").write_bytes(b"changed")
-        Path(self.d, "new.txt").write_bytes(b"extra")
-        Path(self.d, "b.txt").unlink()
+        self.assertEqual(snap, was)
+        Path(self.d, "TASKS.md").write_bytes(b"changed")
+        Path(self.d, "task-2.md").write_bytes(b"extra")
+        Path(self.d, "task-1.md").unlink()
         plan_undo.restore(self.d, snap)
-        self.assertEqual(sorted(os.listdir(self.d)), ["a.txt", "b.txt"])
-        self.assertEqual(Path(self.d, "a.txt").read_bytes(), b"one")
-        self.assertEqual(Path(self.d, "b.txt").read_bytes(), b"two")
+        self.assertEqual({path.name: path.read_bytes() for path in Path(self.d).iterdir()}, was)
 
     def test_snapshot_of_a_missing_dir_is_none(self):
         self.assertIsNone(plan_undo.snapshot(os.path.join(self.d, "missing")))

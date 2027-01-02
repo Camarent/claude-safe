@@ -96,9 +96,16 @@ class PlanReviewFeature(unittest.TestCase):
         self.assertEqual(probs, [])
         self.assertEqual(self.calls, [("plan-reviewer", PLAN_REVIEW_MODEL_HEAVY), ("architect", ""), ("plan-reviewer", PLAN_REVIEW_MODEL_HEAVY)])
 
-    def test_last_phase_one_task_over_limit_plus_extra_is_blocked(self):
+    def test_last_phase_over_limit_plus_extra_gets_the_fix_round_of_any_plan(self):
+        """Size is advice: a finished plan is kept. Only the reviewer's own BLOCKED stops the feature."""
         gap = MAX_TASKS + PLAN_EXTRA_TASKS_ALLOWED - TASKS_NOW + 1
-        probs, _ = self.run_plan_phase(["01-a", "02-b", "03-finish"], [f"GAP: request item 9 has no task\nGAP-TASKS: {gap}\nVERDICT: FAIL\n"])
+        reports = [f"GAP: request item 9 has no task\nGAP-TASKS: {gap}\nVERDICT: FAIL\n", "GAP-TASKS: 0\nVERDICT: DONE\n"]
+        probs, _ = self.run_plan_phase(["01-a", "02-b", "03-finish"], reports)
+        self.assertEqual(probs, [])
+        self.assertEqual(self.calls, [("plan-reviewer", PLAN_REVIEW_MODEL_HEAVY), ("architect", ""), ("plan-reviewer", PLAN_REVIEW_MODEL_HEAVY)])
+
+    def test_last_phase_the_reviewer_blocks_stops_the_feature(self):
+        probs, _ = self.run_plan_phase(["01-a", "02-b", "03-finish"], ["GAP: request item 9 has no task\nGAP-TASKS: 1\nVERDICT: BLOCKED\n"])
         self.assertEqual(len(probs), 1)
         self.assertTrue(probs[0].startswith("plan-review BLOCKED: another phase needed: "), probs)
         self.assertIn("GAP: request item 9 has no task", probs[0])

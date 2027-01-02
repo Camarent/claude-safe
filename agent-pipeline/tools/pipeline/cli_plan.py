@@ -198,6 +198,8 @@ def _add_task(a):
     d = pf.stage_dir(a)
     _need_stage(d)
     tid = f"task-{int(a.id) if a.id else pf.next_task_number(d)}"
+    if tid == "task-0":
+        raise pf.PlanError("id 0 is no task id: the first task is 1; leave the id out and the tool takes the next free one")
     if tid in pf.started_tasks(d):
         raise pf.PlanError(f"{tid} already started (orch.jsonl has a dispatch or skip for it): pick a free id")
     ents = [e for e in plan_rows.entries_to_write(d) if e["id"] != tid]

@@ -59,7 +59,9 @@ class PackTest(unittest.TestCase):
         homes = ["/" + "home/someone", os.path.expanduser("~")]
         cmds = [f"{self.d}/tools/check.sh {self.d} {self.d}-other", *(f"{home}/bin/tool --all" for home in homes)]
         text = plan_pack.build({**CFG, "gates": [{"name": "g", "cmd": cmd} for cmd in cmds]}, self.d, "goal", 0, self.ask)
-        self.assertIn(f"`tools/check.sh . {self.d}-other`, `~/bin/tool --all`, `~/bin/tool --all`", text)
+        self.assertIn("`tools/check.sh . ", text)
+        self.assertNotIn(".-other", text)  # a folder whose name only starts like the checkout is another one
+        self.assertIn("-other`, `~/bin/tool --all`, `~/bin/tool --all`", text)
         for home in homes:
             self.assertNotIn(home, text)
 

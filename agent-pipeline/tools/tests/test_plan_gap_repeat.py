@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -129,7 +130,7 @@ class RepeatGapTest(unittest.TestCase):
             return "DONE"
 
         with mock.patch.object(plan_run, "session", side_effect=planner):
-            plan_run._plan_fix(self.args, None, "sonnet", "goal", ["problem: x"])
+            plan_run._plan_fix(self.args, SimpleNamespace(sess=[]), "sonnet", "goal", ["problem: x"])
         self.assertEqual(len(prompts), 1)
         self.assertIn(GAP_CHECKLIST_HEAD, prompts[0])
         self.assertIn(UI_OWNER, prompts[0])

@@ -50,7 +50,8 @@ def _research_after_apply(a, task, mine, rid, last, test_run_script):
     if last["verdict"] != DONE:
         return _research_ask(a, task, f"research apply {last['verdict']}: the scout's report was not committed to the task's Outputs path", last)
     text = read_text(work_path(paths(a)[0], f"{task['id']}.md"))
-    if testrun_on(a) and test_values(text) and not script_ids(mine, CAUSE_TEST_RUN):
+    no_test = is_research(a, task) and not test_values(text)  # only a research task goes without a Test line; for any other the test run says it is missing
+    if testrun_on(a) and not no_test and not script_ids(mine, CAUSE_TEST_RUN):
         return test_run_script(a, task, rid, "test run (the task's Test lines check the scout's report on the stage branch checkout)")
     return None
 

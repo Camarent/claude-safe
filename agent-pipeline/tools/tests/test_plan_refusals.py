@@ -175,6 +175,14 @@ class FilledByTheTool(PlanToolCase):
         self.assertEqual(rc, 2)
         self.assertIn("task #2 has the id 4 of task #1", err)
 
+    def test_id_0_is_refused(self):
+        was = self.files()
+        for call in (lambda: self.batch(self.good(1), self.good(2, id=0)), lambda: self.task("--id", "0")):
+            rc, _, err = call()
+            self.assertEqual(rc, 2)
+            self.assertIn("id 0 is no task id", err)
+            self.assertEqual(self.files(), was)
+
     def test_lists_and_labels_become_fields(self):
         entry = {"Title": "T", "Predicted paths": ["src/x.py", "src/y.py"], "test": ["pytest tests/a.py", "pytest tests/b.py"], "Done": ["one", "C2: two"]}
         rc, _, err = self.batch({**entry, "mode": ["a.sh 755", "b.sh 755"]})
@@ -328,6 +336,20 @@ class AnInsertIsWholeOrNothing(PlanToolCase):
         self.assertEqual(self.insert("--test", "cs-qrun -- make t")[0], 0)
         self.assertEqual(sorted(self.depends()), ["task-1", "task-2", "task-3"])
         self.assert_passes(3)
+
+    def test_a_rollback_keeps_what_the_driver_wrote_meanwhile(self):
+        log, report = self.stage / "orch.jsonl", self.stage / "report-a1.md"
+        log.write_text("{}\n", encoding="utf-8")
+        was = self.files()
+
+        def driver_writes_then_it_fails(*_):
+            log.write_text('{}\n{"ev": "report"}\n', encoding="utf-8")
+            report.write_text("VERDICT: DONE\n", encoding="utf-8")
+            raise OSError("disk full")
+
+        with mock.patch.object(plan_insert.plan_ui, "mark_ui", side_effect=driver_writes_then_it_fails), self.assertRaises(OSError):
+            self.insert("--test", "cs-qrun -- make t")
+        self.assertEqual(self.files(), {**was, log.name: b'{}\n{"ev": "report"}\n', report.name: b"VERDICT: DONE\n"})
 
     def test_an_edit_that_fails_midway_brings_every_file_back(self):
         was = self.files()
