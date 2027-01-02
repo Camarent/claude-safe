@@ -16,6 +16,9 @@ from .briefs_text import BASH_NOTE, tail
 from .configuration import BLOCKED, CLEAN, FIXES, SCRATCH_DIR, WORK_DIR, allowed, repo_dir
 from .configuration.entry_flow import (
     EXAM_BLOCKING_SEVERITIES,
+    EXAM_CAUSE_KEY,
+    EXAM_CAUSE_UNKNOWN,
+    EXAM_CAUSES,
     EXAM_MET,
     EXAM_NOT_CHECKED,
     EXAM_RAN,
@@ -28,7 +31,7 @@ from .configuration.entry_flow import (
     UNCHECKED_KEY,
     UNCHECKED_RAN_KEY,
 )
-from .configuration.status_marks import MARK_EXAMINATION
+from .configuration.status_marks import FINDING_ID_KEY, MARK_EXAMINATION
 from .configuration.step_texts import EXAM_UNPROVEN_REASON
 from .configuration.verdicts import EXAMINER, NOT_CHECKED
 from .entry_drops import dropped_entries
@@ -46,6 +49,7 @@ _SHAPE = (
     '"how" is "ran" only when you ran the case and saw the wrong result. "scope" is "entry" when the entry asks for it or the change broke it. "new" is '
     'false for a defect the base already had and the entry does not ask to fix. "kind" is "spec" when the code does what the task text says '
     "and that text is wrong. "
+    f'A finding may also have "{EXAM_CAUSE_KEY}": ' + "; ".join(f'"{word}" ({means})' for word, means in EXAM_CAUSES.items()) + ". "
     "partly met, not met and FIXES each need a finding that is high or medium, ran, entry and new; without one the entry is met and the verdict CLEAN, and the "
     "finding stays in the list. "
     f'"{UNCHECKED_KEY}" lists each scenario you could not run here, [] when you ran all; "{EXAM_NOT_CHECKED}" is the status when you could run none. A script '
@@ -132,6 +136,14 @@ def _finding_fault(f: Any) -> str:
 def _finding(f: dict) -> dict:
     """-> the well-formed finding F with each word field in its plain form."""
     return {**f, **{key: _word(f[key], words) for key, words in EXAM_WORDS.items()}}
+
+
+def finding_causes(body: str) -> dict[str, str]:
+    """-> {id, or `#n` without one: where the fault comes from} of the findings in examiner report BODY. A cause that is missing or no word of EXAM_CAUSES is
+    EXAM_CAUSE_UNKNOWN."""
+    read = _examination((status_block(body) or {}).get(MARK_EXAMINATION))
+    found = read[1] if read else []
+    return {str(f.get(FINDING_ID_KEY) or f"#{n}"): _word(f.get(EXAM_CAUSE_KEY), EXAM_CAUSES) or EXAM_CAUSE_UNKNOWN for n, f in enumerate(found, 1)}
 
 
 def _of_change(f: dict) -> bool:

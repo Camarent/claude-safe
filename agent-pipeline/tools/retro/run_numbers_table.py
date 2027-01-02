@@ -90,6 +90,7 @@ def cells(n: Numbers) -> dict[str, dict[str, str]]:
             for role, r in n["audits"]["by_role"].items()
         },
         "Examiner sessions": {"all looks": exam_session_numbers.line(n["examiners"])} if n["examiners"] else {},
+        "Examiner findings by cause": {cause: str(count) for cause, count in n["examiner_findings"].items()},
         "Sessions": {f"{role}: {label}": text for role, r in n["sessions"].items() for label, text in _session_cells(r).items()},
     }
 

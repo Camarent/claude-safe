@@ -88,6 +88,7 @@ summary: the pipeline's module map: the split tool modules and what each part of
 - [exam_rerun.py](../../agent-pipeline/tools/pipeline/exam_rerun.py) - the two script steps of the second look.
 - [capped_rows.py](../../agent-pipeline/tools/pipeline/capped_rows.py) - a list in a brief up to a cap, then the files that hold the rest.
 - [plan_criteria.py](../../agent-pipeline/tools/pipeline/plan_criteria.py) - record of the Done criteria of a backlog entry that plan-gap rounds changed, for the examiner.
+- [plan_freeze.py](../../agent-pipeline/tools/pipeline/plan_freeze.py) - puts those criteria back after each such round.
 - [excused.py](../../agent-pipeline/tools/pipeline/excused.py) - behaviour a dev or a reviewer noticed and left: the check of the report and the lines for the examiner.
 - [fix_limit.py](../../agent-pipeline/tools/pipeline/fix_limit.py) - plan check advice: a fix task that adds a limit tries it on the data of its finding.
 - [fix_scope.py](../../agent-pipeline/tools/pipeline/fix_scope.py) - entry scope of a fix plan after an examiner.

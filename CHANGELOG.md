@@ -21,6 +21,8 @@ All notable changes to this project are listed here. The format follows
 ### Changed
 
 - providers: the connectors of the Mistral account are off in a Vibe session
+- plan review: after a gap round a script puts back each Done criterion of a backlog entry that the round changed or removed, with its task when no other task took over its criteria; added words and criteria stay. Nothing stops for it: the plan run prints a line, and the examiner still reads both texts
+- examiner: a finding may say where the fault comes from (`cause`); `cs-numbers` counts the findings by cause and prints the answers per entry with every rerun
 - settings: `pipeline.json` holds only the keys of `docs/modules/settings.md`. Any other name stops every command with one error line per name: an old name with the key that replaces it, a setting of the pipeline with "delete it", an unknown name with the nearest key. The reader of the old form, the advisory lines, `cs-prepare-repo --migrate` and `--add-worktrees`, and the old `publish` map of artifact addresses are gone. Before the update, rewrite a file that still has old names; a top-level `docs_links_cmd` becomes an entry named `links` in `checks`, which then also runs as a check
 - settings: parallel tasks always work in a checkout of their own; only `pipeline.local.json` can switch that off. An unknown name there, or in `PIPELINE_OVERRIDES`, is an error that gives the nearest name; a name that is gone is left out, and one line names it
 - settings: a tool that reads a wrong `pipeline.json` prints the error lines and exits 2, with no traceback; `cs-prepare-repo --check` exits 2 for a wrong file and 1 for missing entries. The plan check lets a `Test:` line run a command that the project names in `tools`

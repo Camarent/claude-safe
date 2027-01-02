@@ -85,6 +85,15 @@ EXAM_WORDS = {  # finding fields and the words each may hold; a finding with ano
     "scope": (EXAM_SCOPE_ENTRY, EXAM_SCOPE_OTHER),
     "kind": (EXAM_KIND_CODE, EXAM_KIND_SPEC),
 }
+EXAM_CAUSE_KEY = "cause"  # optional finding field of an examiner: where the fault comes from; recorded for the numbers, never a reason to refuse
+EXAM_CAUSES = {  # its words, each with what it means
+    "task text": "the task text was wrong or a plan round changed it",
+    "entry text": "the entry names this case",
+    "beyond the entry text": "the entry does not name it",
+    "from the fix round": "a fix task of this stage made it",
+}
+EXAM_CAUSE_UNKNOWN = "unknown"  # how a finding without one of these words is recorded
+EXAM_CAUSES_EVENT_KEY = "finding_causes"  # report event field of an examiner: {finding id: cause}
 EXAM_TEXT_KINDS = ("docs",)  # entry kinds whose result is text: the examiner checks its statements, it need not run new code
 OFF_ENTRY_HEADING = "## Outside the entries (not blocking)"  # audit report section: findings outside the entries, filed to the backlog
 OFF_ENTRY_SECURITY_FIELD = "off_entry_security"  # report event field: the off-entry security findings that block
@@ -148,13 +157,15 @@ CRITERIA_NEGATIONS = frozenset({"no", "not", "never", "neither", "nor", "none", 
 CRITERIA_SIDE_PATTERN = r"(?:scope|mutation check)\b"  # clauses that bound the work of the task and say nothing about the entry
 CRITERIA_RULE = (
     "A gap may add a criterion or words to one. It may not take away, weaken or turn round a criterion that serves the entry; when such a criterion "
-    "contradicts the code that is there, the criterion stands and the code is what the task changes."
+    "contradicts the code that is there, the criterion stands and the code is what the task changes. A script puts the old text back."
 )
 CRITERIA_FACTS_HEAD = (
-    " The plan review reworded these Done criteria of the entry; most such changes are harmless. Look for one that now says the opposite of the entry's own "
-    "words, and test that case:\n"
+    " The plan review's fix round reworded these Done criteria of the entry, and a script put the old text back; most such changes are harmless. Look for one "
+    "whose new text says the opposite of the entry's own words, and test that the code does not follow it:\n"
 )
-CRITERIA_FACT = "- `{ref}` held: {was}\n  it became: {now}"
+CRITERIA_FACT = "- `{ref}` holds: {was}\n  the round wrote: {now}"
+CRITERIA_KEPT_LINE = "criteria-kept: {ref}: the plan review's fix round changed it; the old text is back"
+CRITERIA_MOVED_LINE = "criteria-kept: {ref}: moved: its task is gone and other tasks of the entry hold its criteria; nothing is put back"
 
 # what a dev or a reviewer noticed and left (excused.py)
 EXCUSED_NONE, EXCUSED_ENTRY = "none", "entry"  # what a row says it goes against, beside a criterion label

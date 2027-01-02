@@ -20,16 +20,21 @@ def _by_place(found: list[dict]) -> dict[str, dict[str, int]]:
     return {str(place): {"looks": len(hits), "fixes": sum(hits)} for place, hits in sorted(places.items())}
 
 
+def _sums(found: list[dict], key: str) -> collections.Counter[str]:
+    """-> {entry: the sum of KEY over every look at it in the sessions FOUND}."""
+    sums: collections.Counter[str] = collections.Counter()
+    for row in (row for session in found for row in session["looks"]):
+        sums[entry_of_step(row["look"])] += row[key] or 0
+    return sums
+
+
 def numbers(sessions: Iterable[dict]) -> dict[str, Any]:
     """-> the numbers of the examiner rows among SESSIONS that name their looks (pipeline/exam_metrics.py); {} when there is none. The cost of an entry holds
     every session it was in: a rerun after a miss, a retry and the second look."""
     found = [r[EXAM_METRICS_KEY] for r in sessions if r.get(EXAM_METRICS_KEY)]
     if not found:
         return {}
-    usd: collections.Counter[str] = collections.Counter()
-    for session in found:
-        for row in session["looks"]:
-            usd[entry_of_step(row["look"])] += row["usd"]
+    usd, spent = _sums(found, "usd"), _sums(found, "answers")
     contexts = [s["end_context"] for s in found if s["end_context"]]
     answers = [row["answers"] for s in found for row in s["looks"] if row["answers"]]
     return {
@@ -40,6 +45,7 @@ def numbers(sessions: Iterable[dict]) -> dict[str, Any]:
         "end_context_median": statistics.median(contexts) if contexts else None,
         "end_context_most": max(contexts, default=None),
         "answers_per_entry_median": statistics.median(answers) if answers else None,
+        "answers_per_entry_all_looks": round(spent.total() / len(spent), 1) if spent.total() else None,
         "files_read_median": statistics.median(s["files_read"] for s in found),
         "missed": sum(len(s["missed"]) for s in found),
         "fixes_by_place": _by_place(found),
@@ -53,6 +59,7 @@ def line(n: dict[str, Any]) -> str:
     return (
         f"{n['sessions']} sessions, {n['entries']} entries; ${n['usd_per_entry']:.2f} per entry with reruns (most ${n['usd_most']:.2f}); "
         f"end context {context}; "
-        f"answers per entry {n['answers_per_entry_median'] or 'not known'}; files read beyond the packs {n['files_read_median']:g} per session; "
+        f"answers per entry {n['answers_per_entry_median'] or 'not known'} a look, {n['answers_per_entry_all_looks'] or 'not known'} with reruns; "
+        f"files read beyond the packs {n['files_read_median']:g} per session; "
         f"{n['missed']} missed; FIXES {places or 'none'}"
     )
