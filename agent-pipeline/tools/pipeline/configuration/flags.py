@@ -52,6 +52,7 @@ QRUN_STATUS_WORDS = frozenset(
 QRUN_HEAD_WRAPPERS = frozenset(
     {"env", "nohup", "time", "exec", "command", "nice", "builtin"}
 )  # words dropped before the command head (pipeline/qrun_chain.py strip_prefix); `timeout DURATION` is handled apart
+RUN_FOLDER_OPTS = ("-C", "--prefix", "--directory", "--test-dir")  # options with which a build or test tool works in a named folder (pipeline/run_place.py)
 TIMEOUT_VALUE_FLAGS = frozenset({"-k", "--kill-after", "-s", "--signal"})  # `timeout` flags whose value is the next word
 DENIED_CMD_MAX = 600  # chars of each denied command kept in metrics.jsonl `denied`
 PY_INLINE = "python3 -I -c"  # inline python; owner accepts that `python -c` can write anywhere
