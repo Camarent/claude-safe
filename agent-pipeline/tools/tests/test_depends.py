@@ -84,8 +84,9 @@ class Schedule(unittest.TestCase):
         )
 
     def blocked(self, t, n):
+        """The last model of the dev ladder gives up on T: no other dev run follows."""
         self.log(
-            {"ev": "dispatch", "task": t, "id": f"a{n}", "agent": "dev", "role": "dev", "model": "haiku", "why": None},
+            {"ev": "dispatch", "task": t, "id": f"a{n}", "agent": "dev", "role": "dev", "model": "sonnet", "why": None},
             {"ev": "report", "task": t, "id": f"a{n}", "role": "dev", "verdict": "BLOCKED", "file": "d.md"},
         )
 

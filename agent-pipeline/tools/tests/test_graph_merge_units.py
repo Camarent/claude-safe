@@ -323,6 +323,11 @@ def batch_done(task, i, members, role="dev", verdict="DONE"):
     return [dict(e, tasks=list(members)) if e["ev"] == "dispatch" else e for e in done(task, i, role, verdict)]
 
 
+def stuck(task, i):
+    """The events of a dev on the last model of the ladder that gives up: no other dev run follows."""
+    return [dict(e, model="sonnet") if e["ev"] == "dispatch" else e for e in done(task, i, "dev", "BLOCKED", "x.md")]
+
+
 class PartialMerge(Base):
     def test_stuck_task_does_not_stop_merge_of_the_finished_one(self):
         text = """| task | what | owner | price | review |
@@ -341,7 +346,7 @@ PRE-APPROVED: master merge
         self.patch(graph, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_steps, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})  # the superset check reads it here
-        self.log(*passed("task-1", "a1"), *done("task-2", "a3", "dev", "BLOCKED", "x.md"))
+        self.log(*passed("task-1", "a1"), *stuck("task-2", "a3"))
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "dispatch")
         (d,) = r["dispatches"]
@@ -369,7 +374,7 @@ flags: no-test no-audit no-retro no-push no-clean no-index
         self.patch(graph, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_steps, "job_info", return_value={"branch": "b", "repos": {}})
         self.patch(graph_merge_fix, "job_info", return_value={"branch": "b", "repos": {}})  # the superset check reads it here
-        self.log(*passed("task-1", "a1"), *done("task-2", "a3", "dev", "BLOCKED", "x.md"), *batch_done("merge-b1", "a5", [T1], "script", "FAIL"))
+        self.log(*passed("task-1", "a1"), *stuck("task-2", "a3"), *batch_done("merge-b1", "a5", [T1], "script", "FAIL"))
         d = graph.decide(self.a)["dispatches"][0]
         self.assertEqual(
             (d["task"], d["agent"], d["model"]), ("merge-fix-b1", "merger", "sonnet")

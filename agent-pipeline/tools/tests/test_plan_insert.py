@@ -220,7 +220,7 @@ class InsertBefore(unittest.TestCase):
             self.assertEqual([x["task"] for x in graph.decide(a)["dispatches"]], [T2])
             self.assertIn("New", (self.w / f"{T2}.md").read_text(encoding="utf-8"))
             blocked = [
-                {"ev": "dispatch", "task": "task-2", "id": "a2", "agent": "dev", "role": "dev", "model": "haiku", "why": None},
+                {"ev": "dispatch", "task": "task-2", "id": "a2", "agent": "dev", "role": "dev", "model": "sonnet", "why": None},
                 {"ev": "report", "task": "task-2", "id": "a2", "role": "dev", "verdict": "BLOCKED", "file": "d.md"},
             ]
             self.log(*done, *blocked)
