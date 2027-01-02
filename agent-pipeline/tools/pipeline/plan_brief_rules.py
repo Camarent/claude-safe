@@ -2,7 +2,7 @@
 values, and the rules of the check by kind. `cs-plan rules` prints them, the planner's pack holds them."""
 
 from .configuration import WORK_DIR
-from .configuration.plan_tool import KIND_RULES, REFUSAL_RULES, TASK_FILES_HINT, TASK_LINES_HINT
+from .configuration.plan_tool import KIND_RULES, REFUSAL_RULES, REPORT_ESCALATE_EXAMPLE, REPORT_EXAMPLE, REPORT_RULE, TASK_FILES_HINT, TASK_LINES_HINT
 from .plan_allowed import test_forms
 from .plan_limit_rule import limit_rule_text
 
@@ -59,10 +59,12 @@ def brief_rules(cfg) -> str:
 
 
 def check_rules() -> str:
-    """-> the rule behind each kind of check error and what the plan commands ask of their input: the texts the check and the refusals print."""
+    """-> the rule behind each kind of check error, what the plan commands ask of their input (the texts the check and the refusals print), and the
+    form of the planner's report."""
     kinds = [f"- `{kind}`: {rule}" for kind, rule in KIND_RULES.items()]
     inputs = [f"- {rule}" for rule in REFUSAL_RULES.values()]
-    return "\n".join(["Errors of `cs-plan check`, by kind:", *kinds, "", "Input of the plan commands:", *inputs, ""])
+    report = [REPORT_RULE, *(f"```\n{text}```" for text in (REPORT_EXAMPLE, REPORT_ESCALATE_EXAMPLE))]
+    return "\n".join(["Errors of `cs-plan check`, by kind:", *kinds, "", "Input of the plan commands:", *inputs, "", *report, ""])
 
 
 def planner_rules(cfg) -> str:

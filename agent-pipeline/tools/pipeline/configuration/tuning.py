@@ -9,6 +9,7 @@ DOC_PATHS = ("*.md",)  # changed-file globs of docs files
 GATE_SKIP_PATHS = DOC_PATHS  # changed-file globs that never trigger a task gate (docs only)
 SEARCH_TEXT_CHARS = 30000  # chars of a request or of audit reports that are sent to `lp find`: one command argument holds at most 128 KiB
 SEARCH_TIMEOUT_S = 60  # the longest a plan or a brief waits for that search; after it, it goes on without the answer
+ESCALATE_DRAFT_CHARS = 4000  # chars of each Sonnet draft file (Plan.md, TASKS.md) the Opus plan rerun is handed
 TRIGGER_REVIEW_ROUNDS = 2  # triggers.py: a task with this many failed review rounds is a retro trigger (review-rounds)
 TRIGGER_STUCK_ASKS = 3  # triggers.py: this many ask_main stops (or any retry or skip by hand) is a retro trigger (stuck)
 HAIKU_REWORK_TRIES = 1  # rework rounds a Haiku dev gets before the task escalates

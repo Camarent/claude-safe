@@ -11,11 +11,12 @@ from typing import Any
 
 from . import plan_check_task, plan_covers, plan_derive, plan_insert, plan_rows
 from . import plan_files as pf
-from .configuration import TASKS_FILE
+from .configuration import TASKS_FILE, project
+from .configuration.planning import RESEARCH_TYPE
 from .plan_edges import test_commands
 from .plan_pins import with_pins
 from .plan_refusal import all_of, refuse, told
-from .plan_task_fields import field_key
+from .plan_task_fields import field_key, replace_test_lines
 from .stagedir import workspace_of
 from .util import read_text
 
@@ -55,11 +56,19 @@ def _option_values(name, value) -> list[str]:
     return [("\n" if name in ("test", "done") else ",").join(items)]
 
 
+def _missing(given, options) -> list[str]:
+    """-> the OPTIONS an entry with the values GIVEN still has to name; only a research task goes without a test."""
+    required = {name for name, act in options.items() if act.required and name != "stage"}
+    if given.get("type") != RESEARCH_TYPE:
+        required.add("test")
+    return [name for name in options if name in required and name not in given]
+
+
 def _entry_problems(named, options) -> list[str]:
     """-> what is wrong with the options NAMED of one entry (key -> (option name, value)) before any of them is parsed."""
     given = {name: value for name, value in named.values() if name}
     unknown = [str(key) for key, (name, _) in named.items() if not name]
-    missing = [name for name, act in options.items() if act.required and name not in given and name != "stage"]
+    missing = _missing(given, options)
     problems = [f"unknown {', '.join(unknown)}"] if unknown else []
     problems += [f"missing {', '.join(missing)}"] if missing else []
     for name, value in given.items():
@@ -290,7 +299,7 @@ def _known_fields(pairs) -> list[tuple[str, Any]]:
 
 def apply_fields(d, ents, e, tid, pairs, txt):
     """edit-task --field/--value: -> the task file text with every field set (one PlanError names every unknown field). The first `test` value replaces the
-    first Test line; each further `test` value in the same call adds its own Test line."""
+    Test lines; each further `test` value in the same call adds its own Test line."""
     seen_test = False
     pairs = _known_fields(pairs)
     old = txt
@@ -302,14 +311,19 @@ def apply_fields(d, ents, e, tid, pairs, txt):
         if k == "paths":
             val = ", ".join(pf.csv(v))
             _check_new_paths(d, ents, e, tid, val)
-        txt = pf.add_test_line(txt, val) if k == "test" and seen_test else pf.set_task_field(txt, tid, k, val)
+        if k == "test" and not seen_test:
+            txt = replace_test_lines(txt, val, keep_one=pf.task_type(txt) != RESEARCH_TYPE)
+        else:
+            txt = pf.add_test_line(txt, val) if k == "test" else pf.set_task_field(txt, tid, k, val)
         seen_test = seen_test or k == "test"
         if k == "title" and e:
             e["title"] = val
     given = {k for k, _ in pairs}
     if given & RECOMPUTED_BY:
         txt = _recompute(d, ents, e, tid, old, txt, given)
-    return with_pins(txt, tid, plan_check_task.repo_of(d)) if given & (RECOMPUTED_BY | {"paths"}) else txt
+    if not given & (RECOMPUTED_BY | {"paths"}):
+        return txt
+    return with_pins(plan_derive.with_ui(old, txt, project(workspace_of(d))), tid, plan_check_task.repo_of(d))
 
 
 def _recompute(d, ents, e, tid, old, txt, given):

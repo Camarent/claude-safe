@@ -1,4 +1,4 @@
-"""Brief tuning: the rework brief carries the findings verbatim, and a docs-only review gets a turn cap."""
+"""Brief tuning: the rework brief carries the findings verbatim, a docs-only review gets a turn cap, and the Opus plan rerun amends the Sonnet draft."""
 
 import os
 import sys
@@ -8,11 +8,14 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import briefs, briefs_notes
+from pipeline import briefs, briefs_notes, plan_run
 from pipeline.configuration import (
     AFFECTED_RUN_MAX,
     ENV_NO_LEADS,
+    ESCALATE_DRAFT_CHARS,
+    PLAN_FILE,
     REVIEW_DOCS_MAX_TURNS,
+    TASKS_FILE,
     WORK_DIR,
 )
 
@@ -151,6 +154,36 @@ class DocsOnlyTest(unittest.TestCase):
         self.assertFalse(briefs.docs_only(""))
         self.assertFalse(briefs.docs_only(None))
         self.assertFalse(briefs.docs_only("no header here"))
+
+
+class EscalationNoteTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.a = SimpleNamespace(dir=tmp.name, feature="feat-x")
+        fd = os.path.join(tmp.name, WORK_DIR, "feat-x")
+        os.makedirs(fd)
+        self.fd = fd
+        with open(os.path.join(fd, "plan-last.md"), "w", encoding="utf-8") as f:
+            f.write("ESCALATE: the draft misses the migration step")
+        with open(os.path.join(fd, PLAN_FILE), "w", encoding="utf-8") as f:
+            f.write("# Plan DRAFT-PLAN-MARK\n")
+        with open(os.path.join(fd, TASKS_FILE), "w", encoding="utf-8") as f:
+            f.write("## task-1 DRAFT-TASKS-MARK\n")
+
+    def test_note_carries_reason_draft_and_amend_rule(self):
+        note = plan_run.escalation_note(self.a)
+        self.assertIn("ESCALATE: the draft misses the migration step", note)
+        self.assertIn("DRAFT-PLAN-MARK", note)
+        self.assertIn("DRAFT-TASKS-MARK", note)
+        self.assertIn("Amend that draft", note)
+        self.assertIn("do not replan from scratch", note)
+
+    def test_draft_is_cut_at_the_cap(self):
+        with open(os.path.join(self.fd, TASKS_FILE), "w", encoding="utf-8") as f:
+            f.write("y" * (ESCALATE_DRAFT_CHARS * 2))
+        note = plan_run.escalation_note(self.a)
+        self.assertLess(note.count("y"), ESCALATE_DRAFT_CHARS * 2)
 
 
 class AffectedRunCapTest(unittest.TestCase):

@@ -207,6 +207,7 @@ def _add_task(a):
         lambda: _known_deps(a, ents, d),
         lambda: plan_derive.task_paths(a, repo),
         lambda: covers_text(a.covers),
+        lambda: plan_derive.need_test(a),
         *(functools.partial(pf.mode_line, x) for x in a.mode),
     )
     e = {"id": tid, "title": a.title, "owner": a.model, "review": a.model, "type": getattr(a, "type", "") or "", "depends": deps}
@@ -432,7 +433,7 @@ def build() -> argparse.ArgumentParser:
             act.choices = [MODEL_HAIKU, MODEL_SONNET]
         if act.dest == "type":
             act.choices = list(pf.TASK_TYPES)
-    sub.choices["task"].add_argument("--test", action=MoreLines, required=True, help="a command of the task; repeat it for one more Test line")
+    sub.choices["task"].add_argument("--test", action=MoreLines, help="a command of the task; repeat it for one more Test line; a research task has none")
     sub.choices["task"].add_argument("--mode", action="append", default=[], help="path and octal mode, e.g. tools/run.sh 755; one Mode: line per path")
     add("batch", cmd_batch, stage=True, file=True)
     add("edit-task", cmd_edit_task, stage=True, id=True)

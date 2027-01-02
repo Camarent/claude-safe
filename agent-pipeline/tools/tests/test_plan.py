@@ -497,7 +497,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual((rc, seq["n"]), (0, 1))
         self.assertIn("OK 1 tasks", out)
 
-    def test_run_escalate_decides_on_opus_and_plans_on_sonnet(self):
+    def test_run_escalate_reruns_on_opus(self):
         models = []
 
         def a(n, args):
@@ -508,7 +508,7 @@ class PlanTest(unittest.TestCase):
             return "VERDICT: DONE"
 
         (rc, _, _), _seq = self.run_flow(a)
-        self.assertEqual((rc, models), (0, ["sonnet", "opus", "sonnet"]))
+        self.assertEqual((rc, models), (0, ["sonnet", "opus"]))
 
     def test_run_escalate_handoff_reaches_opus(self):
         prompts = []
@@ -524,8 +524,8 @@ class PlanTest(unittest.TestCase):
 
         self.run_flow(a)
         self.assertIn("write .work/s/ESCALATE.md", prompts[0])
-        self.assertIn("Its handoff is .work/s/ESCALATE.md", prompts[1])
-        self.assertNotIn("Its handoff is", prompts[0])
+        self.assertIn("read .work/s/ESCALATE.md first", prompts[1])
+        self.assertNotIn("read .work/s/ESCALATE.md first", prompts[0])
 
     def test_run_invalid_plan_rerun(self):
         prompts = []
@@ -538,6 +538,17 @@ class PlanTest(unittest.TestCase):
         (rc, _out, _), seq = self.run_flow(a)
         self.assertEqual((rc, seq["n"]), (0, 2))
         self.assertIn(f"{tid(1)}: missing", prompts[1])
+
+    def test_run_repairs_an_opus_plan_on_sonnet(self):
+        models = []
+
+        def a(n, args):
+            models.append(args[args.index("--model") + 1])
+            self.write_plan(ok=n > 2)
+            return "ESCALATE: hard" if n == 1 else "VERDICT: DONE"
+
+        (rc, _, _), _seq = self.run_flow(a)
+        self.assertEqual((rc, models), (0, ["sonnet", "opus", "sonnet"]))
 
     def test_run_still_invalid_exit2(self):
         (rc, out, _), seq = self.run_flow(lambda n, a: (self.write_plan(ok=False), "VERDICT: DONE")[1])

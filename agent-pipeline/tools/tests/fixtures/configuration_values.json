@@ -1107,6 +1107,7 @@
   "facade.ENV_TEST_WORKERS": "PIPELINE_TEST_WORKERS",
   "facade.ENV_TIMEOUT": "WAVE_TIMEOUT",
   "facade.ESCALATE": "ESCALATE",
+  "facade.ESCALATE_DRAFT_CHARS": 4000,
   "facade.ESCALATION_GATE_WHY": "escalation gate",
   "facade.EST_ASCII_CHARS_PER_TOKEN": 3.5,
   "facade.EVENT_ANSWERS_KEY": "answers",

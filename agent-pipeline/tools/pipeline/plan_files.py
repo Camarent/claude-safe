@@ -11,6 +11,7 @@ from .configuration import (
     TASKS_FILE,
     WORK_DIR,
 )
+from .configuration.plan_later import DB_ENV_FIELD
 from .plan_checklist import (
     BULLET_PREFIX as BULLET_PREFIX,
 )
@@ -393,6 +394,8 @@ def wave_conflict(m1, m2, is_free=lambda _path: False) -> tuple[str, str] | None
 
 
 AFFECTED_RE = re.compile(r"(?im)^Affected tests:[ \t]*(.*)$")
+DONE_BLOCK = re.compile(r"(?m)^Done: [^\n]*(?:\n(?!turns <= )[^\n]*)*(?=\nturns <= )")
+DB_ENV_LINE = re.compile(rf"(?m)^{DB_ENV_FIELD}:.*$")  # a header line that stands behind the Done block and is no part of it
 
 
 def task_affected_tests(text) -> str:
@@ -475,7 +478,7 @@ def set_task_field(txt, tid, field, value) -> str:
     ):  # no line yet: it goes right after the Predicted paths line
         return re.sub(r"(?m)^(Predicted paths: .*)$", lambda m: m[1] + "\n" + pre + value, txt, count=1)
     if field == "done":  # the Done value may span lines: the block ends at the turns line
-        txt, found = re.subn(r"(?m)^Done: [^\n]*(?:\n(?!turns <= )[^\n]*)*(?=\nturns <= )", lambda m: pre + value, txt, count=1)
+        txt, found = DONE_BLOCK.subn(lambda m: "\n".join([pre + value, *DB_ENV_LINE.findall(m[0])]), txt, count=1)
         if found:
             return txt
     pat = r"Predicted paths: " if field == "paths" else re.escape(pre)

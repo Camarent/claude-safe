@@ -59,6 +59,15 @@ def add_test_line(txt, value) -> str:
     return txt[:end] + "\nTest: " + with_qrun(value) + txt[end:]
 
 
+def replace_test_lines(txt, value, keep_one) -> str:
+    """-> task-N.md text whose Test lines (before any ADDENDUM) are the one of the command VALUE. With a blank VALUE and not KEEP_ONE it has none."""
+    cut = re.search(r"(?m)^## ADDENDUM", txt)
+    head, rest = (txt[: cut.start()], txt[cut.start() :]) if cut else (txt, "")
+    line = f"Test: {with_qrun(value)}\n" if value.strip() or keep_one else ""
+    lines = iter([line])
+    return re.sub(r"(?m)^Test: [^\n]*\n", lambda _: next(lines, ""), head) + rest
+
+
 def depends_line(deps) -> str:
     """-> the `Depends:` line of a task file (task ids, comma and space), or '' when the task has no dependency."""
     return f"Depends: {', '.join(deps)}\n" if deps else ""

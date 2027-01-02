@@ -39,6 +39,7 @@ AFFECTED_NOT_TEST_PATHS = frozenset(
 RESEARCH_ROWS_PREFIX = (
     "research-rows:"  # warning prefix of brieflint._research_rows_problems: a Type: research brief whose Done says 'one row per X' with a turn cap this low
 )
+RESEARCH_TYPE = "research"  # the `Type:` of a task that only reads: it has an Outputs file and no Test line
 RESEARCH_TYPE_RE = r"(?im)^\W*type:\s*research\b"  # the brief line that makes a task a research task (brieflint._research_rows_problems)
 RESEARCH_ROWS_DONE_RE = r"(?im)^\W*done(?: when)?\s*:[^\n]*\bone row per\b"  # a Done line that asks one table row per item (brieflint._research_rows_problems)
 RESEARCH_ROWS_TURN_CAP = 25  # a research brief with one-row-per Done and turns at or below this gets the research-rows warning

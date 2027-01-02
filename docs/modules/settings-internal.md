@@ -80,7 +80,6 @@ The defaults come from 2750 stored sessions, up to 2026-12-30. `claude --max-tur
 | `TASKS_PER_ENTRY` | 2.4 | size estimate from backlog entries: median of 9 batches, 1 to 14 |
 | `TASKS_PER_NAMED_FILE` | 1.5 | size estimate from the files a request names: median of 215 features, with a wide spread |
 | `TASK_FILES_HINT`, `TASK_LINES_HINT` | 3, 150 | size hint for a task. Over 1068 and 493 stored tasks Haiku passed first in 61 % below 50 changed lines and 31 % from 150 to 399, and in 59 % with one predicted file, 44 % with 2 or 3 and 38 % with 4 to 6 |
-| `DECISION_MAX_LINES` | 60 | lines asked of a decision record |
 
 ### Limits of a slow or fast project
 

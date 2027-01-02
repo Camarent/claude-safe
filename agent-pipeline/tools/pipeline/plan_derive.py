@@ -9,6 +9,7 @@ import re
 from . import gitx, plan_affected_set, plan_marks
 from . import plan_files as pf
 from .configuration import is_ui_path
+from .configuration.planning import RESEARCH_TYPE
 from .plan_check_repo import tracked_files
 from .plan_covers import covers_text
 from .plan_refusal import refuse, told
@@ -117,9 +118,24 @@ def affected_value(a, paths) -> str:
     return plan_affected_set.with_computed(a.affected, a.dir, paths)
 
 
-def _test_lines(test) -> str:
-    """-> one Test line per line of TEST that holds a command."""
+def need_test(a) -> None:
+    """A PlanError when task A names no test command and is no research task, the one type without a Test line."""
+    if a.test is None and a.type != RESEARCH_TYPE:
+        raise pf.PlanError(f"missing --test: each task has a test command, only --type {RESEARCH_TYPE} has none")
+
+
+def _test_lines(test, kind="") -> str:
+    """-> one Test line per line of TEST that holds a command; none for a research task (KIND) without one."""
+    if kind == RESEARCH_TYPE and not (test or "").strip():
+        return ""
     return "".join(f"Test: {pf.with_qrun(cmd)}\n" for cmd in [x for x in test.splitlines() if x.strip()] or [test])
+
+
+def with_ui(old, new, cfg=None) -> str:
+    """-> the task file text NEW with a `UI:` line that agrees with its Predicted paths. A `yes` that the paths of the text OLD do not explain stands: someone
+    wrote it."""
+    was, now = (any(is_ui_path(p, cfg) for p in pf.paths_in(text)) for text in (old, new))
+    return new if was == now else re.sub(r"(?m)^UI: [^\n]*$", "UI: yes" if now else "UI: no", new, count=1)
 
 
 def render_task(e, a, paths, cfg=None) -> str:
@@ -136,5 +152,5 @@ def render_task(e, a, paths, cfg=None) -> str:
     return (
         f"# {e['id']}: {e['title']}\nUI: {ui}\n{pf.depends_line(e.get('depends', []))}{kind}{outs}{ins}{modes}\n"  # no Goal line: it would repeat the title
         f"Predicted paths: {', '.join(paths)}\n{also}{covers_text(getattr(a, 'covers', ''))}Pattern: {pat}\n{aff}\n"
-        f"{_test_lines(a.test)}Done: {a.done}\nturns <= {a.turns}\nReply in 3 lines: files changed, test result, ESCALATE.\n"
+        f"{_test_lines(a.test, getattr(a, 'type', ''))}Done: {a.done}\nturns <= {a.turns}\nReply in 3 lines: files changed, test result, ESCALATE.\n"
     )

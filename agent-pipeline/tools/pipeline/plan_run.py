@@ -1,5 +1,4 @@
-"""plan.py run: a fresh headless architect session (Sonnet; on its ESCALATE Opus settles the design questions and Sonnet goes on) that writes the
-plan only through plan.py; check and rerun."""
+"""plan.py run: a fresh headless architect session (Sonnet first, Opus only on its ESCALATE) that writes the plan only through plan.py; check and rerun."""
 
 import os
 import re
@@ -7,13 +6,15 @@ import shlex
 import sys
 from contextlib import contextmanager
 
-from . import claude, metrics, plan_criteria, plan_decision, plan_fix_guard, plan_gap_keys, plan_pack, plan_review, plan_shape
+from . import claude, metrics, plan_criteria, plan_fix_guard, plan_gap_keys, plan_pack, plan_review, plan_shape
 from . import session as session_mod
 from .briefs_text import report_ask
 from .configuration import (
     ARCHITECT,
     ENV_NO_CONTEXT,
+    ESCALATE_DRAFT_CHARS,
     EXIT_LIMIT,
+    FEATURE_HANDOFF_FILE,
     GAPS_FILE,
     MODEL_OPUS,
     MODEL_SONNET,
@@ -23,6 +24,7 @@ from .configuration import (
     PLAN_REVIEW_REPORT_FILE,
     PLAN_REVIEW_SKIPPED_NOTICE,
     REQUEST_FILE,
+    TASKS_FILE,
     VIBE_PATH_RULE,
     project,
     repo_dir,
@@ -103,11 +105,10 @@ def build_prompt(a, model, goal, extra="") -> str:
         f"Plan this request. Project dir: {os.path.abspath(a.dir)}; plan folder: .work/{feature}. Model: {model}.\n"
         f"Decide the size yourself, then take exactly ONE route. {small} {big}\n"
         f"Write the plan ONLY through plan.py commands; the verdict is one of {'|'.join(PLAN_VERDICTS)} "
-        "(ESCALATE with a reason only on Sonnet, by the Escalation rule of your agent file: Opus then decides the open design questions, and a session "
-        "like yours plans). "
-        f"Before an ESCALATE write .work/{feature}/ESCALATE.md for both: why you escalate, "
-        f"the files and facts you found (path and one line each), the decisions you already made, each open question with its options. "
-        f"Neither will repeat your exploration. "
+        f"(ESCALATE with a reason only on Sonnet, by the Escalation rule of your agent file: Opus then plans it). "
+        f"Before an ESCALATE write .work/{feature}/ESCALATE.md for Opus: why you escalate, "
+        f"the files and facts you found (path and one line each), the decisions you already made, what is still open. "
+        f"Opus will not repeat your exploration. "
         f"{VIBE_PATH_RULE}\n"
         f"{LIVE_RUN_RULE}\n"
         f"{BRIEF_CHECKLIST}{usage}{brief_rules(project(a.dir))}\n{extra}\n{ask}\nREQUEST:\n{goal}"
@@ -343,29 +344,35 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
     return n, probs, [f"plan-review: gap {g.removeprefix('GAP:').strip()}" for g in res.gaps]
 
 
-def _decide(a, c, goal, extra, reason="") -> str:
-    """The one session of the strong model in a plan run: it answers the design questions in a record and writes no plan (plan_decision). REASON: the report
-    of the planner that escalated. -> its verdict."""
-    report = os.path.abspath(os.path.join(feature_dir(a), PLAN_REPORT_FILE))
-    brief = plan_decision.prompt(a, goal, extra, PLAN_VERDICTS, report, reason)
-    return plan_decision.settle(a, lambda: session(a, c, MODEL_OPUS, brief, "plan-opus"), report)
+def escalation_note(a) -> str:
+    """Opus brief lines after a Sonnet ESCALATE: its reason (its report) and its draft
+    (Plan.md, TASKS.md, cut), with the rule to amend, not replan."""
+    fd = feature_dir(a)
+    reason = read_text(os.path.join(fd, PLAN_REPORT_FILE)).strip()
+    draft = "".join(f"--- {name}\n{read_text(os.path.join(fd, name))[:ESCALATE_DRAFT_CHARS]}\n" for name in (PLAN_FILE, TASKS_FILE))
+    return (
+        f"Sonnet escalated this request to you. Its report, with the reason: {reason}\n"
+        f"Its draft, cut at {ESCALATE_DRAFT_CHARS} chars per file:\n{draft}"
+        "Amend that draft to fix the reason above; do not replan from scratch.\n"
+    )
 
 
-def _architect_session(a, c, model, goal, extra) -> str:
-    """Run the architect on Sonnet; after its ESCALATE, or first with --model opus, Opus settles the design questions once and Sonnet plans from the record.
-    Every later session of the plan stays on Sonnet. -> the verdict."""
-    if model == MODEL_SONNET:
-        v = session(a, c, MODEL_SONNET, build_prompt(a, MODEL_SONNET, goal, extra), "plan")
-        decided = v == "ESCALATE"
-        if decided:
-            v = _decide(a, c, goal, extra, read_text(os.path.join(feature_dir(a), PLAN_REPORT_FILE)).strip())
-    else:
-        decided, v = True, _decide(a, c, goal, extra)
-    if decided and v != "BLOCKED":
-        v = session(a, c, MODEL_SONNET, build_prompt(a, MODEL_SONNET, goal, extra + plan_decision.write_note(a)), "plan")
+def _architect_session(a, c, model, goal, extra):
+    """Run the architect; a Sonnet ESCALATE reruns it once on Opus with the handoff. -> (model used, verdict)."""
+    v = session(a, c, model, build_prompt(a, model, goal, extra), "plan-opus" if model == MODEL_OPUS else "plan")
+    if v == "ESCALATE" and model == MODEL_SONNET:
+        model = MODEL_OPUS
+        hand = os.path.join(feature_dir(a), FEATURE_HANDOFF_FILE)
+        if os.path.exists(hand):
+            extra += (
+                f"Sonnet escalated this request to you and left a handoff: read .work/{a.feature}/{FEATURE_HANDOFF_FILE} first, "
+                "trust its facts, and do not repeat its exploration.\n"
+            )
+        extra += escalation_note(a)
+        v = session(a, c, model, build_prompt(a, model, goal, extra), "plan-opus")
     if v == "DONE":
         record_asked(feature_dir(a))
-    return v
+    return model, v
 
 
 @contextmanager
@@ -414,9 +421,9 @@ def run(a) -> int:
     """Plan the request. -> exit code: 0 plan valid, 2 blocked or still invalid after one rerun, EXIT_LIMIT (3) plan valid but plan-review
     gaps remain after the fix rounds."""
     goal = read_text(a.prompt_file)
-    model = getattr(a, "model", MODEL_SONNET) or MODEL_SONNET  # --model opus: known ahead to need a design decision, skip the first Sonnet pass
+    model = getattr(a, "model", MODEL_SONNET) or MODEL_SONNET  # --model opus: known ahead to need Opus, skip the Sonnet pass
     if a.dry_run:
-        prompt = build_prompt(a, model, goal, "") if model == MODEL_SONNET else plan_decision.prompt(a, goal, "", PLAN_VERDICTS, PLAN_REPORT_FILE)
+        prompt = build_prompt(a, model, goal, "")
         cmd = ["claude", *claude.claude_args("architect", model, EFFORT[model], prompt, a.dir)]
         print(f"model: {model}\n" + prompt + "\n\n" + " ".join(shlex.quote(x) for x in cmd[:-1]) + " <prompt>")
         return 0
@@ -428,8 +435,8 @@ def run(a) -> int:
     step(c, "startup", "start")
     extra = plan_pack.write(a, goal, a.feature) + code_context(a, goal)
     step(c, "startup", "done")
-    v = _architect_session(a, c, model, goal, extra)
-    model = MODEL_SONNET  # every plan fix from here repairs the plan Sonnet wrote
+    _, v = _architect_session(a, c, model, goal, extra)
+    model = MODEL_SONNET  # a plan fix follows named findings: Sonnet repairs the plan of either model
     if v == "BLOCKED":
         print(blocked_report(a))
         return 2

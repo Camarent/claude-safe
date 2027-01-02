@@ -43,6 +43,9 @@ KIND_RULES = {
     "orphan-task": "each task file has its row: a batch entry with the title of the file, or its id, gives it one again",
     "outputs": "an Outputs or Predicted path is a tracked file, not one in the work folder",
 }
+REPORT_EXAMPLE = '{"verdict": "DONE"}\n\nThe plan has 7 tasks.\n'  # the whole input file of `cs-report write`; a test runs it through the parser
+REPORT_ESCALATE_EXAMPLE = '{"verdict": "ESCALATE", "escalate_reason": "two ways to store the queue"}\n\nThe open question is in ESCALATE.md.\n'
+REPORT_RULE = "Report (`cs-report write`): the input file is one JSON object of marks, then the report text below it. The text is never a field of the object."
 RULES_HEAD = "RULES (one line per kind of error above, with an accepted form):"  # above the rules `cs-plan check` prints
 
 BATCH_AGAIN = (  # below the errors a batch leaves
@@ -86,31 +89,3 @@ TASK_LINES_HINT = 150  # the same for the lines it changes
 # limits of a plan that advise and never refuse it
 PLAN_OVER_EVENT = "plan-over-limit"  # metrics.jsonl event of a planning run whose plan is over a shape limit: the kept findings
 SHAPE_KINDS = ("phase-size", "task-limit", "task-files", "phase-shape")  # the kinds of such findings (plan_problem.KIND_LEVELS has them as advisory)
-
-# the strong model decides, the planner's own model writes the plan
-DECISION_MAX_LINES = 60  # most lines asked of a decision record
-DECISION_ASK = (
-    "You are asked for DECISIONS only. The planner stopped at design questions it may not settle: answer them, a cheaper session then writes the whole "
-    "plan from "
-    "your record.\n"
-    "{facts}"
-    "Write {path} (at most {lines} lines) with the Write tool: one numbered item per question, each with the decision, the reason in one line, the "
-    "contract, format or "
-    "order it fixes (names, fields, states), what must not change, and how a test proves it. Add the phase cut when the design forces one, and what is "
-    "left out. "
-    "Decide every open point; where two ways are equal take the smaller one.\n"
-    "Read only the code a decision depends on, and leave the parts of the request with no open question alone.\n"
-    "Run no `cs-plan` command and write no Plan.md, TASKS.md or task file.\n"
-)
-DECISION_FACTS = "Its handoff is .work/{feature}/{handoff}: trust its facts and do not repeat its exploration.\n"
-DECISION_NO_FACTS = "No planner ran before you: the questions are the design decisions the request needs.\n"
-DECISION_REASON = "Its report: {reason}\n"
-DECISION_DRAFT = "It left a draft plan; name only what has to change in it.\n"
-DECISION_WRITE = (
-    "The design questions of this request are settled in .work/{feature}/{file}: read it first and plan by it. Do not reopen a decision and do not "
-    "ESCALATE; a point it "
-    "leaves open is yours: take the smaller way and name it in the task. {facts}{draft}\n"
-)
-DECISION_WRITE_FACTS = "The facts found so far are in .work/{feature}/{handoff}: do not repeat that exploration. "
-DECISION_WRITE_DRAFT = "A draft plan is there: amend it, do not start again. "
-DECISION_HEAD = "## Design decisions\n"  # above a record taken from the report of a session that wrote no file

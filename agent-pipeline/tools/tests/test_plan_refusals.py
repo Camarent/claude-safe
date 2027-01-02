@@ -11,7 +11,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_plan, plan_files, plan_problem, plan_refusal
+from pipeline import cli_plan, plan_allowed, plan_files, plan_problem, plan_refusal
 from pipeline.configuration.plan_tool import KIND_RULES, REFUSAL_RULES, RULES_HEAD
 from pipeline.plan_phases import PlanError
 from tests.isolated import isolate_cwd
@@ -223,7 +223,70 @@ class FilledByTheTool(PlanToolCase):
         self.assertEqual(list(self.depends()), ["task-2"])
 
 
+class EditsKeepTheHeader(PlanToolCase):
+    def edit(self, field, value):
+        rc, _, err = self.p("edit-task", "--stage", "s", "--id", "1", "--field", field, "--value", value)
+        self.assertEqual(rc, 0, err)
+        return self.text(1)
+
+    def test_the_ui_line_follows_the_paths(self):
+        self.task()
+        self.assertIn("UI: no\n", self.text(1))
+        self.assertIn("UI: yes\n", self.edit("paths", "src/x.py, web/page.html"))
+        self.assertNotIn("ui-flag:", self.p("check", "--stage", "s")[1])
+        self.assertIn("UI: no\n", self.edit("paths", "src/x.py"))
+
+    def test_a_ui_line_the_paths_do_not_explain_stays(self):
+        self.task()
+        path = self.stage / "task-1.md"
+        path.write_text(self.text(1).replace("UI: no\n", "UI: yes\n"), encoding="utf-8")
+        self.assertIn("UI: yes\n", self.edit("paths", "a/store.py"))
+
+    def test_a_done_edit_keeps_the_db_env_line(self):
+        self.task(done="C1: one\nC2: two")
+        path = self.stage / "task-1.md"
+        path.write_text(self.text(1).replace("turns <= ", "DB env: pg.sh env\nturns <= "), encoding="utf-8")
+        self.assertIn("\nDone: three\nDB env: pg.sh env\nturns <= ", self.edit("done", "three"))
+
+    def test_a_test_edit_replaces_every_test_line(self):
+        self.task("--test", "make two")
+        text = self.edit("test", "make three")
+        self.assertEqual([line.split(" -- ")[1] for line in text.splitlines() if line.startswith("Test: ")], ["make three"])
+
+
+class ResearchTask(PlanToolCase):
+    def entries(self, **more):
+        reader = self.entry(2, depends="1", inputs="docs/found.md")
+        return {"title": "look", "type": "research", "outputs": "docs/found.md", "done": "the file lists the callers", **more}, reader
+
+    def test_it_has_no_test_line_and_passes_the_check(self):
+        for more in ({}, {"test": ""}):
+            rc, out, err = self.batch(*self.entries(**more))
+            self.assertEqual(rc, 0, err)
+            self.assertNotIn("Test:", self.text(1))
+            self.assertNotIn("research:", out)
+
+    def test_a_blank_test_edit_takes_the_line_away(self):
+        rc, out, err = self.batch(*self.entries(test="make x"))
+        self.assertEqual(rc, 0, err)
+        self.assertIn("research: task-1", out)
+        self.p("edit-task", "--stage", "s", "--id", "1", "--field", "test", "--value", "")
+        self.assertNotIn("Test:", self.text(1))
+
+    def test_any_other_task_needs_a_command(self):
+        rc, _, err = self.p("task", "--stage", "s", "--title", "T", "--paths", "src/x.py", "--done", "ok")
+        self.assertEqual(rc, 2)
+        self.assertIn("missing --test", err)
+        self.assertEqual(self.depends(), {})
+
+
 class TheRules(PlanToolCase):
+    def test_no_planner_text_prescribes_a_shell_string_the_check_refuses(self):
+        root = Path(cli_plan.__file__).resolve().parents[2]
+        self.assertFalse(plan_allowed.is_test_form("cs-qrun -- bash -c 'a && b'", {}))
+        for name in ("agents/architect.md", "agents/architect/rare-rules.md", "agents/plan-reviewer.md", "ORCHESTRATOR.md", "practices/planning.md"):
+            self.assertNotIn("cs-qrun -- bash -c", (root / name).read_text(encoding="utf-8"), name)
+
     def test_the_check_prints_the_rule_of_each_error_kind_once(self):
         for n in (1, 2):
             self.task(paths=f"src/n{n}.py", test="bash -c 'a && b'")

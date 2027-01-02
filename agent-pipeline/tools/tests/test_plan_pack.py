@@ -9,9 +9,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import plan_brief_rules, plan_pack, plan_shape
+from pipeline import plan_brief_rules, plan_pack, plan_shape, report_write
 from pipeline.configuration import ENV_NO_CONTEXT
-from pipeline.configuration.plan_tool import KIND_RULES, PLAN_PACK_FILE, PLAN_PACK_MAX_CHARS, REFUSAL_RULES
+from pipeline.configuration.plan_tool import KIND_RULES, PLAN_PACK_FILE, PLAN_PACK_MAX_CHARS, REFUSAL_RULES, REPORT_ESCALATE_EXAMPLE, REPORT_EXAMPLE
+from pipeline.configuration.verdicts import ARCHITECT
 from tests.support.tmpdirs import tracked_mkdtemp
 
 CFG = {"max_tasks": 30, "phase_size": 20, "gates": [{"name": "g", "cmd": "make check"}], "affected_test_cmd": {"t/*": "run {files}"}}
@@ -39,6 +40,12 @@ class PackTest(unittest.TestCase):
             self.assertIn(part, text)
         self.assertNotIn("30\tline 30", plan_pack.build(CFG, self.d, "Fix store.py", 0, self.ask))
         self.assertIn(("nav", "outline", "src/store.py"), self.asked)
+
+    def test_its_report_examples_are_accepted_by_the_report_command(self):
+        text = plan_pack.build(CFG, self.d, "goal", 0, self.ask)
+        for example, verdict in ((REPORT_EXAMPLE, "DONE"), (REPORT_ESCALATE_EXAMPLE, "ESCALATE")):
+            self.assertIn(example, text)
+            self.assertIn(f"VERDICT: {verdict}", report_write.task_report(example, ARCHITECT, "plan"))
 
     def test_it_is_capped_and_the_rules_stay(self):
         goal = " ".join(f"src/store.py:{n}" for n in range(1, 60)) * 2
