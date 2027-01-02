@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pipeline import event_links, gate_record, script_repeat
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, SCRIPT_REPEAT_MAX
 from pipeline.tasks import duplicate_problem, parse_tasks
+from tests.support.gate_record import gate_pass, gate_run
 
 WHY = "job check"
 
@@ -68,15 +69,16 @@ class PassedGatesTest(unittest.TestCase):
         self.repo = Path(d.name)
         subprocess.run(["git", "init", "-q", d.name], check=True)
         (self.repo / "a.txt").write_text("1", encoding="utf-8")
-        subprocess.run(["git", "-C", d.name, "add", "a.txt"], check=True)  # an untracked file has no tree name
+        subprocess.run(["git", "-C", d.name, "add", "a.txt"], check=True)
+        subprocess.run(["git", "-C", d.name, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a"], check=True)
 
     def test_hit_on_the_same_tree_and_miss_after_a_change(self):
-        gate_record.record(str(self.repo), gate_record.shell_argv("make check"), 0)
-        self.assertIn("make check", gate_record.passed_gates(str(self.repo), ["make check"]))
-        self.assertEqual(gate_record.passed_gates(str(self.repo), ["make check"], {"X": "1"}), {})
+        gate_pass(str(self.repo), "make check")
+        self.assertIsNotNone(gate_record.passed_run(str(self.repo), [["make check"]]))
+        self.assertIsNone(gate_record.passed_run(str(self.repo), [["make check"]], {"X": "1"}))
         (self.repo / "a.txt").write_text("2", encoding="utf-8")
-        self.assertEqual(gate_record.passed_gates(str(self.repo), ["make check"]), {})
+        self.assertIsNone(gate_record.passed_run(str(self.repo), [["make check"]]))
 
     def test_red_run_is_not_reused(self):
-        gate_record.record(str(self.repo), gate_record.shell_argv("make check"), 1)
-        self.assertEqual(gate_record.passed_gates(str(self.repo), ["make check"]), {})
+        gate_run(str(self.repo), "make check", 1)
+        self.assertIsNone(gate_record.passed_run(str(self.repo), [["make check"]]))

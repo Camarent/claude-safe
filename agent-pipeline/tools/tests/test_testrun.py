@@ -43,7 +43,7 @@ class TestRun(unittest.TestCase):
     def test_line_green_on_identical_tree_is_skipped_with_log_path_and_time(self):
         d = git_box("Test: true\n")
         gate_record.record(d, ["cs-qrun", "--", "true"], 0)
-        rec = gate_record._entries(gate_record._log_path(d))[-1]
+        rec = gate_record.records(d)[-1]
         calls = []
         v, note = testrun.run("s", "t1", d, runner=lambda *a, **k: calls.append(a) or subprocess.CompletedProcess(a[0], 0, "", ""))
         self.assertEqual(v, "DONE")

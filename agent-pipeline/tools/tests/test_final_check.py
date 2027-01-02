@@ -13,7 +13,7 @@ import unittest.mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check as fc
 from pipeline import briefs, gate_mode
-from pipeline.configuration import ENV_CLAUDE_FLAGS
+from pipeline.configuration import ENV_CLAUDE_FLAGS, ENV_GATE_KIND
 from tests.support.orch_harness import OrchHarness
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -81,7 +81,7 @@ class FinalCheckTest(unittest.TestCase):
             contextlib.redirect_stderr(err),
         ):
             self.assertEqual(fc.main(["--dir", d, "--stage", "s"]), 0)
-        self.assertEqual(ra.call_args.args[2][fc.ENV_GATE_KIND], fc.GATE_KIND_FULL)
+        self.assertEqual(ra.call_args.args[2][ENV_GATE_KIND], fc.GATE_KIND_FULL)
         with open(os.path.join(d, fc.WORK_DIR, "s", fc.METRICS_LOG), encoding="utf-8") as f:
             recs = [json.loads(x) for x in f]
         self.assertEqual([(r["kind"], r["level"], r["rc"]) for r in recs], [("full", "full", 0)])
@@ -98,9 +98,9 @@ class FinalCheckTest(unittest.TestCase):
             contextlib.redirect_stdout(io.StringIO()),
             unittest.mock.patch.dict(os.environ),
         ):
-            os.environ.pop(fc.ENV_GATE_KIND, None)
+            os.environ.pop(ENV_GATE_KIND, None)
             self.assertEqual(fc.main(["--dir", d]), 0)
-        self.assertNotIn(fc.ENV_GATE_KIND, ra.call_args.args[2])
+        self.assertNotIn(ENV_GATE_KIND, ra.call_args.args[2])
         self.assertEqual(os.listdir(os.path.join(d, fc.WORK_DIR)), [])
 
 

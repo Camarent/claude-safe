@@ -28,6 +28,7 @@ def test_env(cfg, workspace) -> dict[str, str]:
 
 
 GATE_PARALLEL_KEY = "parallel"
+GATE_CONTAINS_KEY = "contains"  # the names of the gates whose whole work a gate does too
 GATES_KEY = "gates"
 MERGE_GATES_KEY = "gates_merge"  # gates that run only at the merge gate, the red-base preflight and the final test, never in a task's job worktree
 FINAL_GATES_KEY = "gates_final"  # gates that run only in the final test (agent-pipeline/tools/audit/final_check.py): once per stage, never in a task, at a wave merge or in the preflight
@@ -38,7 +39,7 @@ FINDINGS_FIX_ROUNDS_KEY = "findings_fix_rounds"  # most fix rounds one pr-ready 
 
 
 def _gate_entry(g, key, seen) -> dict:
-    """-> the validated {"name", "cmd", [parallel]} of one `key` entry G; ConfigError when the name is missing or repeated (SEEN), the cmd is empty or the group is not a string."""
+    """-> the validated {"name", "cmd", [parallel], [contains]} of one `key` entry G; ConfigError when the name is missing or repeated (SEEN), the cmd is empty, the group is not a string or `contains` is no list of names."""
     name = str(g.get("name") or "").strip() if isinstance(g, dict) else ""
     cmd = str(g.get("cmd") or "").strip() if isinstance(g, dict) else ""
     if not name:
@@ -50,8 +51,12 @@ def _gate_entry(g, key, seen) -> dict:
     group = g.get(GATE_PARALLEL_KEY)
     if group is not None and not isinstance(group, str):
         raise ConfigError(f"pipeline.json: `{key}` entry `{name}`: `{GATE_PARALLEL_KEY}` must be a string")
+    contains = g.get(GATE_CONTAINS_KEY, [])
+    if not _list_of_strings(contains):
+        raise ConfigError(f"pipeline.json: `{key}` entry `{name}`: `{GATE_CONTAINS_KEY}` must be a list of check names")
     seen.add(name)
-    return {"name": name, "cmd": cmd, **({GATE_PARALLEL_KEY: group.strip()} if group and group.strip() else {})}
+    extra = {GATE_PARALLEL_KEY: (group or "").strip(), GATE_CONTAINS_KEY: [c.strip() for c in contains]}
+    return {"name": name, "cmd": cmd, **{k: v for k, v in extra.items() if v}}
 
 
 def gates_of(cfg, key=GATES_KEY) -> list[dict]:
@@ -308,6 +313,26 @@ def _check_gate_lists(cfg):
             twice = {g["name"] for g in gates_of(cfg, a)} & {g["name"] for g in gates_of(cfg, b)}
             if twice:
                 raise ConfigError(f"pipeline.json: gate name(s) {', '.join(sorted(twice))} in both `{a}` and `{b}`: names must be unique")
+    gate_parts(all_gates_of(cfg))
+
+
+def gate_parts(gates) -> dict[str, set[str]]:
+    """-> {gate name: the names of all gates it contains, also through another one} for GATES (every gate of the project). ConfigError for a name that is
+    no gate, and for a gate that contains itself: then neither of the two would run."""
+    direct = {g["name"]: g.get(GATE_CONTAINS_KEY, []) for g in gates}
+    if unknown := sorted({n for names in direct.values() for n in names} - set(direct)):
+        raise ConfigError(f"pipeline.json: `{GATE_CONTAINS_KEY}` names {', '.join(unknown)}, which is no check in `checks`")
+    parts: dict[str, set[str]] = {}
+    for name, left in direct.items():
+        found, todo = set(), list(left)
+        while todo:
+            if (part := todo.pop()) not in found:
+                found.add(part)
+                todo += direct[part]
+        if name in found:
+            raise ConfigError(f"pipeline.json: the check `{name}` contains itself, by its `{GATE_CONTAINS_KEY}` or that of a check in it")
+        parts[name] = found
+    return parts
 
 
 def quality_tools(cfg) -> dict[str, tuple[str, ...]]:

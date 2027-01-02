@@ -383,6 +383,7 @@ GATE_KIND_TASK, GATE_KIND_MERGE, GATE_KIND_FULL = (
     "merge",
     "full",
 )  # `kind` of a gate_cmd record: the task gates, a wave merge, the final full gate (final_check --stage)
+GATE_STEP_KINDS = (GATE_KIND_TASK, GATE_KIND_MERGE, GATE_KIND_FULL)  # only passes of these stand for a gate (gate_record)
 GATE_LEVEL_UNIT, GATE_LEVEL_MERGE, GATE_LEVEL_FULL = (
     "unit",
     "merge",

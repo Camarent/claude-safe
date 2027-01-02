@@ -1,5 +1,6 @@
 """The pr-ready flow: the local gates and the CI wait of a stage PR run beside each other; the PR is marked ready only after the gates are green."""
 
+import os
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from subprocess import CompletedProcess
@@ -7,7 +8,7 @@ from typing import Any
 
 from . import pr_base
 from .ci_logs import red_logs
-from .configuration import GH_CHECKS_PENDING_RC, all_gates_of, final_gates_on_ci
+from .configuration import GH_CHECKS_PENDING_RC, METRICS_LOG, WORK_DIR, all_gates_of, final_gates_on_ci
 from .configuration.pr_gates import CHECK_RUNS_FALLBACK_NOTE, CI_FAILED_TESTS, CI_RED_PREFIX
 from .pr_base import BlockedError
 from .pr_checkruns import CiReadError
@@ -101,12 +102,13 @@ def ready_text(run: FindingsRun, *, open_and_note, mark_ready) -> str:
     Raises Blocked for red gates, CiRedError for red CI (after the findings gate; FindingsFoundError before the last round
     when CI judges the final gates), and the Blocked of an unopened PR or unfinished checks."""
     repo, cfg, br = run.repo, run.cfg, run.br
+    log = os.path.join(run.a_dir, WORK_DIR, run.stage, METRICS_LOG)
     if ci_off(cfg):  # no CI: the local gates are the only gates, then the PR is opened and marked ready
-        gates = gates_gate(repo, cfg, br)
+        gates = gates_gate(repo, cfg, br, log=log)
         opened = open_and_note()
         return _with_findings(run, f"{gates}; {opened}; {mark_ready()}; {CI_OFF_NOTE}")
     with ThreadPoolExecutor(max_workers=CONCURRENT_STEPS) as pool:
-        gates_future = pool.submit(gates_gate, repo, cfg, br)
+        gates_future = pool.submit(gates_gate, repo, cfg, br, log=log)
         ci_future = pool.submit(_ci_part, open_and_note, repo, cfg, br)
         gates, gate_err = _outcome(gates_future)
         ci, ci_err = _outcome(ci_future)
@@ -134,5 +136,5 @@ def ready_text(run: FindingsRun, *, open_and_note, mark_ready) -> str:
     if no_checks(checks) and final_gates_on_ci(cfg):  # never green by silence
         if not all_gates_of(cfg):
             raise BlockedError(f"CI gave no usable result for {br}, and pipeline.json has no gates to run here")
-        gates = gates_gate(repo, cfg, br, everything=True)
+        gates = gates_gate(repo, cfg, br, everything=True, log=log)
     return _with_findings(run, f"{gates}; {opened}; {ready}; {note}")

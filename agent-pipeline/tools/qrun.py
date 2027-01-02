@@ -20,6 +20,7 @@ from pipeline.configuration import (
     AGENT_CAP_NAME,
     ENV_ACCEPT_ROOT,
     ENV_GATE_KIND,
+    ENV_GATE_RUN,
     ENV_QRUN_NO_RECORD,
     ENV_SLOW_LOG,
     ENV_TEST_WORKERS,
@@ -219,6 +220,7 @@ def _run_in(cmd, log, scratch, extra_env, wait):
                 **_test_env(),
                 **extra_env,
                 ENV_SLOW_LOG: "",  # one row per slow command: an inner qrun adds no second one
+                ENV_GATE_RUN: "",  # only the whole check is a pass of the gate, not a command inside it
             },
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -387,15 +389,16 @@ def _main(argv):
         cmd, extra_env = stack.enter_context(_workers(cmd))
         started = time.monotonic()  # with its workers: the wait for them is not the run's own time
         lines, rc = _run(cmd, log, extra_env, deadline)
+        seconds = time.monotonic() - started
     if rc == 0:
-        slow_suite.note_step_pass(cwd, time.monotonic() - started)
-    if recording:
-        _record_run(cwd, cmd_argv, rc, tree, secs=round(time.monotonic() - started, 3), level=level, kind=os.environ.get(ENV_GATE_KIND), env=env_setting)
+        slow_suite.note_step_pass(cwd, seconds)
     sm = summary(lines)
     if rc == 0:
         out, code = _report_ok(lines, sm, log)
     else:
         out, code = _report_fail(lines, sm, rc, log, a.max_lines), rc
+    if recording:  # CODE, not RC: a run with skipped or no tests is not green for the caller, so it is none for a later gate
+        _record_run(cwd, cmd_argv, code, tree, secs=round(seconds, 3), level=level, kind=os.environ.get(ENV_GATE_KIND), env=env_setting)
     if rc == 0 and clean_tree:
         out.insert(0, QRUN_NO_MUTANT_MSG.format(tree=clean_tree))
     print("\n".join(out[: a.max_lines]))

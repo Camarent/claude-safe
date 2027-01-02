@@ -115,7 +115,9 @@ class TranslationTest(unittest.TestCase):
             ({"limits": {"command_s": 0}}, "`limits.command_s` must be a number"),
             ({"limits": {"command_s": True}}, "`limits.command_s` must be a number"),
             ({"limits": {"command_s": float("inf")}}, "`limits.command_s` must be a number"),
-            ({"checks": {"task": [{**CHECK, "timeout": 5}]}}, "`checks.task` must be a list of {name, cmd, parallel} objects: no other field"),
+            ({"checks": {"task": [{**CHECK, "timeout": 5}]}}, "`checks.task` must be a list of {name, cmd, parallel, contains} objects: no other field"),
+            ({"checks": {"merge": [{**CHECK, "contains": "unit"}]}}, "`checks.merge` must be a list"),
+            ({"checks": {"final": [{**CHECK, "contains": [""]}]}}, "`checks.final` must be a list"),
             ({"checks": {"merge": [{"name": "a", "cmd": ["make"]}]}}, "`checks.merge` must be a list"),
             ({"test_files": {"*.py": ""}}, "`test_files` must be a map"),
         )

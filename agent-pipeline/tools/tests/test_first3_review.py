@@ -15,6 +15,7 @@ import taskgates
 from pipeline import backlog_outcomes, cli_orch, gate_record, graph_problems, pr_body, script_repeat
 from pipeline.configuration import EV_DISPATCH, EV_REPORT, EV_RETRY, MANUAL_RETRY_KEY, SCRIPT_REPEAT_MAX, TASKS_FILE
 from pipeline.tasks import duplicate_problem, parse_tasks, stray_problem
+from tests.support.gate_record import gate_pass
 
 WHY = "job check"
 STEP = {"agent": "script", "task": "task-1", "why": WHY}
@@ -103,10 +104,10 @@ class ReuseKeyTest(unittest.TestCase):
         self.assertNotEqual(gate_record.tree_hash(str(self.repo)), before)
 
     def test_untracked_file_means_no_record_and_no_reuse(self):
-        gate_record.record(str(self.repo), gate_record.shell_argv("make check"), 0)
+        gate_pass(str(self.repo), "make check")
         (self.repo / "new.py").write_text("x", encoding="utf-8")
         self.assertIsNone(gate_record.tree_hash(str(self.repo)))
-        self.assertEqual(gate_record.passed_gates(str(self.repo), ["make check"]), {})
+        self.assertIsNone(gate_record.passed_run(str(self.repo), [["make check"]]))
 
     def test_change_in_an_ignored_nested_repo_changes_the_key(self):
         (self.repo / ".git" / "info" / "exclude").write_text("sub/\n", encoding="utf-8")
@@ -131,11 +132,11 @@ class ReuseKeyTest(unittest.TestCase):
             self.assertFalse(gate_record.needs_shell(cmd), cmd)
 
     def test_task_gate_reuses_a_record_keyed_on_the_raw_test_env(self):
-        cfg = {"test_env": {"ROOT": "."}}
-        gate_record.record(str(self.repo), gate_record.shell_argv("make check"), 0, env=cfg["test_env"])
+        cfg = {"test_env": {"ROOT": "."}, "gates": [{"name": "check", "cmd": "make check"}]}
+        gate_pass(str(self.repo), "make check", env=cfg["test_env"])
         ran = []
-        res = taskgates._run_or_reuse(cfg, str(self.repo), str(self.repo), ["make check"], lambda fresh: (ran.extend(fresh) or [], []))[0]
-        self.assertEqual((ran, res[0][1]), ([], 0))
+        res = taskgates._run_or_reuse(cfg, str(self.repo), lambda plan: (ran.extend(plan.run) or [], []))[0]
+        self.assertEqual((ran, res), ([], []))
 
 
 if __name__ == "__main__":

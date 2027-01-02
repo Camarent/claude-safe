@@ -9,13 +9,14 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from typing import ClassVar
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import taskgates
 from pipeline import briefs, gate_record, steps_gate, worktree_base, worktree_marks
 from pipeline.configuration.layout import SCOPE_WHY
-from tests.support.gate_record import make_repo
+from tests.support.gate_record import gate_pass, make_repo
 from tests.support.task_gates import GATE_WHY, TASK, _SeqBase, dev, done, ev, gate, gate_rep
 
 
@@ -354,21 +355,23 @@ class TaskGatesScriptTest(unittest.TestCase):
             mock.patch.object(taskgates, "content_sha", return_value="eeee"),
             mock.patch.object(taskgates, "no_change", return_value=False),
             mock.patch.object(taskgates, "_base_problem", return_value=""),
-            mock.patch.object(taskgates.gate_record, "passed_gates", return_value=reused),  # the green-record lookup is the boundary
+            mock.patch.object(gate_record, "passed_run", return_value=reused),  # the green-record lookup is the boundary
         ):
             v, text = taskgates.run("s", "task-1", self.d, runner=self.runner)
         recs = [json.loads(x) for x in open(f"{self.d}/.work/s/metrics.jsonl", encoding="utf-8")]
         return v, text, sorted((r["gate"], r["skipped"]) for r in recs)
 
     def test_reused_gate_is_logged_skipped_and_fresh_gate_is_not(self):
-        rec = {"ts": 0, "tree": "t" * 40}
-        v, text, logged = self._reuse_metrics({}, {"mylint": rec})
-        self.assertEqual((v, logged), ("DONE", [("audit", False), ("lint", True)]))
-        self.assertIn("2 of 2 commands passed", text)  # the verdict text of a reused command is unchanged
+        rec = {"ts": 0, "tree": "t" * 40, "each": {}}
+        v, text, logged = self._reuse_metrics({}, rec)
+        self.assertEqual((v, logged), ("DONE", [("audit", True), ("lint", True)]))
+        self.assertIn("all 2 checks kept from the gate run at 1970-01-01T00:00:00Z; none ran now", text)
+        self.assertNotIn("commands passed", text)
+        self.assertNotIn("ok (", text)  # nothing ran, so nothing reads as a run that passed
 
     def test_gate_reuse_off_logs_every_command_as_run(self):
-        rec = {"ts": 0, "tree": "t" * 40}
-        v, _text, logged = self._reuse_metrics({"gate_reuse": False}, {"mylint": rec})
+        rec = {"ts": 0, "tree": "t" * 40, "each": {}}
+        v, _text, logged = self._reuse_metrics({"gate_reuse": False}, rec)
         self.assertEqual((v, logged), ("DONE", [("audit", False), ("lint", False)]))
 
     def test_a_metrics_write_failure_does_not_stop_the_gates(self):
@@ -427,30 +430,33 @@ class StraightToSonnetTest(_SeqBase):
 class RunOrReuseTest(unittest.TestCase):
     """_run_or_reuse: a command green on the identical tree is not run again; gate_reuse false runs every command."""
 
+    CFG: ClassVar[dict] = {"gates": [{"name": "check", "cmd": "make check"}, {"name": "fresh", "cmd": "make fresh"}]}
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.repo = make_repo(os.path.join(tmp.name, "repo"), {"x.txt": "1"})
         self.ran = []
 
-    def gates(self, fresh):
-        self.ran.extend(fresh)
-        return [(c, 0, 0.0, None) for c in fresh], []
+    def gates(self, plan):
+        self.ran.extend(plan.run)
+        return [(c, 0, 0.0, None) for c in plan.run], []
 
-    def test_reused_green_command_is_not_run_and_reads_as_passed_with_a_note(self):
-        gate_record.record(self.repo, gate_record.shell_argv("make check"), 0)
-        res, _, reused = taskgates._run_or_reuse({}, self.repo, self.repo, ["make check", "make fresh"], self.gates)
-        self.assertEqual(self.ran, ["make fresh"])
-        self.assertEqual(reused, {"make check"})
-        self.assertEqual([r[0] for r in res], ["make check", "make fresh"])
-        self.assertEqual(res[0][1], 0)
-        self.assertIn("identical passed tree", res[0][3])
+    def test_commands_green_in_one_earlier_run_are_not_run_and_have_no_result(self):
+        gate_pass(self.repo, "make check")
+        res, _, plan = taskgates._run_or_reuse(self.CFG, self.repo, self.gates)
+        self.assertEqual((self.ran, plan.not_run), (["make check", "make fresh"], []), "one of them has no pass: both run")
+        self.ran.clear()
+        gate_pass(self.repo, "make check", "make fresh")
+        res, _, plan = taskgates._run_or_reuse(self.CFG, self.repo, self.gates)
+        self.assertEqual((res, self.ran, plan.not_run), ([], [], ["make check", "make fresh"]))
+        self.assertIn("gate check: skipped, identical passed tree", "\n".join(plan.lines(self.repo)))
 
     def test_gate_reuse_false_runs_every_command(self):
-        gate_record.record(self.repo, gate_record.shell_argv("make check"), 0)
-        _, _, reused = taskgates._run_or_reuse({"gate_reuse": False}, self.repo, self.repo, ["make check", "make fresh"], self.gates)
+        gate_pass(self.repo, "make check", "make fresh")
+        _, _, plan = taskgates._run_or_reuse({**self.CFG, "gate_reuse": False}, self.repo, self.gates)
         self.assertEqual(self.ran, ["make check", "make fresh"])
-        self.assertEqual(reused, set())
+        self.assertEqual(plan.not_run, [])
 
 
 if __name__ == "__main__":

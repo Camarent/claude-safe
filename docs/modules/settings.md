@@ -28,7 +28,7 @@ Parallel tasks each work in their own checkout.
 | `build` | Runs after `setup` where the whole product must run: the acceptance step | `["npm run build"]` |
 | `format` | With `{files}` (the changed files) the commit script runs it; without, the dev agent is told to run it | `"ruff format {files}"` |
 | `quick_check` | A check of a few seconds, run at each commit | `"make quick"` |
-| `checks` | `task` runs for each task, `merge` at each merge, `final` once per feature. Entries have `name`, `cmd` and optional `parallel`: checks of one group run together. An entry named `links` is also the command the docs step runs to check links | see above |
+| `checks` | `task` runs for each task, `merge` at each merge, `final` once per feature. Entries have `name`, `cmd` and optional `parallel`: checks of one group run together. An optional `contains` lists the names of checks whose whole work this one does too, so they do not run beside it ([gates](gates.md)). An entry named `links` is also the command the docs step runs to check links | see above |
 | `test_files` | How to run named test files: file pattern to command. The first pattern that matches wins, and `*` also matches `/` | `{"*.py": "pytest {files}"}` |
 | **Languages** | | |
 | `guidelines` | The project's own rule file for a language. The languages themselves are detected | `{"python": "<rule file>"}` |

@@ -1079,6 +1079,7 @@
   "facade.ENV_FIXER_CHILD": "PIPELINE_FIXER_CHILD",
   "facade.ENV_GATED": "ORCH_GATED",
   "facade.ENV_GATE_KIND": "PIPELINE_GATE_KIND",
+  "facade.ENV_GATE_RUN": "PIPELINE_GATE_RUN",
   "facade.ENV_GUARD_ALLOW": "PIPELINE_GUARD_ALLOW",
   "facade.ENV_GUARD_JOB": "PIPELINE_GUARD_JOB",
   "facade.ENV_GUARD_LOG": "PIPELINE_GUARD_LOG",
@@ -1500,6 +1501,11 @@
    "pytest"
   ],
   "facade.GATE_STATS_P90": 0.9,
+  "facade.GATE_STEP_KINDS": [
+   "task",
+   "merge",
+   "full"
+  ],
   "facade.GATE_TASK_CHARS": 6000,
   "facade.GATE_TIMEOUT_S": 540,
   "facade.GATE_TIME_WARN_DEFAULT": {

@@ -72,7 +72,6 @@ E501	agent-pipeline/tools/localmodel/plan_context_parts.py	<module>	4
 E501	agent-pipeline/tools/localmodel/prompts.py	<module>	1
 E501	agent-pipeline/tools/localmodel/safeshell.py	sed_script_writes	1
 E501	agent-pipeline/tools/merge_wave.py	_drop_merged	1
-E501	agent-pipeline/tools/merge_wave.py	_passed_gates	1
 E501	agent-pipeline/tools/ops_steps.py	public_words_gate	1
 E501	agent-pipeline/tools/pipeline/acceptance.py	<module>	1
 E501	agent-pipeline/tools/pipeline/acceptance.py	_apply_review	1
@@ -639,7 +638,6 @@ E501	agent-pipeline/tools/pipeline/pr_checkruns.py	red	1
 E501	agent-pipeline/tools/pipeline/pr_checkruns.py	settled_actions	1
 E501	agent-pipeline/tools/pipeline/pr_checks.py	_gate_kw	1
 E501	agent-pipeline/tools/pipeline/pr_checks.py	_head_runs	2
-E501	agent-pipeline/tools/pipeline/pr_checks.py	_passed_gate	1
 E501	agent-pipeline/tools/pipeline/pr_checks.py	_red_ci_line	1
 E501	agent-pipeline/tools/pipeline/pr_checks.py	_red_gate	1
 E501	agent-pipeline/tools/pipeline/pr_checks.py	_run_list_read	1
