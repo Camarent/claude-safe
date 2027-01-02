@@ -149,7 +149,7 @@ class OtherBriefs(_Stage):
         self.assertIn("One Bash command per call.", prompt)
 
     def test_the_fixer_gets_its_scratchpad_and_the_rules(self):
-        prompt = self.session(lambda: fixer_hook.run_fixer_in(self.root)("s", ["a1"], ["r.md"]))
+        prompt = self.session(lambda: fixer_hook.run_fixer_in(self.root)("s", ["a1"], ["r.md"], ""))
         self.assertIn(f"Scratchpad for temp files and logs: {self.scratch}/", prompt)
         self.assertIn("One Bash command per call.", prompt)
 

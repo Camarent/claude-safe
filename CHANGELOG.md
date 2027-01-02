@@ -20,8 +20,21 @@ All notable changes to this project are listed here. The format follows
 - gates: when an earlier gate run finished green with the checks of a step, in the same order, on exactly the same files in the last 24 hours, the step runs none of them again: now also at the preflight, the comparison on the stage base and the final test, as at a task, a merge and `pr-ready` before. The final test takes only a pass from a run with its own CI-like PATH, so not one of a merge. The report names each such check and when it passed. In a checkout with uncommitted changes every check runs. `cs-numbers` counts the checks that did not run and the minutes saved (`docs/modules/gates.md`)
 - settings: an entry of `checks` may list in `contains` the checks whose whole work it does too; they do not run beside it
 
+- `cs-numbers` shows per role the tool calls that were refused, failed or had their output cut, their estimated cost and share, and the three most frequent kinds; one line for the second provider. What no record holds is "not recorded". The row of a fixer run names its session
+- `cs-qrun --cwd DIR` runs the command in DIR
+- `cs-report write` takes the report path as a plain argument too, also the path of the input file
+
 ### Changed
 
+- refused tool calls (a census of 10,369 refused or failed calls, about 13 % of the session cost): briefs and agent files name only command forms that the guards take. They ask for `git diff -p` where the role needs the patch, tell a dev to open its files with the Read tool, print the test line of a reviewer ready to run, and give the exact form for an own script. A plan review names only plan files that exist, and the fixer has the command rules of the other roles
+- agent files name their extra files by the installed path, and each session is told which folder that is
+- a handoff note that is too long is cut, with a mark, where the whole report was refused before
+- `orch retry` asks whether the folder of `--dir` is a job worktree, not the current one; the log of a `cs-qrun` goes to the stage scratch folder, which the session may read; the refusal log of the second provider names the refused path
+- guards: plain commands may stand before and after a `cs-qrun` call (`;`, `&&`, a new line). What hides or changes its result stays refused: a filter pipe, `||`, `&`, a group, `$?`, `exit`, a second command after a run whose output goes to a file
+- guards: `sed -n` may print by a quoted regex, a line count (`/x/,+20p`) or a block of print and drop commands
+- guards: the rules of the backlog loop and of servectl stop a call, no longer a command that only names the file to read, check or format it; the reviewer guard reads a search text with a quote in it
+- guards: a test run of a reviewer may start in any folder when the command itself names the job worktree
+- guards: a session that may write only its report may also write its own scripts in the stage scratch folder
 - gates: a wrong green is gone: `cs-qrun` ends with exit 3 for a run with skipped tests or with no test, but recorded it with exit 0. A gate that was red for its own step so counted as passed for a later gate on the same files. The record now holds the exit code the step saw
 - gates: four more wrong greens are gone. Checks are skipped all or nothing: one that ran after a skipped one could read the output of other files. Only a gate run of the driver that finished green as a whole stands for a gate, not a session's own `cs-qrun` and not single passes. A cut-off line in the record no longer hides a later red, and a red at `pr-ready` counts too. A change in a submodule counts wherever it lies. The price: a merge runs the task checks again beside its own, unless a merge check lists them in `contains`
 - dev ladder: a stop after red Test lines or task gates names the models that took a turn, and its block holds the failing tests, the decisive lines, where the red began and the report of each dev run, so the fixer or the lead starts from there. In one batch a task stopped "after Sonnet" though the Sonnet session had been killed, and the fixer changed one line

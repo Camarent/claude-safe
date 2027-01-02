@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """qrun: run a command, log full output, print a tiny summary or failure excerpts.
 
-    cs-qrun [--cwd DIR] [--log FILE] [--max-lines N] -- COMMAND"""
+cs-qrun [--cwd DIR] [--log FILE] [--max-lines N] -- COMMAND"""
 
 import argparse
 import contextlib

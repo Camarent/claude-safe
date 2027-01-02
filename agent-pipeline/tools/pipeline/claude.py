@@ -59,7 +59,6 @@ from .configuration import (
     ENV_PROJECT_ROOT,
     ENV_TIMEOUT,
     GIT_SAFE_ENV,
-    INSTALLED_NOTE,
     LIMIT_FALLBACK_S,
     LIMIT_MARGIN_S,
     LIMIT_PROBE_PROMPT,
@@ -86,6 +85,7 @@ from .configuration import (
     INIT_PID as INIT_PID,
 )
 from .guidelines import lang_allow
+from .installed_note import with_installed_paths
 from .report_input import start_clean
 
 ENV_PIPELINE_TOKEN = "PIPELINE_CLAUDE_TOKEN"  # noqa: S105  # nosec B105  # KEEP: the env var NAME, not a secret; long-lived `claude setup-token` token of a second account, for headless sessions only
@@ -139,18 +139,6 @@ def scratch_allow_args(scratch) -> list[str]:
 def with_system(args: list[str], text: str) -> list[str]:
     """-> ARGS of claude_args with TEXT added to the system prompt, where sessions that send the same text share the prompt cache; ARGS without a TEXT."""
     return [args[0], SYSTEM_FLAG, text, *args[1:]] if text else args
-
-
-def with_installed_paths(args: list[str]) -> list[str]:
-    """-> ARGS of an agent session with INSTALLED_NOTE in its system prompt, after a system text that is there already: claude takes one such option.
-    ARGS without an agent are unchanged."""
-    flags_end = args.index("--") if "--" in args else len(args)
-    if "--agent" not in args[:flags_end]:
-        return list(args)
-    if SYSTEM_FLAG not in args[:flags_end]:
-        return with_system(args, INSTALLED_NOTE)
-    at = args.index(SYSTEM_FLAG) + 1
-    return [*args[:at], f"{args[at]}\n\n{INSTALLED_NOTE}", *args[at + 1 :]]
 
 
 def claude_args(agent, model, effort, prompt, run_dir=None, max_turns=None, scratch=None, add_dirs=()) -> list[str]:

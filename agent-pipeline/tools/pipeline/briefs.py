@@ -297,10 +297,10 @@ def claims_note(a, task, task_file) -> str:
 
 def _test_form(root, text) -> str:
     """-> the reviewer brief text with the one form its guard takes for a test run of its own (a mutation check), on the first plain Test line of the task
-    TEXT; '' when the task has none. ROOT: the job worktree."""
+    TEXT; '' when the task has none or ROOT, the job worktree, is not known."""
     plain = (strip_qrun_prefix(line) for line in field(text, "Test") if len(split_commands(line)) == 1)
     first = next(plain, "")
-    return f". A test you run yourself (a mutation check), alone in its call: `cd {shlex.quote(root)} && {QRUN_WRAPPER} -- {first}`" if first else ""
+    return f". A test you run yourself (a mutation check), alone in its call: `cd {shlex.quote(root)} && {QRUN_WRAPPER} -- {first}`" if first and root else ""
 
 
 def _review_base(a, task, change=""):
@@ -311,7 +311,7 @@ def _review_base(a, task, change=""):
     d = job_diff(a, task["id"])
     head = (
         f"the work is committed on branch `{info['branch']}` (worktrees: {', '.join(info['repos'].values())}); full diff per repo: `git diff -p "
-        f"{info['base']}...{info['branch']}`; leave the worktrees as they are{_test_form(info['root'], read_text(_task_file(a, task)))}"
+        f"{info['base']}...{info['branch']}`; leave the worktrees as they are{_test_form(info.get('root', ''), read_text(_task_file(a, task)))}"
     )
     ran = (
         ". Driver test run: the script already ran the task's Test lines in the worktree after the dev's last DONE and they passed (a task with no Test "

@@ -142,7 +142,9 @@ def claude_reviewer(workspace, stage) -> Callable[[str], dict[int, str]]:
         write_text(path, "")
         ask = report_ask("your report", DONE, os.path.abspath(path), keys="DONE says that you answered; the answers say what holds. ")
         env = session_mod.report_env("", path, ACCEPTANCE_STEP)  # no agent kind: DONE is no word of a reviewer who judges a diff
-        session_mod.session(claude.claude_args(ACCEPTANCE_REVIEW_AGENT, None, None, f"{brief}{BASH_NOTE.strip()}\n{ask}", workspace), workspace, None, env_extra=env)
+        session_mod.session(
+            claude.claude_args(ACCEPTANCE_REVIEW_AGENT, None, None, f"{brief}{BASH_NOTE.strip()}\n{ask}", workspace), workspace, None, env_extra=env
+        )
         return manual_answers(read_text(path))
 
     return reviewer

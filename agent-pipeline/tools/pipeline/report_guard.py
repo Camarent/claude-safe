@@ -49,7 +49,8 @@ def _is_scratch_file(path: str, report: str) -> bool:
 
 
 def deny_reason(path: object, cwd: str, report: str, *agents: object) -> str:
-    """-> "" when PATH is the input file of the session's own REPORT or a file in its stage scratch folder (_is_scratch_file), else why the write is refused. Links and `..` are resolved. A link in place of the
+    """-> "" when PATH is the input file of the session's own REPORT or a file in its stage scratch folder (_is_scratch_file),
+    else why the write is refused. Links and `..` are resolved. A link in place of the
     input file is refused, and so is every path when REPORT is not known. When AGENTS are all the examiner, the proof scripts of the entries of its session
     may be written too."""
     if not report:
@@ -63,4 +64,7 @@ def deny_reason(path: object, cwd: str, report: str, *agents: object) -> str:
             return ""
     except (OSError, ValueError):  # a path the system cannot read is not the report
         logger.debug("cannot resolve %r", path)
-    return f"This agent may write only the input of its own report, {source}, and its own scripts in {_scratch_folder(report)}; {path} is another path. Report a change that is needed, do not make it."
+    return (
+        f"This agent may write only the input of its own report, {source}, and its own scripts in {_scratch_folder(report)}; {path} is another path. "
+        "Report a change that is needed, do not make it."
+    )

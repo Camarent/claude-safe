@@ -60,6 +60,7 @@ from pipeline.configuration import (
 )
 from pipeline.qrun_chain import strip_prefix
 from pipeline.serve_rule import start_refusal
+from sed_forms import sed_call, sed_is_print
 
 BENIGN_REDIRECT = re.compile(r"\s\d?>&\d\b|\s\d?>\s*/dev/null\b")  # a redirect that writes no file
 ASSIGN_WORDS = {"export", "declare", "typeset", "local", "readonly"}
@@ -84,30 +85,6 @@ def parse(seg):
     return env, " ".join(words), assigns
 
 
-def _quiet_flag(w):
-    """-> True when word W is a quiet option (`-n`, `--quiet`, `--silent`) or a short cluster holding n (`-ne`): such a sed call is checked here."""
-    return w in ("-n", "--quiet", "--silent") or (w.startswith("-") and not w.startswith("--") and "n" in w)
-
-
-def _sed_scripts(args):
-    """-> the script texts of `sed -n ARGS`: each `-e SCRIPT`, else the first operand; None when ARGS holds an option other than -e or the quiet flag."""
-    scripts, operands, it = [], [], iter(args)
-    for w in it:
-        if w == "-e":
-            scripts.append(next(it, ""))
-        elif w in ("-n", "--quiet", "--silent"):
-            continue
-        elif w.startswith("-"):
-            return None
-        else:
-            operands.append(w)
-    if not scripts:
-        if not operands:
-            return None
-        scripts = [operands.pop(0)]
-    return scripts
-
-
 def sed_why(segs):
     """-> deny reason for a `sed -n` call whose script does not only print (`N`, `N,M`, `N,+M`, `$`, `/re/`, `N~M` addresses with `p` or a `{...}` block of `p` and `d`; several print scripts go in several -e) or that has an option other than -e (-i, -f, -s, ...): no w/e/r/s commands. `sed -n` is the only form the default allowlist opens (SED_PRINT_ALLOW), so only it is checked here; any other sed form is left to the project's own allow rules. Else ''."""
     deny = "`sed -n` is allowed only to print lines (`sed -n 'A,Bp' <file>`, addresses N, N,M, N,+M, $, /re/, N~M with p; a script with other characters in single quotes; several print commands joined by ; or a newline, e.g. `sed -n '3p;7p' <file>`). Read a slice with the Read tool (offset, limit) and change files with the Edit tool."
@@ -125,10 +102,10 @@ def _sed_bad(seg):
             words = rest
         case [first, "run", *rest] if os.path.basename(first) == "snip" and rest:
             words = rest
-    if not _sed_call(words):
+    if not sed_call(words):
         return False
     quoted = not _substitutes(seg) and not any(mark in _shell_text(seg) for mark in (*BACKLOG_EXPANSIONS, *BACKLOG_GLOB_CHARS))
-    return not _sed_is_print(words, SED_QUOTED_SCRIPT if quoted else SED_PRINT_SCRIPT)
+    return not sed_is_print(words, SED_QUOTED_SCRIPT if quoted else SED_PRINT_SCRIPT)
 
 
 def busy_loop_why(text):
@@ -190,22 +167,6 @@ def _git_sub(words):
         else:
             break
     return words[at] if at < len(words) else ""
-
-
-def _sed_call(words):
-    """-> True when WORDS (`sed ...`, quotes already removed by shlex) is a `sed -n` call: a quiet flag among its options."""
-    return bool(words) and os.path.basename(words[0]) == "sed" and any(_quiet_flag(w) for w in words[1:])
-
-
-def _sed_is_print(words, allowed=SED_PRINT_SCRIPT):
-    """-> True when WORDS (`sed ...`) is a `sed -n` call whose scripts are print commands only (the pattern ALLOWED): it reads its files and changes none.
-    Any other sed call gives False."""
-    if not _sed_call(words):
-        return False
-    scripts = _sed_scripts(words[1:])
-    return scripts is not None and all(
-        re.fullmatch(allowed, s) for s in scripts
-    )  # print commands only, joined by ; or newline; any other command denies
 
 
 def _runs_program(key, words):
@@ -290,7 +251,7 @@ def _command_is_data(words, bare):
 def _reader_is_data(name, words):
     """-> True when the reader command NAME with WORDS runs no program and writes no output."""
     if name == "sed":
-        return _sed_is_print(words)
+        return sed_is_print(words)
     if name == "find":
         return not any(w in BACKLOG_FIND_RUN for w in words)
     return name in BACKLOG_READERS and not _runs_program(name, words)

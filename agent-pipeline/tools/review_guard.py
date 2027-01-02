@@ -266,6 +266,14 @@ def seg_words(seg):
     return words
 
 
+def _plain_git_grep(plain):
+    """-> True when the words PLAIN are a `git grep` that starts no program and works in no other repository."""
+    if plain[:1] != ["git"] or runs_command(plain[1:]):
+        return False
+    sub, rest, _cwd, moved = git_split(plain[1:], os.sep)
+    return sub == "grep" and not moved and not any(a.startswith("--op") or short_flag(a, "O") for a in rest)
+
+
 def search_words(seg):
     """Words of SEG with quotes kept when it is one plain `git grep` or `grep` that the lexer of seg_words cannot read, because its text holds an escaped
     quote; None for every other command, a grep that starts a program (-O) or sets an environment variable included."""
@@ -278,13 +286,7 @@ def search_words(seg):
         return None
     if os.path.basename(plain[0]) == SNIP_WRAPPER and plain[1:2] == ["run"]:
         plain = plain[3:] if plain[2:3] == ["--"] else plain[2:]
-    if plain[:1] == ["grep"]:
-        return words
-    if plain[:1] != ["git"] or runs_command(plain[1:]):
-        return None
-    sub, rest, _cwd, moved = git_split(plain[1:], os.sep)
-    opens = any(a.startswith("--op") or short_flag(a, "O") for a in rest)
-    return words if sub == "grep" and not moved and not opens else None
+    return words if plain[:1] == ["grep"] or _plain_git_grep(plain) else None
 
 
 def denied_form(cmd):

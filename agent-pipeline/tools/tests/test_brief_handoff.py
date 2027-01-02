@@ -104,7 +104,7 @@ class HandoffReport(_Stage):
         d = self.dispatch("task-1")
         report = self.stage / "reports" / f"report-{d['id']}.md"
         self.assertEqual(self.write(d, handoff=["y" * (HANDOFF_LINE_CHARS + 1), *["x"] * (HANDOFF_MAX_LINES + 1)]), (0, ""))
-        note = status_block(report.read_text(encoding="utf-8"))["handoff"]
+        note = (status_block(report.read_text(encoding="utf-8")) or {})["handoff"]
         self.assertEqual([len(note), len(note[0]), note[-1]], [HANDOFF_MAX_LINES, HANDOFF_LINE_CHARS, "[3 more lines cut]"])
         self.assertTrue(note[0].endswith("y [cut]"))
         code, _ = self.write(d, "PASS", handoff=["x"] * (HANDOFF_MAX_LINES + 1))

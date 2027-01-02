@@ -23,7 +23,7 @@ E501	agent-pipeline/tools/audit/taskgates.py	no_change	1
 E501	agent-pipeline/tools/brieflint.py	_anchor_problem	1
 E501	agent-pipeline/tools/brieflint.py	_missing_jq_key	1
 E501	agent-pipeline/tools/brieflint.py	_research_rows_problems	2
-E501	agent-pipeline/tools/cmd_guard.py	<module>	4
+E501	agent-pipeline/tools/cmd_guard.py	<module>	3
 E501	agent-pipeline/tools/cmd_guard.py	cwd_dependent	1
 E501	agent-pipeline/tools/cmd_guard.py	qrun_why	1
 E501	agent-pipeline/tools/cmd_guard.py	serve_why	1
@@ -34,7 +34,6 @@ E501	agent-pipeline/tools/cmd_guard_rules.py	<module>	1
 E501	agent-pipeline/tools/cmd_guard_rules.py	_backlog_words	1
 E501	agent-pipeline/tools/cmd_guard_rules.py	_git_sub	1
 E501	agent-pipeline/tools/cmd_guard_rules.py	_runs_program	1
-E501	agent-pipeline/tools/cmd_guard_rules.py	_sed_bad	1
 E501	agent-pipeline/tools/cmd_guard_rules.py	_shell_text	1
 E501	agent-pipeline/tools/cmd_guard_rules.py	_words_are_data	2
 E501	agent-pipeline/tools/cmd_guard_rules.py	_writes_output	1

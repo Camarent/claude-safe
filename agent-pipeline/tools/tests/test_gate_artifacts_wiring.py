@@ -13,7 +13,15 @@ import testrun
 from pipeline import fixer_hook, worktree_base
 from pipeline import session as session_mod
 from pipeline.briefs_text import BASH_NOTE
-from pipeline.configuration.layout import FIXER_ARTIFACT_PROMPT, FIXER_PROMPT, FIXER_SCRATCH_PROMPT, GATE_ARTIFACT_DIR, GATE_ARTIFACT_LINE, SCRATCH_DIR, WORK_DIR
+from pipeline.configuration.layout import (
+    FIXER_ARTIFACT_PROMPT,
+    FIXER_PROMPT,
+    FIXER_SCRATCH_PROMPT,
+    GATE_ARTIFACT_DIR,
+    GATE_ARTIFACT_LINE,
+    SCRATCH_DIR,
+    WORK_DIR,
+)
 from tests.support.tmpdirs import tracked_mkdtemp
 
 

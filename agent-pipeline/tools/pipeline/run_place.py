@@ -24,6 +24,12 @@ def _folders(words: list[str], names: tuple[str, ...]) -> list[str]:
     return after + [w.partition("=")[2] for w in words if w.startswith("--") and w.partition("=")[0] in names and "=" in w]
 
 
+def _leads_out(word: str, root: str) -> bool:
+    """-> True when the argument WORD (or the value in `--name=value`) has a `..` part or is an absolute path outside ROOT."""
+    path = word.partition("=")[2] or word
+    return ".." in word.split("/") or (os.path.isabs(path) and not _inside(path, root))
+
+
 def _names_root_only(words: list[str], root: str) -> bool:
     """-> True when every path among the WORDS of a test command is in ROOT, at least one is, and python (if it runs a module) does not import from the
     current folder."""
@@ -31,6 +37,12 @@ def _names_root_only(words: list[str], root: str) -> bool:
     paths = [p for p in paths if "/" in p]
     imports_here = any(PYTHON_WORD.search(os.path.basename(w)) and "-m" in words[i + 1 :] for i, w in enumerate(words))
     return bool(paths) and all(_inside(p, root) for p in paths) and (not imports_here or any(w in PYTHON_ISOLATED for w in words))
+
+
+def _plain_words(words: list[str]) -> list[str]:
+    """-> the command WORDS without their redirects; [] when one of them is a shell, whose text is not read here."""
+    command = [w for w in words if not REDIRECT_WORD.match(w) and w != os.devnull]
+    return [] if any(os.path.basename(w) in BACKLOG_SHELL_RUNNERS for w in command) else command
 
 
 def tests_root(words: list[str], root: str) -> bool:
@@ -42,14 +54,12 @@ def tests_root(words: list[str], root: str) -> bool:
     cut = words.index("--")
     if own := _folders(words[:cut], (QRUN_FOLDER_OPT,)):
         return all(_inside(folder, root) for folder in own)
-    command = [w for w in words[cut + 1 :] if not REDIRECT_WORD.match(w) and w != os.devnull]
-    if not command or any(os.path.basename(w) in BACKLOG_SHELL_RUNNERS for w in command):
+    command = _plain_words(words[cut + 1 :])
+    if not command:
         return False
     folders = _folders(command, RUN_FOLDER_OPTS)
     if not folders:
         return _names_root_only(command, root)
-    program, rest = command[0], command[1:]
-    if "/" in program and not _inside(program, root):
+    if "/" in command[0] and not _inside(command[0], root):
         return False
-    strays = [w for w in rest if ".." in w.split("/") or (os.path.isabs(w.partition("=")[2] or w) and not _inside(w.partition("=")[2] or w, root))]
-    return all(_inside(folder, root) for folder in folders) and not strays
+    return all(_inside(folder, root) for folder in folders) and not any(_leads_out(w, root) for w in command[1:])

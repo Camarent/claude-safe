@@ -175,6 +175,12 @@ def _in_group(segs, i):
     return any(seg.lstrip().startswith(("{", "(")) for seg in segs[: i + 1])
 
 
+def _part_ok(seg):
+    """-> True when SEG, a part after a qrun call, is another qrun call without a substitution or a plain_part."""
+    head = parse(seg)[1]
+    return not SUBSTITUTION.search(seg) if is_qrun(head) else plain_part(head, BENIGN_REDIRECT.sub(" ", seg))
+
+
 def _chain_ok(segs, ops, i):
     """-> True when nothing after qrun segment i hides or changes the result of the run: every segment is joined by `&&`, `;` or a newline and is another
     qrun call or a plain_part, or is the last segment, joined by one `|`, and a pipe_tail_ok command (`| tail -5`: it only trims or counts the output).
@@ -188,15 +194,9 @@ def _chain_ok(segs, ops, i):
         if op == "|":  # only the qrun segment itself may feed the pipe, and the tail must be the last segment
             if k != i + 1 or k != last or not pipe_tail_ok(parse(seg)[1], seg):
                 return False
-            continue
-        if op == ";" and not seg.strip() and k == last:
+        elif op == ";" and not seg.strip() and k == last:
             continue  # `cs-qrun -- x;`
-        if op not in sequence:
-            return False
-        if is_qrun(parse(seg)[1]):
-            if SUBSTITUTION.search(seg):
-                return False
-        elif not plain_part(parse(seg)[1], BENIGN_REDIRECT.sub(" ", seg)):
+        elif op not in sequence or not _part_ok(seg):
             return False
     return True
 

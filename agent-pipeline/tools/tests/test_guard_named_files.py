@@ -85,7 +85,7 @@ class LoopNameTest(unittest.TestCase):
                 f"cs-qrun -- ruff format --check {name}",
                 f"uv run --frozen --no-sync ruff check {name}",
                 f"cd tools; lizard -l python -C 15 -w pipeline {name} retro",
-                f"python3 -I /opt/home/tools/pipeline/affected.py --root tools {name} tools/pipeline/backlog_wake.py",
+                f"python3 -I /opt/tools/pipeline/affected.py --root tools {name} tools/pipeline/backlog_wake.py",
                 f"grep -n def {name} | head -20",
                 f"cat {name}",
                 f"{SNIP}cat {name}",
@@ -97,7 +97,13 @@ class LoopNameTest(unittest.TestCase):
 
 class ServeNameTest(unittest.TestCase):
     def test_each_way_to_run_servectl_outside_its_subcommands_is_refused(self):
-        more = (f"{SERVE_WRAPPER}", f"python3 {SERVE}", f"{SERVE_WRAPPER} start -- rm -rf /tmp/x", f"grep -n x {SERVE} > {SERVE}", f'ruff check "a `{SERVE} kill`"')
+        more = (
+            f"{SERVE_WRAPPER}",
+            f"python3 {SERVE}",
+            f"{SERVE_WRAPPER} start -- rm -rf /tmp/x",
+            f"grep -n x {SERVE} > {SERVE}",
+            f'ruff check "a `{SERVE} kill`"',
+        )
         for command in (*_runs(SERVE, SERVE_WRAPPER, "kill"), *more):
             with self.subTest(command):
                 self.assertNotEqual(cmd_guard.verdict(command), "")
@@ -110,7 +116,7 @@ class ServeNameTest(unittest.TestCase):
             f"sed -n 14,68p {SERVE}",
             f"git -C /w/repo diff -U4 a..b -- tools/cmd_guard.py {SERVE}",
             f"uv run --frozen --no-sync ruff check tools/docs_links.py {SERVE}",
-            f"python3 -I /opt/home/tools/pipeline/affected.py --root tools {SERVE}",
+            f"python3 -I /opt/tools/pipeline/affected.py --root tools {SERVE}",
             f"scripts/dev.sh fmt {SERVE}",
             f"{SNIP}cat {SERVE}",
             f"{SERVE_WRAPPER} list",

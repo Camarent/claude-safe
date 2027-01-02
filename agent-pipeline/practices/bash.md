@@ -34,7 +34,7 @@ The hook denies these; use the allowed form:
 ## Headless denials
 `cd D && git ...` (or `;`, pipes after git) is rewritten by cmd_guard to `git -C D ...`; still denied: a cd whose later non-git segment needs the cwd (relative path, no args), `~`, `$VAR` or quoted targets (use `git -C D` yourself). Avoid (headless denies them):
 - Shell variables for paths (`W=/p; ls $W/x`): use the literal path or `git -C`.
-- `sed -n 'A,Bp' file` (print lines) is allowed; every other sed form is denied (cmd_guard). `sed -i` and other edits: use the Edit tool.
+- `sed -n` is allowed only to print lines (`'A,Bp'`, `'/text/,+20p'`; the script in single quotes); every other `sed -n` form is denied (cmd_guard). `sed -i` and other edits: use the Edit tool.
 - Run a script you wrote with Write only from the scratch dir: `python3 -I <absolute path of the scratch dir>/x.py` is allowed there, the path written out (no variable, not relative); a script elsewhere is denied. `unzip`/`tar -x` are denied: `python3 -I -c "import zipfile;zipfile.ZipFile(\"k.zip\").extractall(\"<scratch>/x\")"`.
 - awk programs with `{}` blocks: use jq/grep/cut, or a script file in the scratch dir.
 - `find /` over the whole filesystem.

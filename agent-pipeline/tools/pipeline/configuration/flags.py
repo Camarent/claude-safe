@@ -48,7 +48,7 @@ QRUN_PIPE_TAIL: tuple[str, ...] = (
 )  # the only command that may end a pipe after qrun (`cs-qrun -- x | tail -5`): it only trims or counts the output (pipeline/qrun_chain.py pipe_tail_ok)
 QRUN_STATUS_WORDS = frozenset(
     {"true", "false", ":", "exit", "return", "exec", "trap", "kill", "set", "eval", "then", "else", "elif", "fi", "do", "done", "esac"}
-)  # shell words that may not follow a qrun call: they set the exit status, end the shell, run text the guard does not read, or belong to a compound whose output may go elsewhere (pipeline/qrun_chain.py plain_part)
+)  # shell words that may not follow a qrun call (qrun_chain.py plain_part): they set the status, end the shell, run unread text or are part of a compound
 QRUN_HEAD_WRAPPERS = frozenset(
     {"env", "nohup", "time", "exec", "command", "nice", "builtin"}
 )  # words dropped before the command head (pipeline/qrun_chain.py strip_prefix); `timeout DURATION` is handled apart
