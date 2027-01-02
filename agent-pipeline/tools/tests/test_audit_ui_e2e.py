@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_fix_plan, audit_phases, plan_files
+from pipeline.audit_shape import Shape
 from pipeline.configuration import CLEANUP_STEP, EV_DISPATCH, EV_REPORT
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -128,6 +129,7 @@ class UiE2eFindingTest(unittest.TestCase):
         """The first phase audit_rounds yields, with the audit steps stubbed out."""
         with (
             mock.patch.object(audit_phases, "audit_dir_of", return_value=self.d),
+            mock.patch.object(audit_phases, "shape_of", return_value=Shape(False, False)),
             mock.patch.object(audit_phases, "_audit_tool_phases", return_value=iter(())),
             mock.patch.object(audit_phases, "_audit_passes", return_value=iter(())),
         ):

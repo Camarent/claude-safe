@@ -1,11 +1,13 @@
 """Plan.md / TASKS.md / task-N.md formats written by plan.py (parsed by tasks.parse_tasks and brieflint) and the folder rules."""
 
+import glob
 import hashlib
 import os
 import re
 from typing import Any
 
 from .configuration import (
+    EV_PLANNED,
     ORCH_LOG,
     STARTED_EVENTS,
     TASKS_FILE,
@@ -145,7 +147,7 @@ from .shared_lists import is_shared_list, ordered_modes
 from .stagedir import resolve_stage
 from .task_text import task_ids
 from .tasks import FORM_LINE, ROW_TYPE, form_problem
-from .util import read_jsonl, read_text, work_path, write_text
+from .util import append_event, read_jsonl, read_text, work_path, write_text
 
 
 def plan_digest(w) -> str:
@@ -313,6 +315,9 @@ def _sync_depends_line(d, e) -> None:
             write_text(f, new)
 
 
+ARCHIVED_RE = re.compile(r"-\d{8}-\d{6}")  # what archive_stage_dir adds to the name, by the stamp plan_stage_finished.guard gives it
+
+
 def archive_stage_dir(d, stamp) -> str:
     """Move the stage folder `d` to the sibling `<d>-<stamp>` and -> the new path. Used when a finished stage's name is reused with --archive."""
     dest = f"{d.rstrip(os.sep)}-{stamp}"
@@ -320,7 +325,18 @@ def archive_stage_dir(d, stamp) -> str:
     return dest
 
 
+def times_replanned(d) -> int:
+    """-> how often `archive_stage_dir` moved a finished plan of the stage folder D aside. The new plan numbers its tasks from 1 again; one in the same folder
+    gets new numbers, because `cs-plan task` refuses an id its log holds."""
+    d = d.rstrip(os.sep)
+    return sum(1 for folder in glob.glob(f"{glob.escape(d)}-*") if ARCHIVED_RE.fullmatch(folder[len(d) :]))
+
+
 def init_stage(d, stage, goal, flags, pr_title="") -> None:
+    """Write the empty plan of STAGE to its folder D. The log of an earlier plan that is still there gets the event that separates the two."""
+    log = os.path.join(d, ORCH_LOG)
+    if os.path.exists(log):
+        append_event(log, {"ev": EV_PLANNED})
     title = f"pr-title: {pr_title.strip()}\n" if pr_title.strip() else ""
     write_text(tasks_path(d), f"# Stage: {stage}\nGoal: {goal.strip()}\n{title}flags: {flags.strip()}\nGraph: depends\n\n## Tasks\n\n## Graph\n")
 

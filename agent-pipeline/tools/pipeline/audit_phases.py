@@ -6,14 +6,14 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from . import gitx, plan_files
-from .audit_batch import ARCH_AGENT, COMBINED_FLAG, SEC_AGENT, combined_audit, combined_clause
+from .audit_batch import ARCH_AGENT, COMBINED_FLAG, SEC_AGENT, combined_clause
 from .audit_fix_plan import audit_fix_step, audits_ask, earlier_ask, file_step
 from .audit_fix_size import fix_rounds as _fix_rounds
 from .audit_fix_size import small_fix
 from .audit_format import PromptSpec, audit_base, audit_prompt, newest_findings, stage_range, stage_work_branch
 from .audit_intake import SEC_RUNS_FLAG, audit_report_name, nits_clause, nits_rerun, open_rows, opus_gap, sec_runs
 from .audit_scan_phases import pr_alerts_phase, scans_phase
-from .audit_sec import sec_audit_needed
+from .audit_shape import shape_of
 from .audit_stale import STALE_AUDIT_KEY, stale_audit_keys
 from .audit_web_phases import has_ux_block, reshoot, ui_e2e_finding, ux_shots_step, ux_skip_step
 from .backlog_file import backlog_store
@@ -346,13 +346,13 @@ def stale_rerun(a, cfg, flags, has_audit_md, small, evs, bad, rnd) -> list[dict]
     return context + audits + first_looks(a, cfg, evs, again, why)
 
 
-def _first_audits(a, cfg, audit_dir, has_ux, combined=False):
-    """The audits that run in parallel with arch on the first pass: sec unless the combined small-batch audit
-    covers it or `sec_audit_paths` rules it out, ux when it applies, the docs freshness audit once per feature
+def _first_audits(a, cfg, has_ux, sec):
+    """The audits that run in parallel with arch on the first pass: SEC when the shape of the stage's
+    audits has a separate one (audit_shape), ux when it applies, the docs freshness audit once per feature
     (its finish phase), and one examiner per backlog entry (examiner_kinds)."""
     fresh = cfg.get("docs_fresh_audit") and plan_files.is_finish_dir(a.stage.split("/")[-1])
     return (
-        ([("audit-sec", "sec-auditor")] if not combined and sec_audit_needed(a, cfg, audit_dir) else [])
+        ([("audit-sec", "sec-auditor")] if sec else [])
         + ([("audit-ux", "ux-reviewer")] if has_ux else [])
         + ([("audit-fresh", FRESHNESS_AUDITOR)] if fresh else [])
         + examiner_kinds(a, cfg)
@@ -454,13 +454,13 @@ def audit_rounds(a, cfg, flags, tasks, evs, beside=()) -> Iterator[list[dict]]:
             )
         ]
         return
-    combined = combined_audit(a, cfg, tasks)  # small batch: one arch audit for all; read by _audit_step through the flags
-    flags = {**flags, COMBINED_FLAG: combined}
+    shape = shape_of(a, cfg, tasks, evs, audit_dir)  # who audits: decided at the first round, kept in the log for the later ones
+    flags = {**flags, COMBINED_FLAG: shape.small}  # one arch audit for all; read by _audit_step
     has_ux = has_ux_block(flags, audit_md)
-    first = _first_audits(a, cfg, audit_dir, has_ux, combined)
+    first = _first_audits(a, cfg, has_ux, shape.sec)
     kinds = [*first, ("audit-arch", "arch-auditor")]
     flags = {**flags, SEC_RUNS_FLAG: sec_runs(first)}  # read by _audit_step: the nits items of audit-sec
-    small = not combined and _small_fix(a, tasks, flags)  # the combined audit is never lowered to Haiku
+    small = not shape.small and _small_fix(a, tasks, flags)  # the combined audit is never lowered to Haiku
 
     has_audit_md = "```audit-tools" in audit_md
     run = AuditRun(flags, has_audit_md, small, evs)

@@ -111,6 +111,7 @@ ROWS = (
     _Row("checks.final", ("gates_final",), _CHECKS),
     _Row("test_files", ("affected_test_cmd",), _COMMANDS, hint=": a map of file pattern to command"),
     _Row("branch", ("branch_release",), _TEXT),
+    _Row("instruction_files", ("audit_instruction_files",), _TEXTS),
     _Row("ci.use_for_gates", ("ci_available",), _FLAG),
     _Row("ci.covers_final", ("final_gates",), _FLAG, _final_judge, hint=": true for `ci`, false for `local`"),
     _Row("ci.optional", ("checks_optional",), _TEXTS),
