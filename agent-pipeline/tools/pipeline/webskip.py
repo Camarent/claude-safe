@@ -2,6 +2,7 @@
 that is not met after its last fix round."""
 
 import glob
+import json
 import os
 from typing import Any
 
@@ -21,12 +22,12 @@ from .configuration import (
     WEBTEST_SKIP_MARK,
     WEBTEST_STEP,
 )
-from .configuration.entry_flow import EXAMINER_STEP_PREFIX, SKIPPED_LOOK, UNCHECKED_KEY, UNCHECKED_LINE, UNEXAMINED_KEY, UNEXAMINED_REASON
+from .configuration.entry_flow import EXAM_RERUN_FILE, EXAMINER_STEP_PREFIX, SKIPPED_LOOK, UNCHECKED_KEY, UNCHECKED_LINE, UNEXAMINED_KEY, UNEXAMINED_REASON
 from .configuration.event_causes import EVENT_OPEN_KEY
-from .configuration.exam_fixes import UNMET_LINE
+from .configuration.exam_fixes import PROOF_LOST_LINE, PROOF_LOST_STATES, UNMET_LINE
 from .feature_entries import entry_of_step
 from .stagedir import resolve_stage
-from .util import read_jsonl, read_text
+from .util import read_jsonl, read_text, work_path
 
 SKIP_CMDS = ("webskip", "uxskip")  # the `ops_steps.py` commands that record a check that did not run: VERDICT SKIPPED, never DONE
 
@@ -93,6 +94,25 @@ def unmet_lines(evs: list[dict[str, Any]]) -> list[str]:
     return [UNMET_LINE.format(entry=entry, text=text) for entry, text in unmet_of(evs).items()]
 
 
+def _lost_lines(root: str, newest: dict[str, dict[str, Any]]) -> list[str]:
+    """-> one line per finding whose proof script could not tell anything when it last ran, for the entries that are not listed as open in NEWEST (newest_of) of
+    the stage folder ROOT: no script proved that such an entry is met."""
+    lines = []
+    for entry, event in newest.items():
+        if event.get("verdict") == FIXES or event.get(UNEXAMINED_KEY):
+            continue
+        record = json.loads(read_text(work_path(root, EXAM_RERUN_FILE.format(entry=entry))) or "{}")
+        for name, row in record.get("findings", {}).items():
+            if state := PROOF_LOST_STATES.get(row["state"]):
+                lines.append(gate_hide.masked(PROOF_LOST_LINE.format(entry=entry, finding=name, state=state, said=row["said"])))
+    return lines
+
+
+def open_proofs(root: str, evs: list[dict[str, Any]]) -> list[str]:
+    """-> what the one who merges the stage in folder ROOT (its log EVS) must know of its entries: those not met, and those a script could not judge."""
+    return [*unmet_lines(evs), *_lost_lines(root, newest_of(evs))]
+
+
 def _feature_looks(feature_dir: str) -> dict[str, dict[str, Any]]:
     """-> {entry id: its newest examiner event} over all phases of the feature in FEATURE_DIR."""
     found: dict[str, dict[str, Any]] = {}
@@ -123,4 +143,4 @@ def skips(d: str, stage: str) -> list[str]:
         + glob.glob(os.path.join(root, "reports", f"report-{UX_SKIP_STEP}*.md"))
     ):
         found += [x.strip() for x in read_text(f).splitlines() if x.startswith(WEBTEST_SKIP_MARK)]
-    return list(dict.fromkeys([*found, *unmet_lines(read_jsonl(os.path.join(root, ORCH_LOG))), *_unchecked_lines(root)]))
+    return list(dict.fromkeys([*found, *open_proofs(root, read_jsonl(os.path.join(root, ORCH_LOG))), *_unchecked_lines(root)]))

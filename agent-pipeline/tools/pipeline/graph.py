@@ -151,7 +151,7 @@ def _give_up_last_round(a, evs, tasks) -> bool:
     mine, given = set(round_tasks(evs, EXAM_LAST_PLAN, [t["id"] for t in tasks])), []
     for t in (t for t in tasks if t["id"] in mine):
         st = next_step(a, t, history(evs, t["id"]), "x")
-        kind, event = cause_of(evs, t["id"])
+        kind, event = cause_of(evs, t["id"], paths(a)[0])
         if dev_rung.stops(a, t["id"], evs, st) and kind == ASK_CODE and event:
             note = GIVEN_UP_NOTE.format(task=t["id"], verdict=event["verdict"], role=event["role"])
             given.append({"ev": EV_SKIP, "task": t["id"], "note": note})

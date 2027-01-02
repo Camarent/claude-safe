@@ -14,7 +14,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import testrun
 from audit import merged_lines
-from pipeline import backlog_finish, exam_again, exam_fix, exam_last, exam_rerun, merged_tests, plan_start_gate, webskip
+from pipeline import backlog_finish, exam_again, exam_fix, exam_last, exam_rerun, merged_tests, plan_start_gate, pr_ops, webskip
 from pipeline.backlog_file import BacklogStore
 from pipeline.backlog_finish import settle_ids
 from pipeline.backlog_message import LEFT
@@ -29,6 +29,7 @@ from tests.orch_harness import start_index_patch, stop_index_patch
 from tests.support.entry_stage import FAULT, L7, L8, LOOK, PROVED, THERE, LookDrive, report, sha_of
 from tests.support.tmpdirs import tracked_mkdtemp
 
+KEY = "ghp_" + "a1B2" * 9  # the form of a token, made up
 MERGE = "then run `"  # the stage reached its merge message
 AGAIN, LAST = f"{LOOK}-2", f"{LOOK}-3"
 DIFF = "diff --git a/{0} b/{0}\n--- a/{0}\n+++ b/{0}\n@@ -1 +1 @@\n-x\n+y\n"
@@ -69,7 +70,7 @@ class RoundTest(LookDrive, unittest.TestCase):
             Path(self.d, "broken").unlink(missing_ok=True)
         got = super().answer(d, text)
         if act := self.commits.pop(self.step_of(d), None):
-            self.head = "c1"
+            self.head = "c1"  # not the head any record names
             act()
         return got
 
@@ -171,6 +172,59 @@ class RoundTest(LookDrive, unittest.TestCase):
         self.assertEqual((order.count("exam-late"), LAST in order, "exam-late-2" in order), (1, False, False))
         self.assertIn(MERGE, message)
 
+    def test_scripts_that_ran_on_this_very_commit_do_not_run_again(self):
+        self.heals = "task-2"
+        self.commit_after("", lambda: None)
+        order, _ = self.look()
+        self.assertEqual((order.count("exam-late"), "exam-late-landing" in order), (1, False))
+        self.assertEqual(exam_again.read_record(argparse.Namespace(dir=self.d, stage="s"), "L7")["by"], "exam-rerun-2")
+
+    def test_an_entry_without_a_proof_script_has_no_late_step(self):
+        a, cfg = argparse.Namespace(dir=self.d, stage="s"), project(self.d)
+        evs = [{"ev": "report", "task": LOOK, "verdict": "CLEAN"}, {"ev": "report", "task": "audit-exam-L8", "verdict": "CLEAN"}]
+        (self.stage / "audits").mkdir(exist_ok=True)
+        for finding, steps in ((FAULT, []), (PROVED, ["exam-late"])):
+            (self.stage / "audits" / f"{LOOK}.md").write_text(report("partly met", finding, word="FIXES"), encoding="utf-8")
+            found = [st for batch in exam_last.late_steps(a, cfg, evs) for st in batch]
+            self.assertEqual([st["id"] for st in found], steps)
+            self.assertFalse([st for st in found if "audit-exam-L8" in st["prompt"]])
+
+    def commit(self, head, act):
+        """A commit HEAD lands on the branch while the stage waits for its merge; ACT is what it does to the fault."""
+        self.head = head
+        act()
+        return self.drive()
+
+    def test_each_commit_before_the_merge_is_judged_and_none_after_it(self):
+        self.heals = "task-2"
+        self.patch_of("task-1", "total.py")
+        self.patch_of("task-2", "store.py")
+        self.commit_after("exam-late", lambda: None)
+        broken = Path(self.d, "broken")
+        order, message = self.look()
+        self.assertEqual((order.count("exam-late-landing"), LAST in order, "NOT MET" in message), (1, False, False))
+        for head, act, verdict in (("c2", broken.touch, "FIXES"), ("c3", broken.unlink, "CLEAN"), ("c4", broken.touch, "FIXES")):
+            with self.subTest(head):
+                order, message = self.commit(head, act)
+                self.assertEqual((order[0], order.count("exam-late-landing"), order.count(LAST)), ("exam-late-landing", 1, 1))
+                self.assertEqual((self.event(LAST)["verdict"], "NOT MET: L7" in message, MERGE in message), (verdict, verdict == "FIXES", True))
+        self.assertEqual(self.drive()[0], ["ask_main"])  # the same commit: nothing runs
+        self.go("skip", "--step", "master-merged")
+        self.assertFalse([s for s in self.commit("c5", broken.unlink)[0] if s.startswith("exam-late")])
+
+    def test_a_script_lost_before_landing_is_named_and_an_examiner_decides(self):
+        self.heals = "task-2"
+        self.patch_of("task-1", "total.py")
+        self.patch_of("task-2", "store.py")
+        self.commit_after(AGAIN, (self.stage / "exam/L7/E1.sh").unlink)
+        order, message = self.look()
+        self.assertEqual((order.count("exam-s1-3"), self.ran[LAST]["agent"], self.event(LAST)["verdict"]), (1, "examiner", "CLEAN"))
+        note = "PROOF NOT RUN: L7: E1: proof script could not run at landing"
+        self.assertIn(note, message)
+        self.assertIn(MERGE, message)
+        self.assertIn(note, "\n".join(webskip.skips(self.d, "s")))
+        self.assertEqual(self.commit("c2", lambda: None)[0].count(LAST), 0)  # nothing new: the examiner judged without the script
+
     def test_an_entry_nobody_could_examine_is_no_met_one(self):
         self.assertFalse(exam_last._is_met({"verdict": "NOT-CHECKED", UNEXAMINED_KEY: "no device"}))
         self.assertTrue(exam_last._is_met({"verdict": "NOT-CHECKED", "unchecked": ["one case"]}))
@@ -268,9 +322,10 @@ class PlanTest(unittest.TestCase):
         (stage / "feedback/entries.md").write_text(f"{L7}\n{L8}\n", encoding="utf-8")
         (stage / "TASKS.md").write_text("# s\nGraph: depends\n\n## Tasks\n- task-1 a - review: task\n\n## Graph\n", encoding="utf-8")
         (stage / "task-1.md").write_text("# task-1: a\n", encoding="utf-8")
+        (stage / "task-extra.md").write_text("# a file with no number\n", encoding="utf-8")
         packs = {"L7": {"files": ["a.py", "b.py"]}, "L8": {"files": ["b.py", "c.py"]}}
         (stage / "audits/exam-packs.json").write_text(json.dumps({"entries": packs}), encoding="utf-8")
-        texts = {"L7": {"E1": "a.py f: x", "E2": "it is slow"}, "L8": {"E1": "b.py g: y", "E3": "c.py h: z"}}
+        texts = {"L7": {"E1": "a.py f: x", "E2": f"it is slow with {KEY}"}, "L8": {"E1": "b.py g: y", "E3": "c.py h: z"}}
         asked = []
         for entry, found in texts.items():
             look = f"audit-exam-{entry}"
@@ -287,6 +342,8 @@ class PlanTest(unittest.TestCase):
         for tid, depends in (("task-3", "task-2"), ("task-4", "task-3"), ("task-5", "task-4")):
             self.assertRegex(listed, rf"(?m)^- {tid} .* - depends: {depends}$")
         self.assertIn("\nPredicted paths: a.py\n", (stage / "task-2.md").read_text(encoding="utf-8"))
+        self.assertIn("it is slow with", (stage / "task-3.md").read_text(encoding="utf-8"))
+        self.assertNotIn(KEY, (stage / "task-3.md").read_text(encoding="utf-8"))
         self.assertIn("\nPredicted paths: a.py, b.py\n", (stage / "task-3.md").read_text(encoding="utf-8"))  # it names no file: all of the entry
         with contextlib.redirect_stdout(io.StringIO()) as out:
             exam_rerun.main(args)
@@ -360,11 +417,39 @@ class CheckTest(unittest.TestCase):
         code, said = self.check(self.job)
         self.assertEqual((code, "FAULT: " in said, key in said), (1, True, False))
 
+    def test_the_report_of_a_look_by_script_holds_no_secret(self):
+        row = {"id": "E1", "audit": LOOK, "severity": "high", "place": "", "text": "x"}
+        (self.stage / "orch.jsonl").write_text(json.dumps({"ev": "dispatch", "id": "a1", "task": AGAIN, "findings_asked": [row]}) + "\n", encoding="utf-8")
+        a = argparse.Namespace(dir=self.d, stage="s")
+        finding = {**PROVED, "text": f"store.py save: it prints {KEY}"}
+        (self.stage / "audits" / f"{LOOK}.md").write_text(report("partly met", finding, word="FIXES"), encoding="utf-8")
+        for command, state in (("verdict", "still there"), ("met", "fixed")):
+            with self.subTest(command), contextlib.redirect_stdout(io.StringIO()) as out:
+                record = {"head": "c0", "findings": {"E1": {"state": state, "said": "x"}}}
+                Path(exam_again._record_file(a, "L7")).write_text(json.dumps(record), encoding="utf-8")
+                path = self.stage / "look.md"
+                exam_rerun.main([command, "--dir", self.d, "--stage", "s", "--report", str(path), LOOK])
+                text = path.read_text(encoding="utf-8")
+                self.assertEqual(("it prints" in text, KEY in text + out.getvalue()), (True, False))
+
     def test_a_changed_script_never_passes(self):
         (self.stage / "exam/L7/E1.sh").write_text("#!/bin/sh\necho 'GONE: x'\n", encoding="utf-8")
         code, said = self.check(self.job)
         self.assertEqual(code, PROOF_NOT_RUN_EXIT)
         self.assertIn("proof changed", said)
+
+
+class MergeBodyTest(unittest.TestCase):
+    def test_the_pull_request_gets_what_the_step_before_the_merge_found(self):
+        for note, state, want in (("NOT MET: L7: x", "OPEN", 1), ("", "OPEN", 0), ("NOT MET: L7: x", "MERGED", 0)):
+            with (
+                self.subTest(note=note, state=state),
+                mock.patch.multiple(pr_ops, web_note=lambda *_, note=note: note, _merge=lambda *_: "merged", _nested_unlanded=lambda *_: ""),
+                mock.patch.object(pr_ops.pr_base, "view", return_value=state),
+                mock.patch.object(pr_ops, "_refresh_body") as refresh,
+            ):
+                self.assertEqual(pr_ops._merge_step("d", "r", {}, "s", "b"), "merged")
+                self.assertEqual(refresh.call_count, want)
 
 
 class BacklogTest(unittest.TestCase):
@@ -380,10 +465,20 @@ class BacklogTest(unittest.TestCase):
         (self.repo / "backlog.md").write_text(f"{L7.replace(' | from: demo', f' | detail: {own} | from: demo')}\n{L8}\n", encoding="utf-8")
         self.land("b1")
         (entry,) = self.store.entries()
-        self.assertEqual((entry.detail, entry.blocked), (f"{own} NOT MET in b1: E1 3 rows / lost", None))
+        self.assertEqual((entry.detail, entry.blocked), (f"{own} [NOT MET in b1: E1 3 rows / lost]", None))
         self.land("b2")
         (entry,) = self.store.entries(include_blocked=True)
-        self.assertEqual(entry.detail, f"{own} NOT MET in b2: E1 3 rows / lost")
+        self.assertEqual(entry.detail, f"{own} [NOT MET in b2: E1 3 rows / lost]")
+
+    def test_the_same_words_of_the_owner_are_no_note_of_the_script(self):
+        for own in ("NOT MET in b9: I saw it on the phone", "see [NOT MET in b9: this] and do not lose that"):
+            with self.subTest(own):
+                (self.repo / "backlog.md").write_text(f"{L7.replace(' | from: demo', f' | detail: {own} | from: demo')}\n", encoding="utf-8")
+                for batch, blocked in (("b1", False), ("b2", True)):
+                    self.store.note_unmet("L7", batch, "E1 rows[3] are lost " + "x" * 2000)
+                    (entry,) = self.store.entries(include_blocked=True)
+                    self.assertTrue(entry.detail.startswith(f"{own} [NOT MET in {batch}: E1 rows(3) are lost xx"), entry.detail[:120])
+                    self.assertEqual((entry.detail.endswith("...]"), bool(entry.blocked), entry.detail.count(batch)), (True, blocked, 1))
 
     def test_not_met_goes_before_not_examined(self):
         """An entry with both stays open with its findings; the block of one nobody could examine would hide them."""
@@ -414,7 +509,7 @@ class BacklogTest(unittest.TestCase):
     def test_it_stays_open_with_the_finding_and_the_met_one_is_closed(self):
         folder, batch, finish = self.land("b1")
         self.assertEqual([e.id for e in self.store.entries()], ["L7"])
-        self.assertEqual(self.store.entries()[0].detail, "NOT MET in b1: E1 3 rows / lost")
+        self.assertEqual(self.store.entries()[0].detail, "[NOT MET in b1: E1 3 rows / lost]")
         settle_ids(self.store, batch, self.repo)  # a resume
         self.assertEqual([e.id for e in self.store.entries()], ["L7"])
         found = {o.entry.id: o for o in outcomes(folder, batch, finish)}

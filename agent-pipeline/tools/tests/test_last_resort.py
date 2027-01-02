@@ -13,6 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pipeline import dev_rung, fixer_hook, fixer_metrics, last_resort, steps_red
 from pipeline.configuration import (
+    AGENT_RETRY_KEY,
     ENV_AGENTS_DIR,
     ENV_FIXER_CHILD,
     EXIT_BLOCKED,
@@ -20,6 +21,7 @@ from pipeline.configuration import (
     FIX_FIXED,
     FIX_NEEDS_LEAD,
     FIXER_CHILD_ON,
+    FIXER_RETRY_NOTE_PREFIX,
     METRICS_LOG,
     NO_REPORT_REASON,
     ORCH_LOG,
@@ -33,6 +35,7 @@ from tests.orch_harness import start_index_patch, stop_index_patch
 from tests.support.entry_stage import LOOK, FixRoundDrive, LookDrive
 from tests.support.tmpdirs import tracked_mkdtemp
 
+KEY = "ghp_" + "a1B2" * 9  # the form of a token, made up
 ON = FixerSettings(enabled=True, max_runs=3, max_extra_attempts=1)
 
 
@@ -240,17 +243,19 @@ class RungsTest(unittest.TestCase):
         block.sent("final-test-2", "tester").said("FAIL")
         self.assertIn("no fixer runs: fix-plan-test;", last_resort.case_of(block.write().folder, "final-test-2").line)
 
-    def used(self, ask, earlier, *resets, end=5.0):
-        """-> the case of ASK, left open by a dev that gave up, after a last resort on EARLIER that ended at END; RESETS: (step, time) of the lead's."""
+    def used(self, ask, earlier, *resets, end=5.0, **extra):
+        """-> the case of ASK, left open by a dev that gave up, after a last resort on EARLIER that ended at END; RESETS: (step, time) of the lead's, or of
+        another one with the fields EXTRA."""
         block = Block().ladder("task-1", "haiku", "sonnet")
-        block.evs += [{"ev": "retry", "task": task, "t": t, "manual": True} for task, t in resets]
+        block.evs += [{"ev": "retry", "task": task, "t": t, "manual": True, **extra} for task, t in resets]
         block.sent(ask, "examiner" if "exam" in ask else "merger" if "merge" in ask else "dev", "haiku").said("BLOCKED").write()
         fixer_metrics.record_run(str(block.folder), ask_ids=[earlier], start=1.0, end=end, status=FIX_FIXED, case=CASE_LAST_RESORT, rungs={})
         return last_resort.case_of(block.folder, ask)
 
     def test_there_is_one_last_resort_per_task_or_entry_whatever_comes_after_it(self):
         same = (("task-1", "task-1"), (f"{LOOK}-3", f"{LOOK}-3"), (f"{LOOK}-2", f"{LOOK}-3"), ("merge-fix-b1", "merge-b1"))
-        for ask, earlier in (*same, ("merge-fix-task-3-2", "merge-fix-task-3")):
+        later = (("pr-ready-2", "pr-ready"), ("final-test-2", "final-test"), (f"{LOOK}-2", LOOK))
+        for ask, earlier in (*same, *later, ("merge-fix-task-3-2", "merge-fix-task-3")):
             with self.subTest(ask=ask, earlier=earlier):
                 case = self.used(ask, earlier)
                 self.assertEqual((case.case, case.missing), ("", False))
@@ -264,6 +269,9 @@ class RungsTest(unittest.TestCase):
         self.assertIn("one last try failed", self.used("task-1", "task-1", ("task-2", 9.0)).line)
         self.assertNotIn("one last try failed", self.used("task-1", "task-1", ("task-1", 9.0)).line)
         self.assertIn("one last try failed", self.used("task-1", "task-1", ("task-1", 9.0), end=9.0).line)
+        for extra in ({"note": f"{FIXER_RETRY_NOTE_PREFIX} r.md"}, {AGENT_RETRY_KEY: True}, {"from": "script"}):
+            with self.subTest(extra):
+                self.assertIn("one last try failed", self.used("task-1", "task-1", ("task-1", 9.0), **extra).line)
 
 
 class StageCase(unittest.TestCase):
@@ -300,6 +308,15 @@ class MissingRungTest(StageCase):
                 silent = set(block.devs()[1:])
                 block.evs = [{**e, "reason": NO_REPORT_REASON} if e["ev"] == "report" and e["id"] in silent else e for e in block.evs]
                 self.assertEqual(self.rung(block, **dict.fromkeys(silent, 0)), want)
+
+    def test_an_empty_rung_that_dev_rung_itself_sent_is_not_sent_again(self):
+        for why, want in (("E1(b)", "sonnet"), (f"E1(a); {RUNG_MARK}: sonnet", None)):
+            with self.subTest(why):
+                block = Block().ladder("task-1", "haiku", "sonnet")
+                last = block.devs()[-1]
+                edits = {"dispatch": {"why": why}, "report": {"reason": NO_REPORT_REASON}}
+                block.evs = [{**e, **edits[e["ev"]]} if e["id"] == last else e for e in block.evs]
+                self.assertEqual(self.rung(block, **{last: 0}), want)
 
     def test_a_run_the_automatic_retry_gave_again_for_no_turn_is_not_sent_a_third_time(self):
         block = Block().ladder("task-1", "haiku")
@@ -464,7 +481,7 @@ class SendBackTest(Sessions, unittest.TestCase):
 
     def test_a_haiku_that_gives_up_without_a_mark_goes_to_sonnet_once(self):
         real = self.plain_answer
-        self.plain_answer = lambda d: "VERDICT: BLOCKED\nno idea" if self.step_of(d) == "task-1" and d["agent"] == "dev" else real(d)
+        self.plain_answer = lambda d: f"VERDICT: BLOCKED\nno idea {KEY}" if self.step_of(d) == "task-1" and d["agent"] == "dev" else real(d)
         order, _ = self.drive()
         self.assertEqual(order[-1], "ask_main")
         self.assertEqual([e["model"] for e in self.devs()][-1], "sonnet")
@@ -473,8 +490,23 @@ class SendBackTest(Sessions, unittest.TestCase):
         self.assertEqual(again["model"], "sonnet")
         (path,) = Path(self.d, ".work/s").rglob(f"reviews-all-task-1-{again['id']}.md")
         self.assertIn("no idea", path.read_text(encoding="utf-8"))
+        self.assertNotIn(KEY, path.read_text(encoding="utf-8"))
         self.assertIn("- haiku: ", path.read_text(encoding="utf-8"))
         self.assertEqual(last_resort.case_of(Path(self.d, ".work/s"), "task-1").case, CASE_LAST_RESORT)
+
+    def test_a_plan_gap_the_architect_did_not_confirm_goes_to_sonnet_and_then_to_the_last_resort(self):
+        """A dev's own words start no fixer session before Sonnet ran: the architect left the task file as it was, with either verdict."""
+        gap = "VERDICT: ESCALATE\nESCALATE: PLAN GAP: other: the plan is wrong"
+        real = self.plain_answer
+        for verdict in ("DONE", "BLOCKED"):
+            with self.subTest(verdict):
+                said = {"dev": gap, "architect": f"VERDICT: {verdict}\nthe task file is right"}
+                with mock.patch.object(self, "plain_answer", side_effect=lambda d, said=said: said.get(d["agent"]) or real(d)):
+                    order, _ = self.drive()
+                self.assertEqual(order[-1], "ask_main")
+                self.assertEqual(self.devs()[-1]["model"], "sonnet")
+                self.assertEqual(last_resort.case_of(Path(self.d, ".work/s"), "task-1").case, CASE_LAST_RESORT)
+                self.go("retry", "--step", "task-1")
 
 
 class LastLookTest(Sessions, LookDrive, unittest.TestCase):

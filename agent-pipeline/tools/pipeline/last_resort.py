@@ -269,9 +269,7 @@ def rungs_of(folder: str, evs: list[dict], ask: str, event: dict, done: set[str]
 
 
 def _subject(ask: str) -> str:
-    """-> what ASK is about, whichever of its steps asks: the entry of a look, the task or batch of a merge, a check without the number of its run."""
-    if entry := entry_of_step(ask):
-        return entry
+    """-> what ASK is about, whichever of its steps asks: the task or batch of a merge, a look or a check without the number of its run."""
     if ask.startswith((MERGE_KEY_STEP_PREFIX, FIX_GATE_KEY_STEP_PREFIX)):
         return _merge_key(ask)
     return re.sub(r"-\d+$", "", ask) if ask.startswith(NUMBERED_STEPS) else ask
@@ -300,7 +298,7 @@ def case_of(folder: str | os.PathLike[str], ask: str) -> Case:
     """-> whether a fixer session may start on ASK in the block folder FOLDER, and as what."""
     folder = os.fspath(folder)
     evs = [e for e in read_jsonl(os.path.join(folder, ORCH_LOG)) if "ev" in e]  # a damaged row must not stop the recovery
-    kind, event = cause_of(evs, ask)
+    kind, event = cause_of(evs, ask, folder)
     if kind == ASK_DECISION:
         return Case("", line=_lead_line(ask, kind, event, STATE_DECISION))
     if _used(folder, evs, ask):  # before the class: a session after the last one is never another kind of first one

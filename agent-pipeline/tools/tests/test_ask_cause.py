@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -28,6 +29,7 @@ from pipeline.configuration.pr_gates import ALERTS_MARK, CHECKS_RED_MARK, CI_RED
 from pipeline.configuration.step_texts import SCRIPT_CRASH_REASON
 from pipeline.fixer_hook import FixerSettings, record_to_stage, report_path
 from pipeline.last_resort import lead_lines
+from pipeline.plan_files import task_digests
 
 ON = FixerSettings(enabled=True, max_runs=2)
 
@@ -149,6 +151,70 @@ class ClassTest(AskCauseCase):
     def test_a_retry_starts_the_ask_over(self):
         evs = [*self.rows("task-1", ("reviewer", "FAIL", "", "other")), {"ev": EV_RETRY, "task": "task-1", "t": 9}]
         self.assertEqual(cause_of(evs, "task-1").kind, ASK_PIPELINE)
+
+
+class FactsTest(AskCauseCase):
+    """What the task file and the repo say against the words of a dev or of an output. A project with one package and one task."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = self.folder
+        self.folder = self.root / ".work" / "s"
+        self.folder.mkdir(parents=True)
+        for name in ("src/myapp/core.py", "pytest.ini"):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).touch()
+        for args in (("init", "-q"), ("add", "src", "pytest.ini")):
+            subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
+        self.task("src/other/newmod.py, helper.py")
+
+    def task(self, paths):
+        (self.folder / "task-1.md").write_text(f"# task-1: t\nPredicted paths: {paths}\n", encoding="utf-8")
+
+    def red(self, text, folder=None):
+        return cause_of(self.rows("task-1", ("script", "FAIL", text, "test_run")), "task-1", str(self.folder) if folder is None else folder).kind
+
+    def test_a_missing_piece_of_the_project_is_work_for_a_dev(self):
+        for text in (
+            "ModuleNotFoundError: No module named 'myapp.core'",  # in the repo
+            "E   ModuleNotFoundError: No module named 'other.newmod'",  # a folder the task makes
+            "python3: No module named helper",  # a file the task makes
+            "sh: 1: src/tool: command not found",
+            "ModuleNotFoundError: No module named 'coverage'\nModuleNotFoundError: No module named 'helper'",
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.red(text), ASK_CODE)
+                self.assertEqual(self.red(text, ""), ASK_PIPELINE)
+
+    def test_a_missing_piece_of_the_environment_is_not(self):
+        for text in (
+            "ModuleNotFoundError: No module named 'coverage'",
+            "ModuleNotFoundError: No module named 'pytest'",  # pytest.ini is no such module
+            "bash: src/run.sh: line 3: jq: command not found",  # the script is there, the tool is not
+            "no config path",
+            "FAIL exit 127 (log: x)\nNo module named 'helper'",
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.red(text), ASK_PIPELINE)
+
+    def gap(self, asked=("dev", "ESCALATE", "ESCALATE: PLAN GAP: other: it is wrong", "other"), verdict="DONE", change=False):
+        """-> the class after the architect answered ASKED with VERDICT and the next step says the same again; CHANGE: he changed the task file."""
+        evs = self.rows("task-1", asked, ("architect", verdict, "", "other"), *([asked] if verdict == "DONE" else []))
+        evs[2]["task_files"] = task_digests(str(self.folder))
+        if change:
+            self.task("src/other/newmod.py")
+        return cause_of(evs, "task-1", str(self.folder)).kind
+
+    def test_a_gap_only_the_dev_sees_is_no_fault_of_the_plan(self):
+        for verdict in ("DONE", "BLOCKED"):
+            with self.subTest(verdict):
+                self.assertEqual(self.gap(verdict=verdict), ASK_CODE)
+
+    def test_a_gap_the_architect_confirmed_or_a_reviewer_names_stays_one(self):
+        self.assertEqual(self.gap(change=True), ASK_PIPELINE)
+        for verdict in ("DONE", "BLOCKED"):
+            self.assertEqual(self.gap(("reviewer", "FAIL", "PLAN-ERROR: a wrong path", "other"), verdict), ASK_PIPELINE)
+        self.assertEqual(self.gap(("script", "FAIL", "the Test line runs no test", "test_run"), "BLOCKED"), ASK_PIPELINE)  # not a dev's word
 
 
 class HookTest(AskCauseCase):

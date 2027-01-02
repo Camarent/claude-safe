@@ -26,7 +26,7 @@ A red check of a task goes up the whole dev ladder first (see [flow.md](flow.md)
 `ask_cause` ([ask_cause.py](../../agent-pipeline/tools/pipeline/ask_cause.py)) reads the class of each open ask from the stage log: the newest report since the last retry of its step, with its role, verdict, dispatch cause and marks. `last_resort` ([last_resort.py](../../agent-pipeline/tools/pipeline/last_resort.py)) says what follows, in this order:
 - A decision: the lead, never the fixer.
 - The fixer already had its session as the last resort: the lead, whatever the work ended in after it. This counts per task, entry, merge batch or check, over all steps that ask about it. Only a reset by the lead allows another one.
-- A fault of the pipeline, or an ask nothing is known about: the fixer, at once (`pipeline_fault`).
+- A fault of the pipeline, or an ask nothing is known about: the fixer, at once (`pipeline_fault`). Two claims are held against the files first. A piece that an output calls missing is the project's code when a folder of the repo or of a Predicted path has its name, or a file of a kind the task changes. A `PLAN GAP` that only a dev names is no fault of the plan when the architect round on it left the task file as it was.
 - A red test run that no dev can turn green (`classify_test_run` in `STOP`, or a `Test:` line that selects no test): the lead. No rung is sent for it.
 - The project's code: the fixer is the last resort. Every escalation that exists for that kind of block must have been dispatched and have taken a turn since the lead's last reset of the step. Then the fixer gets one session (`last_resort`); its prompt lists what each rung tried and its result. For a red Test line or task gate that is the text of `red-stop-<task>.md`, which the stop wrote: what failed, where it began and what each dev run reported. Known secrets are masked. When that fails too, the lead is asked.
 - A rung that is missing or empty: no fixer. The driver sends a task back to that rung once by itself (`dev_rung`), not when the automatic retry of an empty run repeated it already; for the other kinds, and when the rung stays empty, the lead is asked and the line names the rung. A model below one that ran is never sent.
@@ -51,7 +51,9 @@ A session ran ([rungs.py](../../agent-pipeline/tools/pipeline/rungs.py), the one
 | a red test run that no dev can turn green: no test selected, or a result that is not known | none | lead |
 | `SPEC-CONFLICT`, `NO FIX` | none: a decision | lead, or the owner |
 | `PLAN-ERROR`, `PLAN GAP` after the plan rounds | none: a wrong task file | fixer |
-| a red check that misses a tool or module, still so after `env_repair_test` or `env_repair_gates` | none: a tool or the environment | fixer |
+| `PLAN GAP` of a dev, and the architect changed nothing in the task file | the dev ladder: Haiku, Sonnet | fixer once, then lead |
+| a red check that misses a module or file of the project itself, still so after the environment repair | the dev ladder: Haiku, Sonnet | fixer once, then lead |
+| a red check that misses any other tool or module, still so after `env_repair_test` or `env_repair_gates` | none: a tool or the environment | fixer |
 | `escalation_gate`, `preflight`, `scope`, `docfix`, `plan_fix_check`, `research_apply`, `empty_diff` | none: a step of the pipeline did not do its work | fixer |
 | `other`, or a newest dispatch without a report, whatever an older report says | none: a broken state | fixer |
 | reason codes `no_verdict`, `no_report`, `stub`, `check_error` and the like | none: the code was not judged | fixer |

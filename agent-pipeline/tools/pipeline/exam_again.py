@@ -194,6 +194,20 @@ def came_back(a, k: str) -> list[dict]:
     return rows(k, [{**row["finding"], FINDING_ID_KEY: name} for name, row in found.items() if row["state"] == RERUN_THERE and row.get("cleared")])
 
 
+def undecided(a, k: str, lost: bool = False) -> list[dict]:
+    """-> the findings of first look K whose script says neither that the fault is there nor that it is gone, as rows of open_findings. LOST: only those whose
+    script said in the rerun before that it is gone."""
+    found = read_record(a, entry_of_step(k))["findings"]
+    unclear = {name: row for name, row in found.items() if row["state"] not in (RERUN_THERE, RERUN_FIXED)}
+    return rows(k, [{**row["finding"], FINDING_ID_KEY: name} for name, row in unclear.items() if not lost or row.get("was") == RERUN_FIXED])
+
+
+def moved(a, cfg, looks: Sequence[str]) -> bool:
+    """-> True when the scripts of one of the first looks LOOKS last ran on another commit than the head of the stage branch; False when that is not known."""
+    head = _head(a, cfg)
+    return bool(head) and any(read_record(a, entry_of_step(k))["head"] != head for k in looks)
+
+
 def _newest(evs: list[dict], ev: str, step_id: str) -> int:
     """-> the index of the newest event EV of step STEP_ID in EVS, -1 when there is none."""
     return max((i for i, e in enumerate(evs) if e.get("ev") == ev and e.get("task") == step_id), default=-1)

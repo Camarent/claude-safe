@@ -1,10 +1,14 @@
 """The fix of a finding an examiner proved by script: the task a script writes for it, the one extra round after the second look, and what
 becomes of an entry that is still not met after that (exam_fix.py, exam_last.py)."""
 
+from .entry_flow import RERUN_DIFFERS, RERUN_NOT_RUN
+
 EXAM_LAST_PLAN = "fix-plan-exam"  # step id of the plan of the extra round: a script writes its tasks, one per finding
 # field of the retry event that opens the last look of an entry again as its scripts show another result before landing; its value: the step that ran them
 LATE_RETRY_KEY = "late_proof"
 LATE_RETRY_NOTE = "the proof scripts show another result on the commit that lands"
+LATE_LANDING_SUFFIX = "-landing"  # of the step right before the merge: it runs when the branch has another head than the one the scripts ran on
+LATE_LANDING_NOTE = "the branch moved after the proof scripts ran: they run on the commit that lands"
 LATE_WHY = "before landing: the proof scripts of the entries run once more when a commit came after their last run"
 EXAM_RERUN_TOOL = "pipeline/exam_rerun.py"  # the script steps of the examiners' scripts
 PROOF_LINE_MARK = f"{EXAM_RERUN_TOOL} check "  # in a Test line that runs a proof script
@@ -56,6 +60,13 @@ UNMET_ALONE = "no other entry of this stage is met"
 UNMET_UNKNOWN = "the files its tasks changed are not on record"
 UNMET_FILES_SHOWN = 5  # files that message names
 
+PROOF_LOST_STATES = {RERUN_NOT_RUN: "could not run", RERUN_DIFFERS: "gave two results"}  # state of a rerun that decides nothing -> {state} of PROOF_LOST_LINE
 UNMET_LINE = "NOT MET: {entry}: {text}"  # how the PR body, the merge message and the end message show an entry that lands not met
-UNMET_MARK = "NOT MET in "  # start of the detail such an entry gets in the backlog; one that carries it from an earlier batch is blocked the next time
-UNMET_DETAIL = UNMET_MARK + "{batch}: {text}"
+UNMET_REASON = "NOT MET in {batch}: {text}"  # why such an entry is blocked in the backlog when a second batch leaves it not met
+# the note at the end of the detail of such an entry, for the batch {batch}; {text} holds no square bracket. Only this very form, at the very end, is taken
+# for a note of an earlier batch and replaced: what the owner wrote stays, also when it holds the same words
+UNMET_NOTE = "[" + UNMET_REASON + "]"
+UNMET_NOTE_RE = r"(?:^| )\[NOT MET in (\S+): [^\[\]]*\]$"
+UNMET_BRACKETS = {ord("["): "(", ord("]"): ")"}
+
+PROOF_LOST_LINE = "PROOF NOT RUN: {entry}: {finding}: proof script {state} at landing: {said}"  # in the PR body, the merge message and the end message

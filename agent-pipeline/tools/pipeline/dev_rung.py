@@ -30,7 +30,7 @@ def missing_rung(a, task_id: str, evs: list[dict]) -> str | None:
     """-> the lowest model of the dev ladder above those that ran, for a task which stops on the project's code. None when each ran, for a task no dev works
     on, and for a stop no dev can help with. A rung whose session was repeated once, here or by the automatic retry, is not sent again."""
     devs = devs_of(since_lead_reset(evs, task_id), task_id)
-    kind, event = cause_of(evs, task_id)
+    kind, event = cause_of(evs, task_id, _stage_dir(a))
     if kind != ASK_CODE or not devs or not event or no_dev_helps(_stage_dir(a), evs, task_id, event):
         return None
 
@@ -54,7 +54,7 @@ def settle(a, task: dict, evs: list[dict], mine: list[dict], st: dict | None, ri
     rung = missing_rung(a, task["id"], evs) if st and st["action"] == "ask_main" else None
     if rung is None:
         return st
-    event = cause_of(evs, task["id"]).event or {}
+    event = cause_of(evs, task["id"], _stage_dir(a)).event or {}
     tried = "\n".join(f"- {r.name}: {r.said}" for r in _rungs(a, task["id"], evs) if r.ran)
     reviews = "".join(f"## failed review\n{read_text(e['file'])}\n" for e in failed_review_reports(mine) if e.get("file") != event.get("file"))
     path = reviews_file(a, task, rid)

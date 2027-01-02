@@ -6,6 +6,7 @@ without such a script, one about the task text (`kind: spec`, a design decision)
 planners for the same files would collide."""
 
 import os
+import re
 import shlex
 import time
 from collections.abc import Iterable, Sequence
@@ -30,6 +31,8 @@ from .plan_rows import entries_to_write
 from .steps_phase import step
 from .task_text import task_ids
 from .util import paths, read_jsonl, write_text
+
+_NUMBER_RE = re.compile(r"-(\d+)$")  # the number of a task id; a task file may have a name without one
 
 
 def _stage_dir(a) -> str:
@@ -105,7 +108,8 @@ def write_plan(a, sid: str) -> list[str]:
     if not left:
         return []
     entries = entries_to_write(stage_dir)
-    number = max((int(tid.rpartition("-")[2]) for tid in (*task_ids(stage_dir), *(e["id"] for e in entries))), default=0)
+    numbers = [_NUMBER_RE.search(tid) for tid in (*task_ids(stage_dir), *(e["id"] for e in entries))]
+    number = max((int(found[1]) for found in numbers if found), default=0)
     new: list[dict] = []
     for n, row in enumerate(left, number + 1):
         entry, tid = entry_of_step(row["audit"]), f"task-{n}"
