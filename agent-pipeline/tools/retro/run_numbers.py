@@ -57,6 +57,7 @@ from pipeline.configuration import (
     TASKS_FILE,
     WORK_DIR,
 )
+from pipeline.configuration.entry_flow import CRITERIA_CHANGED_FILE
 from pipeline.configuration.event_causes import EVENT_KNOWN_KEY, EVENT_LATE_KEY, KIND_AUDIT, KIND_FIX_PLAN, KIND_MERGE
 from pipeline.event_cause import cause
 from pipeline.fixer_report import parse_header
@@ -68,7 +69,7 @@ from pipeline.tasks import parse_tasks
 from pipeline.util import read_jsonl, read_text
 from review_guard_rules import is_fix_report, is_report
 
-from retro import exam_session_numbers, exam_triage_numbers, ledger
+from retro import exam_finding_numbers, exam_session_numbers, exam_triage_numbers, ledger
 from retro.run_numbers_table import SEVERITIES, Numbers, render
 from retro.stop_causes import stop_causes
 
@@ -88,6 +89,7 @@ class Stage:
     metrics: list[dict]
     tasks: list[dict]  # the tasks of TASKS.md, manual steps left out
     folder: str = ""  # where its fix reports are
+    criteria_changed: int | None = None  # Done criteria of backlog entries that the fix rounds of the plan review changed; None without such a round
 
     @property
     def sessions(self) -> list[dict]:
@@ -107,6 +109,12 @@ def _share(part: float, whole: float) -> float | None:
     return round(part / whole, 3) if whole else None
 
 
+def _criteria_changed(d: str) -> int | None:
+    """-> how many criteria the record of plan folder D names (pipeline/plan_criteria.py); None when no fix round wrote one."""
+    text = read_text(os.path.join(d, CRITERIA_CHANGED_FILE))
+    return len(json.loads(text)["changed"]) if text else None
+
+
 def load(folder: str) -> list[Stage]:
     """-> the stages of the feature FOLDER that hold records: the folder itself, then its phases in order."""
     root = os.path.join(folder, PHASES_DIR)
@@ -115,7 +123,8 @@ def load(folder: str) -> list[Stage]:
     for d in (folder, *phases):
         events, metrics = (read_jsonl(os.path.join(d, name), quiet=True, errors="replace") for name in (ORCH_LOG, METRICS_LOG))
         if events or metrics:
-            stages.append(Stage(events, metrics, [t for t in parse_tasks(os.path.join(d, TASKS_FILE)) if not t.get("manual")], d))
+            tasks = [t for t in parse_tasks(os.path.join(d, TASKS_FILE)) if not t.get("manual")]
+            stages.append(Stage(events, metrics, tasks, d, _criteria_changed(d)))
     return stages
 
 
@@ -407,6 +416,7 @@ def _sessions(stages: Sequence[Stage], find: Callable[[str], str | None]) -> Num
 
 def numbers(name: str, stages: Sequence[Stage], find: Callable[[str], str | None] = ledger.find_transcript) -> Numbers:
     """-> all numbers of the feature NAME. FIND gives the transcript file of a session id."""
+    criteria = [s.criteria_changed for s in stages if s.criteria_changed is not None]
     return {
         "feature": name,
         "cost": _cost(stages),
@@ -417,11 +427,13 @@ def numbers(name: str, stages: Sequence[Stage], find: Callable[[str], str | None
         "red_checks": _red_checks(stages),
         "tasks": _tasks(stages),
         "reviews": _reviews(stages),
+        "criteria_changed": sum(criteria) if criteria else None,
         "stops": _stops(stages),
         "fixer_by_cause": _fixer(stages),
         "escalations": _escalations(stages),
         "audits": _audits(stages),
         "examiners": exam_session_numbers.numbers(r for s in stages for r in s.sessions),
+        "examiner_findings": exam_finding_numbers.numbers(e for s in stages for e in s.events),
         "sessions": _sessions(stages, find),
     }
 

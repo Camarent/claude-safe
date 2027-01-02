@@ -10,7 +10,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_orch, steps_dispatch
+from pipeline import cli_orch, plan_criteria, steps_dispatch
+from pipeline.backlog_file import parse_line
 from pipeline.configuration import DEV, REVIEWER
 from pipeline.configuration.handoff import HANDOFF_ASKED_KEY
 from pipeline.util import read_jsonl
@@ -318,6 +319,30 @@ class RunNumbersTest(unittest.TestCase):
         n = run_numbers.numbers("big", run_numbers.load(str(self.folder / "big")), lambda _sid: None)
         self.assertEqual((n["cost"]["total_usd"], n["tasks"]["planned"], n["reviews"]["all"]), (13.0, 6, 6))
         self.assertEqual(n["reviews"]["by_round"]["1"]["all"], 2)  # task-1 of one phase is not task-1 of the other
+
+    def test_the_criteria_that_fix_rounds_changed_add_up_over_the_phases(self):
+        feature = self.folder / "crit"
+        entry = parse_line("- L7 2026-12-30 [bug] rows | done: a cut run keeps every row | from: demo")
+        assert entry is not None
+        rounds = {
+            "01-a": "C1: the run keeps no row. C2: the total is 6.",
+            "02-b": "C1: the run keeps every row. C2: the total is 5. C3: a log.",
+            "03-c": "C1: the run keeps every row. C2: the total is 7.",
+        }
+        for name, done in rounds.items():
+            stage = write_stage(feature / "phases" / name)
+            task = stage / "task-1.md"
+            task.write_text("# task-1: L7 rows\nDone: C1: the run keeps every row. C2: the total is 5.\n", encoding="utf-8")
+            before = plan_criteria.snapshot(str(stage))
+            task.write_text(f"# task-1: L7 rows\nDone: {done}\n", encoding="utf-8")
+            plan_criteria.note(str(stage), [entry], before)  # the record as a fix round of the plan review writes it
+        n = run_numbers.numbers("crit", run_numbers.load(str(feature)), lambda _sid: None)
+        row = "criteria changed by fix rounds"
+        self.assertEqual((n["criteria_changed"], run_numbers_table.cells(n)["Plan review"][row]), (3, "3"))
+        only_longer = run_numbers.numbers("b", run_numbers.load(str(feature / "phases" / "02-b")), lambda _sid: None)
+        self.assertEqual(run_numbers_table.cells(only_longer)["Plan review"][row], "0")
+        self.assertIsNone(self.found["criteria_changed"])
+        self.assertEqual(run_numbers_table.cells(self.found)["Plan review"][row], "no fix round recorded")
 
     def test_events_as_the_driver_writes_them_are_read(self):
         stage = write_stage(self.folder / ".work" / "live", [], [session("a1", "dev", "haiku", 0.1), session("a2", "reviewer", "haiku", 0.2)])
