@@ -17,7 +17,7 @@ import time
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
 import testrun
-from pipeline import gate_artifacts, gate_record, gate_slots, gitx, worktree_base, worktree_marks
+from pipeline import gate_artifacts, gate_hide, gate_record, gate_slots, gitx, worktree_base, worktree_marks
 from pipeline.configuration import (
     BASE_TIERS_LOCK_DIR,
     BASE_WHY_BRANCH,
@@ -315,7 +315,7 @@ def main(argv=None):
     ap.add_argument("--dir", default=".")
     a = ap.parse_args(argv)
     v, note = run(a.stage, a.task, os.path.abspath(a.dir))
-    print(f"VERDICT: {v}\n{note}")
+    print("\n".join(filter(None, (f"VERDICT: {v}\n{note}", gate_hide.note(a.dir)))))
     return 0
 
 

@@ -67,6 +67,7 @@ from .configuration.sandbox import (
     SANDBOX_TOOL_DIRS,
 )
 from .sandbox_mounts import RO, RW, Mounts
+from .vibe_sign_in import copy_redacted
 
 DEVICE_ARGS = ("--proc", "/proc", "--dev", "/dev")  # a /proc of the sandbox itself and a minimal /dev
 BASE_ARGS = (
@@ -206,14 +207,15 @@ def _layers(mounts, folders, private) -> dict[str, str]:
 
 
 def _keep(files, uppers) -> None:
-    """Copy each of FILES the session wrote from its layer to its place. A link is not followed: it could name any file of the host."""
+    """Copy each of FILES the session wrote from its layer to its place, without its token. A link is not followed: it could
+    name any file of the host."""
     for place in files:
         source = os.path.join(uppers[os.path.dirname(place)], os.path.basename(place))
         if os.path.isfile(source) and not os.path.islink(source):
-            shutil.copyfile(source, place)
+            copy_redacted(source, place)
 
 
-def _plan_top(folder) -> str:
+def work_top(folder) -> str:
     """-> the folder of the whole feature or stage that holds the plan FOLDER: the one right below the work folder; "" when FOLDER is in none."""
     path = os.path.abspath(folder) if folder else os.sep
     while os.path.basename(os.path.dirname(path)) != WORK_DIR:
@@ -223,7 +225,8 @@ def _plan_top(folder) -> str:
 
 
 def _keep_plan(top, upper) -> None:
-    """Bring the plan files an architect session wrote in UPPER to the plan folder TOP, and remove those it removed there. Any other file is dropped."""
+    """Copy the plan files an architect session wrote in UPPER to the plan folder TOP, without its token, and remove those
+    it removed there. Any other file is dropped."""
     for folder, _dirs, names in os.walk(upper):
         for name in names:
             if name not in SANDBOX_PLAN_FILES and not re.match(SANDBOX_PLAN_FILE_RE, name):
@@ -232,7 +235,7 @@ def _keep_plan(top, upper) -> None:
             info = os.lstat(source)
             if stat.S_ISREG(info.st_mode):
                 os.makedirs(os.path.dirname(place), exist_ok=True)
-                shutil.copyfile(source, place)
+                copy_redacted(source, place)
             elif stat.S_ISCHR(info.st_mode) and info.st_rdev == 0 and os.path.isfile(place):  # how a layer records a removed file
                 os.remove(place)
 
@@ -346,7 +349,7 @@ def entered(box, dial: net_filter.Dial = asyncio.open_connection) -> Generator[S
         _session_dirs(mounts, box, scope.writable)
         mounts.bind(RO, [p for p in strays.before if not os.path.islink(p)])
         guard = sandbox_main.hook_guard(worktree, scope.found[0].common) if scope.in_place else sandbox_main.HookGuard(worktree)
-        files, plan = _own_files(box, scope.closed), _plan_top(box.plan_folder)
+        files, plan = _own_files(box, scope.closed), work_top(box.plan_folder)
         scratch = os.path.abspath(box.scratch)
         uppers = _layers(mounts, {*map(os.path.dirname, files), *filter(None, (scratch, plan))}, private)
         boxes = _git(mounts, box, private, scope.found)
@@ -412,6 +415,12 @@ def output_files(env) -> list[str]:
     return [p for p in (env or {}).get(ENV_OUTPUT_FILES, "").split(os.pathsep) if p]
 
 
+def report_files(env) -> list[str]:
+    """-> the report files the driver names in ENV."""
+    named = env or {}
+    return [p for p in (named.get(ENV_REPORT_FILE, ""), *named.get(ENV_REPORT_FILES, "").split(os.pathsep)) if p]
+
+
 def starter(sandbox, cmd, worktree, env, home, reads, own, hosts=()) -> Callable[[str], AbstractContextManager[Start]]:
     """-> the context factory of one run, called with the output dir of each attempt: SANDBOX (entered) with the Box of the run, or unboxed when it is None.
     ENV: the environment of the session with the scratch dir and the report. READS: (the folders, the files) the session only reads.
@@ -428,7 +437,7 @@ def starter(sandbox, cmd, worktree, env, home, reads, own, hosts=()) -> Callable
             outdir=outdir,
             home=home,
             agent=env.get(ENV_AGENT_KIND, ""),
-            reports=[p for p in (env.get(ENV_REPORT_FILE, ""), *env.get(ENV_REPORT_FILES, "").split(os.pathsep)) if p],
+            reports=report_files(env),
             plan_folder=env.get(ENV_PLAN_FOLDER, ""),
             outputs=output_files(env),
             read_dirs=reads[0],

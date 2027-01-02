@@ -11,6 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from localmodel import vibe_bakeoff as vb
 from tests.support.tmpdirs import tracked_mkdtemp
+from tests.support.vibe_home import without_sign_in
 
 DOC = (
     "Account limits: `mistral-large-4-0`, `zai-glm-5-3`, `deepseek-v4-1-flash-1017`.\n"
@@ -98,6 +99,7 @@ class CostTests(unittest.TestCase):
 
 class BakeoffTests(unittest.TestCase):
     def setUp(self):
+        without_sign_in(self)
         self.repo = tracked_mkdtemp(prefix="vb-repo-")
         self.log = os.path.join(tracked_mkdtemp(prefix="vb-log-"), "invoked.txt")
         self.fake = os.path.join(tracked_mkdtemp(prefix="vb-fake-"), "fake_vibe.py")
@@ -162,6 +164,18 @@ class BakeoffTests(unittest.TestCase):
         out = _capture(vb.main, ["--doc", path, "--repo", self.repo, "--vibe", " ".join(self.vibe), "--slow", "999"])
         self.assertIn("mistral-large-4-0 | dev-tier-2", out)
         self.assertNotIn("zai-glm-5-3 |", out)
+
+    def test_it_refuses_to_run_beside_a_browser_sign_in(self):
+        store = Path(os.environ["HOME"], ".vibe")
+        store.mkdir()
+        (store / "auth_mechanism.json").write_text('{"mechanism": "oidc"}', encoding="utf-8")
+        doc = os.path.join(self.repo, "trial.md")
+        Path(doc).write_text(DOC, encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = vb.main(["--doc", doc, "--repo", self.repo, "--vibe", " ".join(self.vibe)])
+        self.assertEqual((code, self.invoked()), (2, []))
+        self.assertEqual(len(err.getvalue().strip().splitlines()), 1)
 
 
 class VibeCommandTests(unittest.TestCase):

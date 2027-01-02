@@ -57,6 +57,7 @@ def cells(n: Numbers) -> dict[str, dict[str, str]]:
         "Cost": {"total": f"${cost['total_usd']:.2f}", "lead and its agents, not in the total": f"${cost['lead_usd_not_in_total']:.2f}"},
         "Cost by role": _money(cost["by_role"]),
         "Cost by model": _money(cost["by_model"]),
+        "Skipped at a usage limit": {provider: _count(k, "session") for provider, k in n["skipped_at_usage_limit"].items()},
         "Time": {
             "wall time": f"{time['wall_hours']:.1f} h",
             "steps running, average": f"{time['steps_running_average']:.2f}",

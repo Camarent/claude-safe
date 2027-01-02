@@ -11,8 +11,16 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- providers: Mistral Vibe sessions work with the browser sign-in of Vibe. A session gets only the ID token, which lives 15 minutes, in a read-only file of its own; the refresh token stays outside the sandbox. The pipeline renews the token on the host with Vibe's own code, before and during a session. A sign-in that ended, or one in the keyring, is a clean failure that names the command to sign in, and the role reruns on claude. An API key in `~/.vibe/.env` still works when Vibe is not signed in by browser. Without a sandbox no session starts beside a sign-in. `PIPELINE_VIBE_HOME` names an optional second sign-in only for the pipeline
+- providers: a used-up plan of Vibe is the failure kind `usage_limit`: no retries, the session reruns on claude, and the next ones skip Vibe until the reset (60 minutes when the error names none). `cs-numbers` counts the skipped sessions
+- gates: Test lines and gate commands no longer see the sign-in folder of Vibe (`~/.vibe`) where `bwrap` works, and credentials of a known form are taken out of their output. No second sandbox and no `sudo` works inside, so a project with browser tests (`ui.own_browser_tests`, `ui.serve`, `ui.flows`) runs them as before, with one line in the report
+- gates: a job a Vibe session worked in gets a secret scan of each commit; without `gitleaks` its task is BLOCKED
+
 ### Changed
 
+- providers: the connectors of the Mistral account are off in a Vibe session
 - settings: `pipeline.json` holds only the keys of `docs/modules/settings.md`. Any other name stops every command with one error line per name: an old name with the key that replaces it, a setting of the pipeline with "delete it", an unknown name with the nearest key. The reader of the old form, the advisory lines, `cs-prepare-repo --migrate` and `--add-worktrees`, and the old `publish` map of artifact addresses are gone. Before the update, rewrite a file that still has old names; a top-level `docs_links_cmd` becomes an entry named `links` in `checks`, which then also runs as a check
 - settings: parallel tasks always work in a checkout of their own; only `pipeline.local.json` can switch that off. An unknown name there, or in `PIPELINE_OVERRIDES`, is an error that gives the nearest name; a name that is gone is left out, and one line names it
 - settings: a tool that reads a wrong `pipeline.json` prints the error lines and exits 2, with no traceback; `cs-prepare-repo --check` exits 2 for a wrong file and 1 for missing entries. The plan check lets a `Test:` line run a command that the project names in `tools`

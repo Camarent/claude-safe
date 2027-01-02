@@ -47,6 +47,7 @@ from pipeline.configuration import (
     REPORT_INPUT_SUFFIX,
     REVIEWER,
     SCRIPT,
+    SESS_PROVIDER_SKIPPED,
     TASKS_FILE,
     WORK_DIR,
 )
@@ -134,6 +135,11 @@ def _cost(stages: Sequence[Stage]) -> Numbers:
         "by_model": _grouped(paid, _model),
         "lead_usd_not_in_total": round(_usd(r for s in stages for r in s.metrics if r.get("ev") in (LEAD_EV, LEAD_AGENT_EV)), 2),
     }
+
+
+def _skipped(stages: Sequence[Stage]) -> dict[str, int]:
+    """-> {provider: sessions that were routed to it and went to claude at once, because its usage limit was reached}."""
+    return dict(collections.Counter(str(r[SESS_PROVIDER_SKIPPED]) for s in stages for r in s.sessions if r.get(SESS_PROVIDER_SKIPPED)))
 
 
 def _task_spans(stages: Sequence[Stage]) -> list[tuple[tuple[int, str], float, float]]:
@@ -362,6 +368,7 @@ def numbers(name: str, stages: Sequence[Stage], find: Callable[[str], str | None
     return {
         "feature": name,
         "cost": _cost(stages),
+        "skipped_at_usage_limit": _skipped(stages),
         "time": _time(stages),
         "merges": _merges(stages),
         "red_checks": _red_checks(stages),

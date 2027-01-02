@@ -1,6 +1,6 @@
 """The routed session: the session function a real run uses. It sends a role to the provider the router names (providers.route), runs it
 through the Mistral Vibe adapter (provider_vibe) when that is not claude, reruns it on claude after a clean vibe failure, and gives a Claude usage
-limit to the fallback provider.
+limit to the fallback provider. A provider at its usage limit is skipped until it resets (provider_pause).
 
 This module is the one place that holds the router and the vibe adapter together with the claude session. The entry points wave.py and plan.py (the
 composition root) pass `session` to the commands; nothing else imports this module, so a command built without it, a test for example, runs on the
@@ -10,9 +10,10 @@ import functools
 import sys
 from typing import Any
 
-from . import agent_sandbox, claude, provider_vibe, providers, sandbox_host, vibe_prompt
+from . import agent_sandbox, claude, provider_pause, provider_vibe, providers, sandbox_host, vibe_prompt
 from . import session as session_mod
 from .configuration import CLAUDE_PROVIDER, ENV_SCRATCH_DIR, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK, VIBE_REPORT_ONLY_NOTE, VIBE_TURN_CAP_MARK
+from .configuration.limits import SESS_PROVIDER_SKIPPED
 from .configuration.sandbox import OPEN_NETWORK_NOTE, SANDBOX_NOTE_KEY, UNBOXED_NOTE
 
 NOT_RUN = "not_run"  # key of the result of a session that was not started
@@ -76,26 +77,62 @@ def _escalate_report(res) -> dict[str, Any]:
     return {**res, "result": f"{VERDICT_PREFIX}{ESCALATE}\n{text}"}
 
 
-def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
+def _failed_fields(res, row) -> dict[str, Any]:
+    """-> what the result of the claude run says about the run RES on ROW that failed before it."""
+    return {
+        **_note_of(res),
+        "failed_provider": row["provider"],
+        "failed_model": row["model"],
+        "vibe_failed_cost": res.get("cost_usd", 0) or 0,  # the failed vibe attempt's cost: the claude row that reran it carries it
+        "vibe_failure_kind": res.get(
+            "failure_kind", ""
+        ),  # why it failed (provider_vibe.failure_kind), its error text and wall seconds: the claude row carries them too
+        "vibe_failure_error": str(res.get("error") or ""),
+        "vibe_failure_seconds": res.get("seconds", 0),
+        "vibe_refused": res.get("refused", []),  # every refused call of the failed run, in full
+    }
+
+
+def _used_up(res, pause, row) -> bool:
+    """Whether the run RES on ROW ended because the usage of its provider is used up; the provider is then skipped from now on (PAUSE)."""
+    if not res.get("clean_failure") or res.get("failure_kind") != provider_vibe.USAGE_LIMIT:
+        return False
+    pause.start(row["provider"], str(res.get("error") or ""))
+    return True
+
+
+def session(args, cwd, timeout=None, sign_in=None, **options) -> dict[str, Any]:
     """The session.py session signature. ROLE, TIER: the route of the session (providers.route). A row on a provider other than claude runs the session through
     provider_vibe with the kwargs VIBE (agent_tools, base, allowed_paths, allow_claude, vibe_cmd, sleep); a clean vibe failure reruns it once on claude
     (fallback 'vibe-failed'). A Claude usage limit runs the role once on the provider PROVIDER_FALLBACK names for it, when that provider is enabled and has a
-    row for the role (fallback 'usage-limit'); otherwise session.py session waits for the reset."""
+    row for the role (fallback 'usage-limit'); otherwise session.py session waits for the reset.
+    A provider whose usage is used up is skipped until it resets; when claude is at its limit too, the session waits for the reset of claude.
+    SIGN_IN: vibe_sign_in.kept, which the entry points pass; without it a vibe run knows only the API key."""
     opts = session_mod.SessionOptions(**options)
-    role, tier, vibe = opts.role, opts.tier, opts.vibe
+    role, tier = opts.role, opts.tier
+    vibe = {**(opts.vibe or {}), **({"sign_in": sign_in} if sign_in else {})}
     wait = claude.default_timeout(cwd) if timeout is None else timeout
     env, _ = claude.denial_env(opts.env_extra)
-    noted: dict[str, Any] = {}  # the note of a session that did not run, for the result of the claude one
+    noted: dict[str, Any] = {}  # what the result of the claude run says about a run on the other provider that did not start, or met its limit
+    pause = provider_pause.pause_of(env, opts.now)
+
+    def skipped(provider) -> bool:
+        if found := pause.active(provider):
+            noted[SESS_PROVIDER_SKIPPED] = provider
+        return found
 
     def on_limit(res):
         frow = providers.fallback_route(role, tier, CLAUDE_PROVIDER)
-        if frow is None:
+        if frow is None or skipped(frow["provider"]):
             return None
         print(f"wave: usage limit hit ({res.get('result')!r}); running the session on {frow['provider']} now", file=sys.stderr, flush=True)
         res = _vibe_run(frow, args, cwd, wait, env, vibe)
         if res.get(NOT_RUN):
             noted.update(_note_of(res))
             print(f"wave: the session cannot run on {frow['provider']}; it waits for the reset", file=sys.stderr, flush=True)
+            return None
+        if _used_up(res, pause, frow):  # both are at their limit: no answer, so the session waits for the reset of claude
+            noted.update(_failed_fields(res, frow))
             return None
         return {**_escalate_report(res), "fallback": "usage-limit"}
 
@@ -109,28 +146,16 @@ def session(args, cwd, timeout=None, **options) -> dict[str, Any]:
         "probe": claude.limit_probe(cwd),
     }
     row = _route_row(role, tier)
-    res = {NOT_RUN: True} if row is None else _vibe_run(row, args, cwd, wait, env, vibe)
+    res = {NOT_RUN: True} if row is None or skipped(row["provider"]) else _vibe_run(row, args, cwd, wait, env, vibe)
     if row is None or res.get(NOT_RUN):
         noted.update(_note_of(res))
         done = session_mod.session(args, cwd, on_limit=on_limit, **claude_run)
         return {**done, **noted} if noted else done
     if not res.get("clean_failure"):
         return res
+    _used_up(res, pause, row)
     print(f"wave: vibe run failed cleanly ({res.get('error')!r}); running the session again on claude", file=sys.stderr, flush=True)
     claude_args = args
     if res.get("report_only_range"):  # the vibe run committed work and still wrote no report: claude writes the report, with the same note
         claude_args = [*args[:-1], f"{VIBE_REPORT_ONLY_NOTE.format(range=res['report_only_range'])}\n\n{args[-1]}"]
-    return {
-        **session_mod.session(claude_args, cwd, **claude_run),
-        **_note_of(res),
-        "fallback": "vibe-failed",
-        "failed_provider": row["provider"],
-        "failed_model": row["model"],
-        "vibe_failed_cost": res.get("cost_usd", 0) or 0,  # the failed vibe attempt's cost: the claude row that reran it carries it
-        "vibe_failure_kind": res.get(
-            "failure_kind", ""
-        ),  # why it failed (provider_vibe.failure_kind), its error text and wall seconds: the claude row carries them too
-        "vibe_failure_error": str(res.get("error") or ""),
-        "vibe_failure_seconds": res.get("seconds", 0),
-        "vibe_refused": res.get("refused", []),  # every refused call of the failed run, in full
-    }
+    return {**session_mod.session(claude_args, cwd, **claude_run), "fallback": "vibe-failed", **_failed_fields(res, row)}

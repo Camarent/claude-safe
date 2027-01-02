@@ -30,6 +30,7 @@ from .vibe_confine import AGENT_ARG, PIPELINE_READ_DIRS, READ_ARG, REPORT_ARG, c
 from .vibe_confine_rules import under
 from .vibe_log import HOOK_LOGS
 from .vibe_outputs import OUTPUT_ARG
+from .vibe_sign_in import session_files
 
 __all__ = [  # check and hook_main are re-exported: callers reach the hook rules through vibe_guard
     "add_dirs",
@@ -54,12 +55,14 @@ VERDICT_START = "VERDICT:"
 
 
 class OwnReport(NamedTuple):
-    """What the guard knows of a session: its report file ("" for none), the agent that writes it, and whether it runs inside agent_sandbox
-    (vibe and the guard then leave the paths of a bash call to the mounts)."""
+    """What the guard knows of a session: its report file ("" for none), the agent that writes it, whether it runs inside agent_sandbox
+    (vibe and the guard then leave the paths of a bash call to the mounts), and whether it works on the browser sign-in (vibe_sign_in): it then gets
+    no API key, as Vibe would not use it."""
 
     path: str = ""
     agent: str = ""
     sandboxed: bool = False
+    signed_in: bool = False
 
 
 NO_REPORT = OwnReport()
@@ -114,6 +117,8 @@ def _config_text(sandboxed=False) -> str:
             "# a call that needs an approval runs instead of being refused (headless Vibe cannot ask); the pre_tool hook (hooks.toml) and outside_workdir = deny still bound every call",
             'default_approval_policy = "auto-approve"',
             "enable_auto_approve = true",
+            "# the connectors of the user's Mistral account (mail, documents) are not for a session",
+            "enable_connectors = false",
             "# bash is auto-allowed here; the pre_tool hook (hooks.toml) checks shell redirects, git and test runs, and outside_workdir = deny bounds every other shell write (cp, tee, rm, sed -i, ...);",
             "# LIMIT: a file an interpreter writes (python3 -c open(...)) is not checked by the hook.",
             "",
@@ -207,7 +212,8 @@ def confine(worktree, home, scratch=None, max_denials=0, mark="vibe blocked", ow
                 tuple(os.path.abspath(o) for o in outputs),
             )
         )
-    _link_key(d, home)
+    if not own.signed_in:
+        _link_key(d, home)
     return path
 
 
@@ -227,10 +233,11 @@ def _link_key(job_home, home) -> None:
             os.remove(tmp)
 
 
-def read_only_files(job_home, home) -> list[str]:
-    """-> the files a sandboxed session reads and must not change: the settings and hooks of its Vibe home JOB_HOME,
-    and the user's key file its link leads to."""
-    return [*(os.path.join(job_home, name) for name in (VIBE_CONFIG_NAME, VIBE_HOOKS_NAME)), os.path.join(os.path.abspath(home), VIBE_HOME_DIR, VIBE_KEY_FILE)]
+def read_only_files(job_home, home, signed_in=False) -> list[str]:
+    """-> the files a sandboxed session reads and must not change: the settings and hooks of its Vibe home JOB_HOME, and its credential:
+    the user's key file its link leads to, or the files of the sign-in when it is SIGNED_IN."""
+    credential = session_files(job_home) if signed_in else [os.path.join(os.path.abspath(home), VIBE_HOME_DIR, VIBE_KEY_FILE)]
+    return [*(os.path.join(job_home, name) for name in (VIBE_CONFIG_NAME, VIBE_HOOKS_NAME)), *credential]
 
 
 def _make_writable_and_retry(func, path, _exc_info):
