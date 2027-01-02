@@ -6,11 +6,12 @@ import fnmatch
 import glob
 import os
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
 from . import gitx, worktree_base
-from .audit_batch import counted_tasks, task_folder
+from .audit_batch import counted_tasks, task_folder, task_key
 from .audit_format import stage_range, stage_work_branch
 from .configuration import AUDIT_DOCUMENTS_KEY, INSTRUCTION_FILES_KEY
 from .configuration.exam_batches import PATCHES_DIR
@@ -41,7 +42,8 @@ class Range(NamedTuple):
 @dataclass(slots=True)
 class Size:
     """TASKS and LINES without documents, DOC_TASKS and DOC_LINES of documents. UNKNOWN names what could not be counted. STEERS: a document that is an
-    instruction file changed; it counts as code. RANGES are the repos that were read."""
+    instruction file changed; it counts as code. RANGES are the repos that were read. PLANNED are the keys of the tasks that were
+    counted. GONE: there is nothing to measure, as after a merge: git cannot read the range of the audited repo, or no range holds a change."""
 
     tasks: int = 0
     doc_tasks: int = 0
@@ -50,6 +52,8 @@ class Size:
     unknown: list[str] = field(default_factory=list)
     steers: bool = False
     ranges: list[Range] = field(default_factory=list)
+    planned: tuple[str, ...] = ()
+    gone: bool = False
 
 
 def _named_document(cfg, name: str) -> bool:
@@ -153,11 +157,12 @@ def _read(rng: Range) -> tuple[list[str], list[str]] | None:
     return None if numbers is None or raw is None else (numbers, raw)
 
 
-def _add(size: Size, cfg, rng: Range, known: set[str]) -> None:
-    """Adds the changed lines of RNG to SIZE. KNOWN are the repos that are counted on their own, by their folder."""
+def _add(size: Size, cfg, rng: Range, known: set[str]) -> bool | None:
+    """Adds the changed lines of RNG to SIZE. KNOWN are the repos that are counted on their own, by their folder. -> whether RNG holds a change; None when git
+    cannot read it."""
     if not (got := _read(rng)):
         size.unknown.append(f"git cannot read the range of {rng.rel or 'the repo'}")
-        return
+        return None
     numbers, raw = got
     size.lines, size.doc_lines = size.lines or 0, size.doc_lines or 0
     links = {os.path.join(rng.rel, path) for path in _links(raw)}
@@ -165,6 +170,7 @@ def _add(size: Size, cfg, rng: Range, known: set[str]) -> None:
     rows = [([os.path.join(rng.rel, path) for path in paths], count) for paths, count in _rows(numbers)]
     size.steers = size.steers or any(_named_document(cfg, name) and _instruction(cfg, name) for names, _ in rows for name in names)
     _add_rows(size, cfg, [(names, count) for names, count in rows if names[-1] not in links])
+    return bool(rows)
 
 
 def _add_rows(size: Size, cfg, rows: list[tuple[list[str], int | None]]) -> None:
@@ -181,16 +187,20 @@ def _add_rows(size: Size, cfg, rows: list[tuple[list[str], int | None]]) -> None
         size.unknown.append(f"{len(blind)} files without lines to count, the first is {blind[0]}")
 
 
-def size_of(a, cfg, tasks: list[dict], audit_dir: str) -> Size:
-    """-> the size of stage A with TASKS, whose audits read AUDIT_DIR. Code in the stored patches of a repo where the ranges show none contradicts the count."""
-    kept = [_kept(a, cfg, t) for t in counted_tasks(a, tasks)]
+def size_of(a, cfg, tasks: list[dict], audit_dir: str, before: Collection[str] | None = None) -> Size:
+    """-> the size of stage A with TASKS, whose audits read AUDIT_DIR. Code in the stored patches of a repo where the ranges show none contradicts the count.
+    BEFORE: the keys of the tasks the last measure counted."""
+    counted = counted_tasks(a, tasks, before)
+    kept = [_kept(a, cfg, t) for t in counted]
     docs = sum(_only_documents(cfg, k) for k in kept)
-    size = Size(len(kept) - docs, docs, ranges=_ranges(a, cfg, audit_dir))
+    size = Size(len(kept) - docs, docs, ranges=_ranges(a, cfg, audit_dir), planned=tuple(sorted({task_key(a, t) for t in counted})))
     known, silent = {rng.rel for rng in size.ranges}, _repos_with_code(cfg, kept)
+    changed = []
     for rng in size.ranges:
-        before = size.lines or 0, len(size.unknown)
-        _add(size, cfg, rng, known)
-        if (size.lines or 0, len(size.unknown)) != before:
+        so_far = size.lines or 0, len(size.unknown)
+        changed.append(_add(size, cfg, rng, known))
+        if (size.lines or 0, len(size.unknown)) != so_far:
             silent.discard(rng.rel)
+    size.gone = changed[0] is None or not any(changed)
     size.unknown += [f"tasks changed code in {rel or 'the repo'}, its range shows none" for rel in sorted(silent)]
     return size

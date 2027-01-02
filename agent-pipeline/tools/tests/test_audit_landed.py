@@ -1,6 +1,8 @@
-"""Which audit sessions a stage starts, through the real driver steps on a stub stage in a real repo: a later round gets no more than the first, none starts by
-itself after the merge, and no step of the landing keeps one away that is due or that the lead asks for."""
+"""Which audit sessions a stage starts, through the real driver steps on a stub stage in a real repo: the audit rounds after fixes, the auditors that
+take part in them, and that none starts by itself after the merge while none that is due, or that the lead asks for, stays away."""
 
+import contextlib
+import io
 import sys
 import unittest
 from pathlib import Path
@@ -9,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ops_steps
-from pipeline import audit_shape, phases, pr_mode
+from pipeline import cli_plan, phases, pr_mode
 from pipeline.audit_batch import SMALL_BATCH_KEY
 from pipeline.configuration import CLEANUP_STEP, EV_AUDIT_SHAPE, LANDING_STEPS, SMALL_AUDIT_LINES_KEY, SMALL_BATCH_AUDIT_MAX_TASKS
 from pipeline.util import read_jsonl
@@ -21,6 +23,7 @@ NO_SHA = "abcdef1"  # of the stub reports; the reports of this stage name the he
 AUDITORS = ("arch-auditor", "sec-auditor")
 MODELS = ("examiner", *AUDITORS)
 RISKY_CODE = "text = read(path)\nwhere = os.path.join(a, b)\n"  # security-relevant: a big stage has a sec audit for it
+PLAIN_CODE = "first\nsecond\n"
 WRONG = audit_report("FIXES", ("A1", "wrong", "the total is lost"))
 
 
@@ -36,6 +39,7 @@ class AuditStage(FixRoundDrive):
     """Two entries, one task for both, and a change of 20 lines in store.py on the work branch."""
 
     LIMIT = 25
+    CODE = RISKY_CODE
 
     def setUp(self):
         super().setUp()
@@ -43,7 +47,7 @@ class AuditStage(FixRoundDrive):
         Path(self.d, ".git/info/exclude").write_text(".work/\npipeline.local.json\nAUDIT.md\n", encoding="utf-8")
         self.commit("base.txt", "base\n")
         git(self.d, "checkout", "-q", "-b", "dev")
-        self.commit("store.py", RISKY_CODE + "".join(f"row {n}\n" for n in range(18)))
+        self.commit("store.py", self.CODE + "".join(f"row {n}\n" for n in range(18)))
         self.setting(**{SMALL_AUDIT_LINES_KEY: self.LIMIT, SMALL_BATCH_KEY: SMALL_BATCH_AUDIT_MAX_TASKS})
         self.stage = Path(self.d, ".work/s")
         self.rows: list[tuple[str, str]] = []  # (agent, step) of every model session
@@ -92,7 +96,16 @@ class SmallStageTest(AuditStage, unittest.TestCase):
         (event,) = [e for e in read_jsonl(f"{self.stage}/orch.jsonl") if e.get("ev") == EV_AUDIT_SHAPE]
         self.assertEqual((event["small"], event["sec"], event["lines"]), (True, False, 20))
 
-    def test_a_round_that_grows_the_stage_past_the_limit_adds_no_audit(self):
+    def test_its_one_auditor_checks_the_fixes_in_every_round(self):
+        again = WRONG.replace("the total is lost", "the total is still lost")
+        self.plans = {
+            "fix-plan-1": [("task-2", "total", "Answers: audit-arch/A1")],
+            "fix-plan-2": [("task-3", "total", "Answers: audit-arch-2/A1")],
+        }
+        self.to_merge({"audit-arch": [WRONG], "audit-arch-2": [again]})
+        self.assertEqual(self.audits(), ["audit-arch", "audit-arch-2", "audit-arch-3"])
+
+    def test_it_keeps_its_one_auditor_when_the_fixes_pass_the_limit(self):
         self.plans = {"fix-plan-1": [("task-2", "total", "Answers: audit-arch/A1")]}
         add = self.add_task
 
@@ -139,7 +152,7 @@ class LandedTest(AuditStage, unittest.TestCase):
         self.assertEqual(self.rows, before, after)
         self.assertEqual([s for s in after if s.startswith(("audit", "exam", "fix-plan"))], [])
 
-    def test_a_red_final_test_with_fix_tasks_adds_no_audit_after_the_merge(self):
+    def test_fix_tasks_of_a_red_final_test_start_no_audit_after_the_merge(self):
         self.plans = {"fix-plan-test": [[(f"task-{n}", "fix", "Origin: fix-plan\nAnswers: final-test/ALL") for n in range(2, 7)]]}
         self.to_merge({"final-test": ["VERDICT: FAIL"]})
         before = list(self.rows)
@@ -248,12 +261,106 @@ class BlockedMergeTest(FlowStage, unittest.TestCase):
         self.check("pull request")
 
 
+class NewWorkTest(AuditStage, unittest.TestCase):
+    """New planned tasks in the log of a stage that had its audits: they are judged like the work of a new stage, not by the old record."""
+
+    CODE = PLAIN_CODE
+    SKIPPED = False  # the lead skips the audit of the first round
+
+    def plan(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(out):
+            code = cli_plan.main([*args, "--dir", self.d])
+        self.assertEqual(code, 0, out.getvalue())
+
+    def first_round(self):
+        if self.SKIPPED:
+            self.drive({"audit-arch": ["VERDICT: BLOCKED"]})
+            self.go("skip", "--step", "audit-arch")
+        self.to_merge()
+        self.rows = []
+
+    def new_work(self, init=True):
+        """Seven planned tasks and their change of 3000 lines, after a new `stage-init` with INIT. -> the audits they get."""
+        if init:
+            self.plan("stage-init", "--stage", "s", "--goal", "g", "--flags", "no-docs no-index no-retro", "--archive")
+            self.assertEqual(list(Path(self.d, ".work").glob("s-*")), [])  # its cleanup did not run: the folder and the log stay
+        for n in range(2, 9):
+            if init:
+                self.plan("task", "--stage", "s", "--id", str(n), "--title", f"new {n}", "--paths", f"n{n}.py", "--test", "true", "--done", "y")
+            else:
+                self.add_task(f"task-{n}", "new", "")
+        self.commit("new.py", "check_permission(user)\nrun(cmd, shell=True)\n" * 1500)
+        self.to_merge()
+        return self.audits()
+
+    def test_a_small_stage_planned_again(self):
+        self.first_round()
+        self.assertEqual(self.new_work(), ["audit-sec"])
+
+    def test_a_big_stage_without_security_planned_again(self):
+        self.setting(**{SMALL_AUDIT_LINES_KEY: 5})
+        self.first_round()
+        self.assertEqual(self.new_work(), ["audit-sec"])
+
+    def test_tasks_added_without_a_new_plan(self):
+        self.first_round()
+        self.assertEqual(self.new_work(init=False), ["audit-sec"])
+
+    def test_tasks_added_after_the_lead_skipped_the_audit(self):
+        self.SKIPPED = True
+        self.first_round()
+        self.assertEqual(self.new_work(init=False), ["audit-sec"])
+
+    def test_an_audit_the_lead_asks_for_again_comes_with_the_security_audit(self):
+        self.first_round()
+        retried = []
+        more = self.commit
+
+        def commit(name, text):
+            more(name, text)
+            self.go("retry", "--step", "audit-arch")
+            retried.append(name)
+
+        with mock.patch.object(self, "commit", commit):
+            self.assertEqual(self.new_work(), ["audit-arch", "audit-sec"])
+        self.assertEqual(retried, ["new.py"])
+
+    def test_the_new_work_starts_nothing_after_its_merge(self):
+        self.first_round()
+        self.new_work()
+        before = list(self.rows)
+        self.land()
+        self.go("retry", "--step", "final-test")
+        self.drive()
+        self.assertEqual(self.rows, before)
+
+
+class GrowthTest(AuditStage, unittest.TestCase):
+    """A stage that is not small and has no security audit: a fix round that touches security brings it, as in a stage that had it from the start."""
+
+    LIMIT, CODE = 19, PLAIN_CODE
+
+    def test_the_security_audit_starts_with_the_round_that_needs_it(self):
+        self.plans = {"fix-plan-1": [("task-2", "total", "Answers: audit-arch/A1")]}
+        add = self.add_task
+
+        def added(*task):
+            add(*task)
+            self.commit("more.py", RISKY_CODE * 400)
+
+        with mock.patch.object(self, "add_task", added):
+            self.to_merge({"audit-arch": [WRONG]})
+        self.assertEqual(self.audits(), ["audit-arch", "audit-arch-2", "audit-sec"])
+        before = list(self.rows)
+        self.land()
+        self.assertEqual(self.rows, before)
+
+
 class BigLandedTest(AuditStage, unittest.TestCase):
-    LIMIT = 5
+    LIMIT, CODE = 5, PLAIN_CODE
 
     def test_the_branch_that_is_gone_brings_back_no_sec_audit(self):
-        with mock.patch.object(audit_shape, "sec_audit_needed", return_value=False):
-            self.to_merge()
+        self.to_merge()
         before = list(self.rows)
         self.assertEqual(self.audits(), ["audit-arch"])
         self.land()

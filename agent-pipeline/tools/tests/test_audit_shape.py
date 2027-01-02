@@ -1,21 +1,26 @@
-"""What decides the audits of a stage (audit_shape): the tasks and the changed lines of its first round, and the record every later round reads."""
+"""What decides the audits of a stage (audit_shape): its tasks, its changed lines, and the record of them in its log."""
 
 import argparse
 import contextlib
 import io
 import json
+import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pipeline import cli_plan, graph
+from pipeline import audit_shape, cli_plan, gitx, graph
+from pipeline.audit_batch import covers_security
 from pipeline.audit_sec import sec_needed_in
 from pipeline.audit_shape import shape_of
 from pipeline.audit_size import is_audit_document
 from pipeline.configuration import (
     AUDIT_DOCUMENTS_KEY,
     EV_AUDIT_SHAPE,
+    EV_PLANNED,
     INSTRUCTION_FILES_KEY,
     SMALL_AUDIT_LINES_KEY,
     SMALL_BATCH_KEY,
@@ -127,6 +132,11 @@ class SizeTest(ShapeStage):
         for spec in ("...stage/s", "master..."):
             self.assertTrue(sec_needed_in(self.cfg, self.d, spec))
         self.assertFalse(sec_needed_in(self.cfg, self.d, "master...stage/s"))
+
+    def test_what_a_diff_that_git_cannot_show_in_time_says(self):
+        with mock.patch.object(gitx, "run", side_effect=subprocess.TimeoutExpired("git", 1)):
+            self.assertTrue(sec_needed_in(self.cfg, self.d, "master...stage/s"))
+            self.assertFalse(sec_needed_in(self.cfg, self.d, "master...stage/s", unread=False))
 
     def test_a_range_git_cannot_read_is_not_small(self):
         self.change(new=5000)
@@ -248,7 +258,7 @@ class NestedRepoTest(ShapeStage):
         self.assertEqual((got.small, got.why), (False, "sub is a repo without the stage branch"))
 
 
-class FinishPhaseTest(ShapeStage):
+class FeatureStage(ShapeStage):
     """Each phase numbers its tasks from 1; the finish phase judges the tasks of all of them."""
 
     def setUp(self):
@@ -277,6 +287,8 @@ class FinishPhaseTest(ShapeStage):
         self.tasks = graph._final_tasks(tm, parse_tasks(tm))
         return self.shape()
 
+
+class FinishPhaseTest(FeatureStage):
     def test_documents_and_fix_tasks_of_earlier_phases_do_not_count(self):
         got = self.phase("code", "code", "code", "code", "docs", "docs", "docs", "docs", "fix", "fix")
         self.assertEqual((got.tasks, got.doc_tasks, got.small), (4, 4, True))
@@ -287,6 +299,30 @@ class FinishPhaseTest(ShapeStage):
             self.put(f".work/{self.a.stage}/task-{n}.md", "# x\nOrigin: fix-plan\n")
         got = self.phase(*["code"] * 7)
         self.assertEqual((got.tasks, got.small), (7, False))
+
+
+class ReplannedPhaseTest(FeatureStage):
+    """An earlier phase that is planned again after the audits of the finish phase is new work for it, although its tasks have the old numbers."""
+
+    def audited(self):
+        self.assertTrue(self.phase("code", "code").small)
+        self.evs.append({"ev": "dispatch", "task": "audit-arch", "role": "arch-auditor"})
+        self.change(more=700)
+        self.assertTrue(self.final().small)
+
+    def init(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_plan.main(["stage-init", "--stage", "F/phases/01-a", "--goal", "g", "--archive", "--dir", self.d])
+
+    def test_with_the_old_folder_moved_aside(self):
+        self.audited()
+        append_event(f"{self.d}/.work/F/phases/01-a/orch.jsonl", {"ev": "report", "id": "a1", "task": "cleanup", "verdict": "DONE"})
+        os.utime(f"{self.d}/.work/F/phases/01-a/TASKS.md", (1, 1))
+        self.init()
+        self.assertEqual(len(list(Path(self.d, ".work/F/phases").glob("01-a-*"))), 1)
+        self.assertFalse(Path(self.d, ".work/F/phases/01-a/orch.jsonl").exists())  # a stage that never ran has no log
+        got = self.phase("code", "code")
+        self.assertEqual((got.small, got.planned), (False, ("F/phases/01-a#1/task-1", "F/phases/01-a#1/task-2")))
 
 
 class SettingsTest(ShapeStage):
@@ -449,31 +485,237 @@ class DocumentTest(ShapeStage):
 
 
 class RecordTest(ShapeStage):
-    def test_it_is_decided_once_and_survives_the_branch_and_the_task_files(self):
-        self.put("new.txt", "a\n")
+    """What the record in the log holds for, and what makes the next step measure again."""
+
+    PLAIN, RISKY = "a\n", "subprocess.run(cmd, shell=True)\n"
+    FIX = "Origin: fix-plan\n"
+
+    def grow(self, text, name="grown.py"):
+        self.put(name, text)
         self.save()
-        first = self.shape()
-        self.assertEqual((first.small, first.sec), (True, False))
-        append_event(f"{self.d}/.work/s/orch.jsonl", {"ev": "dispatch", "task": "audit-arch", "role": "arch-auditor"})
-        self.evs = read_jsonl(f"{self.d}/.work/s/orch.jsonl")
+
+    def audited(self, *roles):
+        """The stage has its shape and its audits by ROLES ran. -> the shape."""
+        got = self.shape()
+        self.evs += [{"ev": "dispatch", "task": f"audit-{role}", "role": role} for role in roles or ("arch-auditor",)]
+        return got
+
+    def no_branch(self):
         git(self.d, "checkout", "-q", "master")
         git(self.d, "branch", "-D", "stage/s")
-        for _ in range(6):  # a later round has more tasks
+
+    def no_files(self, *ids):
+        for task in self.tasks:
+            if not ids or task["id"] in ids:
+                Path(self.d, ".work/s", f"{task['id']}.md").unlink()
+
+    def big(self):
+        """A stage that is not small and has no security audit, whose arch audit ran."""
+        for _ in range(7):
             self.task("code.txt")
-        self.assertEqual(self.shape(), first)
-        self.evs = read_jsonl(f"{self.d}/.work/s/orch.jsonl")
-        self.assertEqual(self.shape(), first)
-        self.assertEqual([e["ev"] for e in self.evs], [EV_AUDIT_SHAPE, "dispatch"])
+        self.grow(self.PLAIN * 700)
+        got = self.audited()
+        self.assertEqual((got.small, got.sec, got.tasks), (False, False, 8))
+        return got
+
+    def test_it_survives_the_branch_and_the_task_files(self):
+        self.change(new=1)
+        first = self.shape()
+        self.assertEqual((first.small, first.sec, first.planned), (True, False, ("s/task-1",)))
+        append_event(f"{self.d}/.work/s/orch.jsonl", {"ev": "dispatch", "task": "audit-arch", "role": "arch-auditor"})
+        self.no_branch()
+        for _ in range(6):
+            self.task("code.txt", head=self.FIX)
+        for gone in (False, True):
+            with self.subTest(files_gone=gone):
+                if gone:
+                    self.no_files()
+                self.evs = read_jsonl(f"{self.d}/.work/s/orch.jsonl")
+                self.assertEqual(self.shape(), first)
+                self.assertEqual([e["ev"] for e in self.evs], [EV_AUDIT_SHAPE, "dispatch"])
         self.assertNotIn("task", self.evs[0])
+
+    def test_it_holds_before_any_audit_too_when_nothing_can_be_measured(self):
+        self.change(new=1)
+        first = self.shape()
+        for how in (self.no_files, self.no_branch):
+            with self.subTest(how.__name__):
+                how()
+                self.assertEqual((self.shape(), len(self.evs)), (first, 1))
+                self.task("code.txt", head=self.FIX)  # a file is there again, and it is no planned work
+        git(self.d, "checkout", "-q", "-b", "stage/s")  # merged: the branch is there and holds no change any more
+        self.assertEqual((self.shape(), len(self.evs)), (first, 1))
+
+    def test_a_fix_task_whose_file_is_gone_does_not_count_either(self):
+        self.change(new=1)
+        self.assertEqual(self.shape().tasks, 1)
+        for _ in range(6):
+            self.task("code.txt", head=self.FIX)
+        self.no_files("task-3", "task-4")
+        self.change(more=1)
+        self.assertEqual((self.shape().tasks, self.shape().lines), (1, 2))
 
     def test_until_an_audit_starts_it_is_measured_again_and_the_newest_counts(self):
         self.change(new=1)
         self.assertEqual([self.shape().small, self.shape().small, len(self.evs)], [True, True, 1])  # the same answer adds no event
         self.change(more=700)
-        self.assertFalse(self.shape().small)
-        self.evs += [{"ev": "dispatch", "task": "audit-sec", "role": "sec-auditor"}, {**self.evs[0]}]
+        self.assertFalse(self.audited("arch-auditor", "sec-auditor").small)
+        self.change(last=1)
+        self.assertEqual((self.shape().small, self.shape().lines, len(self.evs)), (False, 701, 4))
+
+    def test_fix_rounds_of_a_small_stage_change_nothing(self):
+        self.change(new=1)
+        first = self.audited()
+        for _ in range(6):
+            self.task("code.txt", head=self.FIX)
+        self.grow(self.RISKY * 700)
+        self.assertEqual(self.shape(), first)
+
+    def test_a_new_planned_task_is_measured_with_all_of_the_stage(self):
+        self.change(new=1)
+        self.audited()
+        for _ in range(6):
+            self.task("code.txt")
+        self.grow(self.RISKY * 700)
+        got = self.shape()
+        self.assertEqual((got.small, got.sec, got.tasks, got.lines), (False, True, 7, 701))
+        self.assertEqual((got.planned, self.evs[-1]["planned"]), (tuple(f"s/task-{n}" for n in range(1, 8)),) * 2)
+        self.assertEqual((self.shape(), len(self.evs)), (got, 3))
+
+    def test_without_any_task_file_nothing_is_measured(self):
+        self.change(new=1)
+        first = self.shape()
+        self.no_files()
+        self.change(more=700)
+        self.assertEqual((self.shape(), len(self.evs)), (first, 1))
+
+    def test_a_fix_task_without_its_file_is_no_new_work(self):
+        self.change(new=1)
+        first = self.audited()
+        self.task("code.txt", head=self.FIX)
+        self.task("code.txt", head=self.FIX)
+        self.no_files("task-2")
+        self.grow(self.RISKY * 700)
+        self.assertEqual((self.shape(), len(self.evs)), (first, 2))
+
+    def test_a_small_stage_with_little_new_work_keeps_its_one_audit(self):
+        self.change(new=1)
+        self.audited()
+        self.task("code.txt")
         self.change(more=1)
-        self.assertEqual((self.shape().small, self.shape().lines), (False, 701))
+        self.assertEqual((self.shape().small, self.shape().sec, self.shape().tasks), (True, False, 2))
+
+    def test_new_work_that_touches_security_adds_the_audit_of_a_stage_that_is_not_small(self):
+        self.big()
+        self.task("code.txt")
+        self.grow(self.RISKY, "more.py")
+        got = self.shape()
+        self.assertEqual((got.small, got.sec, got.tasks), (False, True, 9))
+
+    def test_a_new_planned_task_nobody_can_measure_has_a_security_audit(self):
+        self.change(new=1)
+        self.audited()
+        self.task("code.txt")
+        self.no_branch()
+        self.assertEqual((self.shape().small, self.shape().sec), (False, True))
+
+    def test_new_work_takes_no_audit_away(self):
+        self.change(new=1)
+        limit = {SMALL_AUDIT_LINES_KEY: 0}
+        for sec in (True, False):
+            with self.subTest(sec=sec), mock.patch.object(audit_shape, "sec_audit_needed", return_value=sec):
+                self.evs = []
+                self.assertEqual((self.shape(**limit).small, self.shape(**limit).sec), (False, sec))
+                self.evs.append({"ev": "dispatch", "task": "audit-arch", "role": "arch-auditor"})
+                self.task("code.txt")
+                self.assertEqual((self.shape().small, self.shape().sec, self.shape().why), (False, sec, "too many lines"))
+                self.task("code.txt")
+                with mock.patch.object(audit_shape, "sec_audit_needed", return_value=False):
+                    self.assertEqual((self.shape(**limit).small, self.shape(**limit).sec), (False, sec))
+
+    def test_a_later_round_that_touches_security_gets_its_audit_in_a_stage_that_is_not_small(self):
+        first = self.big()
+        self.task("code.txt", head=self.FIX)
+        self.change(more=5)
+        self.assertEqual((self.shape(), len(self.evs)), (first, 2))
+        self.grow(self.RISKY * 800, "more.py")
+        got = self.shape()
+        self.assertEqual((got.small, got.sec, got.tasks, got.planned), (False, True, 8, first.planned))
+        self.assertIn(audit_shape.LATER_SECURITY, got.why)
+        self.assertEqual((self.shape(), len(self.evs)), (got, 3))
+
+    def test_a_diff_that_is_gone_touches_no_security(self):
+        first = self.big()
+        self.no_branch()
+        self.assertEqual((self.shape(), len(self.evs)), (first, 2))
+
+    def nested(self):
+        """-> another repo of the workspace, with a plain line on the stage branch."""
+        self.put(".git/info/exclude", "sub/\n")
+        repo = Path(self.d, "sub")
+        for name in ("master", "stage/s"):
+            if name == "master":
+                repo.mkdir()
+                git(repo, "init", "-q", "-b", name)
+            else:
+                git(repo, "checkout", "-q", "-b", name)
+            Path(repo, "plain.txt").write_text(name, encoding="utf-8")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "-m", "x")
+        return repo
+
+    def test_another_repo_that_git_cannot_read_touches_no_security(self):
+        first, repo = self.big(), self.nested()
+        git(repo, "checkout", "-q", "--orphan", "other")
+        git(repo, "commit", "-q", "-m", "unrelated")
+        git(repo, "branch", "-f", "stage/s", "other")
+        self.assertEqual((self.shape(), len(self.evs)), (first, 2))
+
+    def test_it_holds_when_only_the_branch_of_the_audited_repo_is_gone(self):
+        self.change(new=1)
+        self.nested()
+        first = self.shape()
+        self.assertEqual((first.small, first.lines), (True, 3))
+        self.no_branch()
+        self.assertEqual((self.shape(), len(self.evs)), (first, 1))
+
+    def test_a_later_round_that_changes_instructions_or_another_repo_touches_security(self):
+        first, repo = self.big(), self.nested()
+        self.assertEqual(self.shape(), first)
+        self.put("agents/a.md", "a\n")
+        self.save()
+        self.assertEqual(self.shape(), first)
+        before = list(self.evs)
+        self.assertTrue(self.shape(**{INSTRUCTION_FILES_KEY: ["agents/"]}).sec)
+        self.evs = before
+        Path(repo, "more.py").write_text(self.RISKY, encoding="utf-8")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "x")
+        self.assertTrue(self.shape().sec)
+
+    def test_a_stage_that_is_planned_again_starts_anew(self):
+        self.change(new=1)
+        self.audited()
+        self.evs.append({"ev": EV_PLANNED})
+        self.grow(self.RISKY * 700)
+        got = self.shape()
+        self.assertEqual((got.small, got.sec, got.lines), (False, True, 701))
+
+    def test_planning_a_stage_again_in_place_is_written_to_its_log(self):
+        log = Path(self.d, ".work/s/orch.jsonl")
+        self.put(".work/s/TASKS.md", "# s\n\n## Tasks\n\nGraph: depends\n")
+        for had_log in (False, True):
+            with self.subTest(had_log=had_log), contextlib.redirect_stdout(io.StringIO()):
+                if had_log:
+                    append_event(str(log), {"ev": "dispatch", "task": "audit-arch", "role": "arch-auditor"})
+                cli_plan.main(["stage-init", "--stage", "s", "--goal", "g", "--archive", "--dir", self.d])
+                self.assertEqual([e["ev"] for e in read_jsonl(str(log))] if log.exists() else None, ["dispatch", EV_PLANNED] if had_log else None)
+
+    def test_the_arch_audit_covers_security_unless_a_sec_audit_ran_for_the_same_plan(self):
+        sec = {"ev": "dispatch", "task": "audit-sec", "role": "sec-auditor"}
+        for evs, covers in (([], True), ([sec], False), ([sec, {"ev": EV_PLANNED}], True), ([{"ev": EV_PLANNED}, sec], False)):
+            with self.subTest(evs):
+                self.assertEqual(covers_security("arch-auditor", evs), covers)
 
     def test_an_early_skip_of_the_merge_does_not_fix_the_shape(self):
         self.change(new=1)
@@ -495,7 +737,25 @@ class RecordTest(ShapeStage):
                 self.assertEqual((self.shape().small, self.shape().lines), (True, 1))
                 git(self.d, "reset", "-q", "--hard", "HEAD~1")
 
-    def test_a_log_of_an_older_version_says_it_by_its_audits(self):
+    def test_a_record_that_lists_no_tasks_holds_only_when_one_of_their_files_is_gone(self):
+        self.task("code.txt")
+        self.grow(self.RISKY * 700)
+        by_audits = [{"ev": "dispatch", "task": "audit-arch", "role": "arch-auditor"}]
+        for name, evs in (("no record", by_audits), ("no list", [{"ev": EV_AUDIT_SHAPE, "small": True, "sec": False}, *by_audits])):
+            with self.subTest(name):
+                self.evs = list(evs)
+                self.assertEqual((self.shape().small, self.shape().sec, self.shape().tasks), (False, True, 2))
+                text = Path(self.d, ".work/s/task-1.md").read_text(encoding="utf-8")
+                self.no_files("task-1")
+                self.evs = list(evs)
+                self.assertEqual((self.shape().small, self.shape().sec, self.evs), (True, False, evs))
+                self.put(".work/s/task-1.md", text)
+        self.no_branch()
+        self.evs = list(by_audits)
+        self.assertEqual((self.shape().small, self.evs), (True, by_audits))
+
+    def test_a_log_without_a_record_tells_it_by_its_audits(self):
+        self.no_files()
         for roles, small, sec in ((["arch-auditor"], True, False), (["arch-auditor", "sec-auditor"], False, True)):
             with self.subTest(roles):
                 self.evs = [{"ev": "dispatch", "task": f"audit-{r}", "role": r} for r in roles]

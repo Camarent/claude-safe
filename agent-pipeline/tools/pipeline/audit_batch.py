@@ -1,9 +1,11 @@
 """Small-batch audit: a small stage (audit_shape) gets one combined arch audit, with the sec checklist in its prompt, instead of audit-sec and audit-arch."""
 
 import os
+from collections.abc import Collection
 
-from .configuration import DEFAULT_AGENTS_DIR, ENV_AGENTS_DIR, EV_DISPATCH, SMALL_BATCH_AUDIT_MAX_TASKS, SMALL_BATCH_KEY, TASK_FOLDER_KEY, WORK_DIR
+from .configuration import DEFAULT_AGENTS_DIR, ENV_AGENTS_DIR, EV_DISPATCH, EV_PLANNED, SMALL_BATCH_AUDIT_MAX_TASKS, SMALL_BATCH_KEY, TASK_FOLDER_KEY, WORK_DIR
 from .configuration.status_marks import FINDING_AREA_SECURITY
+from .plan_files import times_replanned
 from .task_text import has_fix_origin
 from .util import read_text
 
@@ -13,8 +15,14 @@ SEC_AGENT = "sec-auditor"
 
 
 def covers_security(role: str, evs: list[dict]) -> bool:
-    """-> True for the sec audit, and for the arch audit of a stage whose log EVS dispatched no sec-auditor (the combined small-batch audit)."""
-    return role == SEC_AGENT or (role == ARCH_AGENT and not any(e.get("ev") == EV_DISPATCH and e.get("role") == SEC_AGENT for e in evs))
+    """-> True for the sec audit, and for the arch audit of a stage whose log EVS dispatched no sec-auditor since it was planned (the combined audit)."""
+    return role == SEC_AGENT or (role == ARCH_AGENT and not any(e.get("ev") == EV_DISPATCH and e.get("role") == SEC_AGENT for e in since_planned(evs)))
+
+
+def since_planned(evs: list[dict]) -> list[dict]:
+    """-> the events of EVS since the stage was planned again in place, all when it was not."""
+    last = max((n for n, e in enumerate(evs) if e.get("ev") == EV_PLANNED), default=-1)
+    return evs[last + 1 :]
 
 
 def batch_max(cfg) -> int:
@@ -28,9 +36,30 @@ def task_folder(a, task: dict) -> str:
     return task.get(TASK_FOLDER_KEY) or os.path.join(a.dir, WORK_DIR, a.stage)
 
 
-def counted_tasks(a, tasks) -> list[dict]:
-    """-> TASKS without the fix-plan ones (task file header `Origin: fix-plan`): a fix round does not make a small stage a big batch."""
-    return [t for t in tasks if not has_fix_origin(read_text(os.path.join(task_folder(a, t), t.get("id", "") + ".md")))]
+def _task_file(a, task: dict) -> str:
+    return os.path.join(task_folder(a, task), task.get("id", "") + ".md")
+
+
+def has_file(a, task: dict) -> bool:
+    return os.path.isfile(_task_file(a, task))
+
+
+def is_fix(a, task: dict) -> bool:
+    """-> True when the file of TASK says that a fix plan wrote it (header `Origin: fix-plan`)."""
+    return has_fix_origin(read_text(_task_file(a, task)))
+
+
+def task_key(a, task: dict) -> str:
+    """-> what names TASK among all plans of its feature: its phase folder, how many finished plans of that were moved aside, and its id."""
+    folder = os.path.abspath(task_folder(a, task))
+    again = times_replanned(folder)
+    return f"{os.path.relpath(folder, os.path.join(os.path.abspath(a.dir), WORK_DIR))}{f'#{again}' if again else ''}/{task.get('id', '')}"
+
+
+def counted_tasks(a, tasks, known: Collection[str] | None = None) -> list[dict]:
+    """-> TASKS without the fix-plan ones: a fix round does not make a small stage a big batch. When the cleanup deleted the file of a task, KNOWN, the keys an
+    earlier count holds, says whether it was one."""
+    return [t for t in tasks if (not is_fix(a, t) if known is None or has_file(a, t) else task_key(a, t) in known)]
 
 
 def combined_clause(flags, ag) -> str:

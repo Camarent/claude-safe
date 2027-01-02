@@ -57,24 +57,24 @@ def sec_audit_needed(a, cfg, audit_dir) -> bool:
     return sec_needed_in(cfg, audit_dir, f"{audit_base(a, cfg)}...{stage_work_branch(a, cfg)}", empty=True)
 
 
-def sec_needed_in(cfg, repo: str, rng: str, empty: bool = False) -> bool:
-    """-> sec_audit_needed for the range RNG of REPO. EMPTY is the answer for a range without a changed file. A range with an
-    open end keeps the audit: git would take HEAD for it."""
+def sec_needed_in(cfg, repo: str, rng: str, empty: bool = False, unread: bool = True) -> bool:
+    """-> sec_audit_needed for the range RNG of REPO. EMPTY is the answer for a range without a changed file, UNREAD the one for
+    a range git cannot read; one with an open end is such a range: git would take HEAD for it."""
     pats = cfg.get("sec_audit_paths")
     if not isinstance(pats, list) or not pats:
         pats = SEC_AUDIT_PATHS
-    if "*" in pats or not all(rng.split("...")):
+    if "*" in pats:
         return True
+    if not all(rng.split("...")):
+        return unread
     try:
         r = gitx.run(repo, "-c", "core.quotepath=off", "diff", "-M", "--name-only", rng)
         files = r.stdout.splitlines()
-        if r.returncode:
-            return True
-        if not files:
-            return empty
+        if r.returncode or not files:
+            return unread if r.returncode else empty
         if any(sec_path_hit(f, pats) for f in files):
             return True
         diff = gitx.run(repo, "-c", "core.quotepath=off", "diff", "-M", "-U0", rng).stdout
-    except subprocess.TimeoutExpired:  # an unreadable diff keeps the audit
-        return True
+    except subprocess.TimeoutExpired:
+        return unread
     return sec_diff_hit(diff)
