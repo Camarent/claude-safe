@@ -5,7 +5,7 @@ import os
 import re
 from pathlib import Path
 
-from . import maincheck
+from . import maincheck, red_allowance
 from .briefs_leads import PATTERN_RE
 from .configuration import (
     AFFECTED_RUN_MAX,
@@ -31,6 +31,7 @@ from .configuration import (
     tool_cmd,
 )
 from .configuration.handoff import GUIDELINES_HEAD, GUIDELINES_POINTER, TASK_TEXT_END, TASK_TEXT_HEAD, TASK_TEXT_NONE
+from .configuration.red_brief import RED_SCOPE_NOTE
 from .configuration.verdicts import DEV, FAIL, PASS, ROLES
 from .guidelines import served, text_of
 from .plan_check_task import lead_verified_lines
@@ -325,4 +326,10 @@ def done_proof_note(task_file) -> str:
 def scope_review_note(a, task_id) -> str:
     """Reviewer brief sentence naming the task's scope-list report in the stage's reports folder (the files changed outside the Predicted paths)."""
     path = os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage, REPORTS_DIR, SCOPE_REPORT_NAME.format(task=task_id))
-    return SCOPE_REVIEW_NOTE.format(path=path)
+    return SCOPE_REVIEW_NOTE.format(path=path) + _red_scope_note(a, task_id)
+
+
+def _red_scope_note(a, task_id) -> str:
+    """Reviewer brief sentence on the fix of a red that was there before the task; "" when the newest rework brief of the task allows none."""
+    found = red_allowance.newest(os.path.join(os.path.abspath(getattr(a, "dir", ".")), WORK_DIR, a.stage), task_id)
+    return RED_SCOPE_NOTE.format(path=found[0]) if found else ""

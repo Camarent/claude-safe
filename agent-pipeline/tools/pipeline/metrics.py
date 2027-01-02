@@ -77,6 +77,7 @@ def _lost_line(c, rec, u) -> None:
         **dict.fromkeys(SUMS, 0),
         "provider": u["failed_provider"],
         "model": u.get("failed_model") or rec["model"],
+        "turns": int(u.get("vibe_failed_turns") or 0),
         "cost_usd": float(u.get("vibe_failed_cost") or 0),
         "seconds": float(u.get("vibe_failure_seconds") or 0),
         "sid": "",

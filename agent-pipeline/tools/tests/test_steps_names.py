@@ -121,7 +121,6 @@ HEAD_NAMES = [
     "review_script",
     "_script_followup",
     "_taskgate_fails",
-    "_taskgates_all",
     "taskgates_script",
     "_test_run",
     "run_test_script",

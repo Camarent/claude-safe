@@ -163,7 +163,7 @@ class VibeRouteTest(StageFiles):
 
     def test_the_hook_of_a_session_names_its_agent(self):
         env = {**session.report_env("tester", self.report), ENV_SCRATCH_DIR: os.path.join(self.root, "scratch")}
-        config = provider_vibe._confine_for(self.root, os.path.join(self.root, "home"), env, ())
+        config = provider_vibe._confine_for(self.root, os.path.join(self.root, "home"), env, (), False, 0)
         hooks = Path(config).with_name(VIBE_HOOKS_NAME).read_text(encoding="utf-8")
         self.assertIn(f"{vibe_confine.AGENT_ARG}tester", hooks)
         self.assertNotIn(OUTPUT_ARG, hooks)

@@ -31,6 +31,12 @@ CHECK_ERROR_REASON = "reviewer FAIL with only a CHECK-ERROR: the harness check d
 
 NO_REPORT_REASON = "no report file written"  # the reason of a run that wrote no report file (the auto retry runs for it)
 
+NO_TURN_REASON = "no model turn ran"  # the reason of a session that ended before the model answered once: nothing was tried (the auto retry runs for it)
+NO_TURN_REPORT = "NOT RUN: no model turn ran in this session ({why})\n"  # the report the driver writes for it; {why}: how the session ended
+NO_TURN_MARK = "NOT RUN:"  # the first words of that report
+NO_REPORT_TEXT = "NO REPORT: this session left work, but no report with a verdict ({why})\n"  # the report the driver writes for that; {why} as above
+NO_REPORT_MARK = "NO REPORT:"  # the first words of that report
+
 WIP_SUBJECT = "wip(dev): {task} session cut with no report, work in progress"  # subject of the WIP commit the driver makes of a dev dispatch that ended with no report (cli_orch_verdicts.wip_commit)
 DOCS_LEFT_SUBJECT = (
     "docs: edits that docs step {step} left uncommitted"  # subject of the commit the driver makes of a docs-writer session's leftover edits (docs_commit.py)
@@ -127,15 +133,6 @@ UNPROVEN_NOTE = (  # the retry prompt of such a report
 )
 
 UNANSWERED_REASON = "reviewer PASS with an earlier finding left open"  # the reason of a review that passes and does not answer a finding its brief listed
-
-UNCLEAR_REASONS = (
-    NO_VERDICT_REASON,
-    NO_REPORT_REASON,
-    STUB_REASON,
-    CHECK_ERROR_REASON,
-    EXAM_UNPROVEN_REASON,
-    UNANSWERED_REASON,
-)  # the dev reasons the auto retry (cli_orch _auto_retry) has already run for
 
 KILLED_RC = "rc=-"  # a claude run ended by a signal (`wave: claude rc=-9`): as unclear as a missing verdict, retried the same way
 MISSING_HARNESS_PHRASES = (  # lowercase whole phrases of a dev ESCALATE reason that name a missing harness or fixture: one Haiku retry, then a plan gap for the lead (triggers.missing_harness_escalate, read by e1.is_missing_harness and steps._after_dev_other); no Sonnet. Only "missing"/"is missing" forms: "no harness changes needed" is not a gap

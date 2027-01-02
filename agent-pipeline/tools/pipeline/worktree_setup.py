@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import time
 
-from . import util, worktree_base, worktree_merge
+from . import timed_run, util, worktree_base, worktree_merge
 from .configuration import EV_SETUP, METRICS_LOG, PROJECT_DEFAULTS, WORK_DIR
 
 
@@ -40,14 +40,36 @@ def copy_mtimes(src, dst) -> None:
             pass
 
 
-def run_setup(a_dir, stage, task, root, cfg, clock=time.monotonic, keep=False) -> None:
-    """Run the project's `setup` commands (pipeline.json; sh -c, cwd = the new worktree) in order. The first failure removes the fresh worktree and raises with its output tail, so no dev starts in a half-ready one (KEEP: a repair of an existing worktree, never removed). Each command logs an `EV_SETUP` metrics line with its exit code and seconds (CLOCK = the time source)."""
+def seed_tree(src, dst, cfg) -> None:
+    """Give the fresh worktree DST of the checkout SRC what git does not hold: the project's prebuilt files and the mtimes that go with them."""
+    seed_build_files(src, dst, cfg.get("seed_build") or [])
+    copy_mtimes(src, dst)
+
+
+def link_shared(repo, root) -> None:
+    """Symlink the LINK entries of the repo into the worktree ROOT and exclude the links from git. After the setup commands, never before: one of them may
+    make the folder itself, and would write through the link."""
+    for name in worktree_base.LINK:
+        src, dst = os.path.join(repo, name), os.path.join(root, name)
+        if os.path.isdir(src) and not os.path.lexists(dst):
+            os.symlink(src, dst)
+        if os.path.islink(dst):
+            worktree_base.exclude_link(root, name)
+
+
+def run_setup(a_dir, stage, task, root, cfg, clock=time.monotonic, keep=False, within=None) -> None:
+    """Run the project's `setup` commands (pipeline.json; sh -c, cwd = the new worktree) in order. The first failure removes the fresh worktree and raises with its output tail, so no dev starts in a half-ready one (KEEP: a repair of an existing worktree, never removed). Each command logs an `EV_SETUP` metrics line with its exit code and seconds (CLOCK = the time source). WITHIN: the seconds all commands of a throwaway worktree have together; nothing they start outlives them (timed_run)."""
     limit = float(cfg.get("worktree_setup_timeout") or PROJECT_DEFAULTS["worktree_setup_timeout"])  # a cfg without the key (older callers) gets the default
     metrics = os.path.join(os.path.abspath(a_dir), WORK_DIR, stage, METRICS_LOG)
+    until = None if within is None else clock() + within
     for cmd in cfg.get("worktree_setup") or []:
         t0, rc = clock(), None
         try:
-            r = subprocess.run(["sh", "-c", cmd], cwd=root, capture_output=True, text=True, timeout=limit, check=False)
+            if until is None:
+                r = subprocess.run(["sh", "-c", cmd], cwd=root, capture_output=True, text=True, timeout=limit, check=False)
+            else:
+                limit = min(limit, max(0.0, until - t0))
+                r = timed_run.run(cmd, root, timeout_s=limit)
             rc = r.returncode
             why = f"exit {r.returncode}: {(r.stdout + r.stderr).strip()[-300:]}" if r.returncode else ""
         except subprocess.TimeoutExpired:

@@ -13,7 +13,7 @@ from pipeline.configuration import ENV_REPORT_FILE, ENV_SCRATCH_DIR, MISTRAL_LAR
 from tests.support.tmpdirs import tracked_mkdtemp
 from tests.support.vibe_home import without_sign_in
 
-ROUTE = {"model": MISTRAL_LARGE, "max_turns": 40, "time_limit": 900}
+ROUTE = {"model": MISTRAL_LARGE, "reasoning": "medium", "max_turns": 40, "time_limit": 900}
 AGENT_TOOLS = ("Read", "Edit", "Bash", "Task")
 NO_VERDICT = "notes, no verdict line\n"
 VERDICT = "VERDICT: DONE\n"

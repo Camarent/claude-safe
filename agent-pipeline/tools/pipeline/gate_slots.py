@@ -12,15 +12,22 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 
 from pipeline.configuration import (
+    GATE_HEAVY_SLOTS_DEFAULT,
+    GATE_HEAVY_SLOTS_KEY,
     GATE_SLOT_DIR,
     GATE_SLOT_HOLDER_FORMAT,
     GATE_SLOT_HOLDER_UNKNOWN,
     GATE_SLOT_POLL_S,
     GATE_SLOT_TIME_FORMAT,
     GATE_SLOT_WAIT_MAX_S,
+    GATE_SLOTS_DEFAULT,
+    GATE_SLOTS_KEY,
     GATE_TEST_WORKERS_MIN,
     OVERLOAD_LOAD_PER_CPU,
 )
+
+# a `Heavy: yes` line in the task brief: its gate runs take a heavy slot first (slots_of)
+HEAVY_YES_RE = re.compile(r"^[ \t]*Heavy[ \t]*:[ \t]*yes\b", re.I | re.M)
 
 
 class WaitIO(NamedTuple):
@@ -176,3 +183,12 @@ def held(
     finally:
         if heavy_fd is not None:
             os.close(heavy_fd)
+
+
+def slots_of(text, cfg) -> Slots:
+    """-> the slots the gate runs of one step take, with one new wait budget for all of them: call it once per step. A task is heavy when its
+    brief has a `Heavy: yes` line; a heavy run takes one of the `gate_heavy_slots` heavy slots first, None when not heavy."""
+    heavy = bool(HEAVY_YES_RE.search(text))
+    slots = cfg.get(GATE_SLOTS_KEY)  # None: not set by the project, so the default is cut to the CPUs; a project count is kept
+    normal = fit_cpus(GATE_SLOTS_DEFAULT, os.cpu_count()) if slots is None else slots
+    return Slots(normal, cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT) if heavy else None)

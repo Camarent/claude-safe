@@ -80,13 +80,20 @@ class SessionRowFields(unittest.TestCase):
 
     def test_a_lost_run_of_the_other_provider_has_a_row_and_its_cost_is_in_the_sum(self):
         """Sessions a90 and a149 of the batch of 2027-01-01: two plans ended at the turn cap of the other provider, 0.69 USD that no sum held."""
-        lost = {"failed_provider": "vibe", "failed_model": "mistral-large", "vibe_failed_cost": 0.357, "vibe_failure_seconds": 90, "vibe_failure_error": "cap"}
+        lost = {
+            "failed_provider": "vibe",
+            "failed_model": "mistral-large",
+            "vibe_failed_cost": 0.357,
+            "vibe_failed_turns": 45,
+            "vibe_failure_seconds": 90,
+            "vibe_failure_error": "cap",
+        }
         kept = self.row(cost=0.3, **lost)
         first = read_jsonl(self.c.metrics)[0]
         self.assertEqual(
             (first["provider"], first["model"], first["cost_usd"], first["seconds"], first["error"]), ("vibe", "mistral-large", 0.357, 90.0, "cap")
         )
-        self.assertIs(first["lost"], True)
+        self.assertEqual((first["lost"], first["turns"]), (True, 45))
         self.assertEqual((kept["cost_usd"], kept["id"], "lost" in kept), (0.3, first["id"], False))  # the newest row of the id is the run that did the work
         self.assertAlmostEqual(self.c.cost, 0.657)
 

@@ -2,7 +2,7 @@
 
 import os
 
-from . import maincheck, plan_fix_check, rebase_fix, stale_base, steps_review, steps_verify
+from . import maincheck, plan_fix_check, rebase_fix, stale_base, steps_red, steps_review, steps_verify
 from .briefs import testrun_on
 from .classify import PLAN, STOP, classify_test_run, env_failure, nothing_selected
 from .configuration import (
@@ -76,7 +76,7 @@ from .steps_review import (
     to_review,
 )
 from .steps_verify import blocked_for_checks
-from .util import append_event, append_jsonl, now, paths, read_text, work_path, write_text
+from .util import append_event, append_jsonl, now, paths, read_text
 from .worktree_repair import repair_mode_changes
 from .worktrees import job_diff
 
@@ -252,7 +252,8 @@ def _after_script(a, task, mine, rid, s, last):
         return followup
     if last["id"] in s.test_ids:  # the test run: BLOCKED -> lead; FAIL -> dev ladder like an ESCALATE; DONE -> the checks before the review
         return _after_test(a, task, mine, rid, s, last)
-    if last["id"] in s.gate_ids:  # the task gates: BLOCKED -> lead; FAIL -> free dev rounds, one Sonnet dev, then the lead; DONE -> quality run / review
+    # the task gates: BLOCKED -> lead; FAIL -> free dev rounds, one Sonnet dev, then the stop; DONE -> quality run / review
+    if last["id"] in s.gate_ids:
         return _after_taskgates(a, task, mine, rid, s, last)
     if last["id"] in s.qual_ids:  # advisory: FAIL -> one dev round with the findings (Haiku, or Sonnet for an owner-Sonnet task); anything else -> review
         return _advisory_step(a, task, mine, rid, last)
@@ -319,12 +320,13 @@ def _test_fail_step(a, task, mine, rid, s, last):
 
 
 def _test_rework(a, task, mine, rid, s, last):
-    """The dev rework of a red test run with its output; the lead after a red Sonnet; the plan fix where Sonnet would meet a Test line that selects nothing."""
-    if s.sonnet_dev and _reworked_a_review(mine):  # the rework of a review broke a test it had green: one free round, then the lead
-        return dispatch_task(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
-    if s.sonnet_dev:  # Sonnet tried already: the lead decides
-        return {"action": "ask_main", "message": f"{task['id']}: Test lines still red after Sonnet; output {last['file']}" + hint(a, task["id"])}
-    d = dispatch_task(a, task, rid, "dev", rework=last["file"], mine=mine)
+    """The dev rework of a red test run with its failures; after a red Sonnet the stop (steps_red.stop); the plan fix where Sonnet would meet a
+    Test line that selects nothing."""
+    if s.sonnet_dev and _reworked_a_review(mine):  # the rework of a review broke a test it had green: one free round
+        return dispatch_task(a, task, rid, "dev", rework=steps_red.rework_file(a, task, mine, rid, last), free=True, mine=mine)
+    if s.sonnet_dev:
+        return steps_red.stop(a, task, mine, last)
+    d = dispatch_task(a, task, rid, "dev", rework=steps_red.rework_file(a, task, mine, rid, last), mine=mine)
     if d["model"] == MODEL_SONNET and nothing_selected(
         read_text(last["file"]), task_paths(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), task["id"])
     ):
@@ -350,13 +352,6 @@ def _taskgate_fails(a, task, mine):
     return [e for e in full if e["ev"] == EV_REPORT and e["id"] in ids and e["verdict"] == FAIL]
 
 
-def _taskgates_all(a, task, rid, fails):
-    """One rework file with the output of every red gate run, for the Sonnet dev."""
-    f = work_path(os.path.join(getattr(a, "dir", "."), WORK_DIR, a.stage), f"taskgates-all-{task['id']}-{rid}.md", create=True)
-    write_text(f, "".join(f"## gate run {i}\n{read_text(e['file'])}\n" for i, e in enumerate(fails, 1)))
-    return f
-
-
 def _after_taskgates(a, task, mine, rid, s, last):
     if last["verdict"] == BLOCKED:
         if (clear := _main_dirt_cleared(a, task, mine, last, taskgates_script(a, task, rid))) is not None:
@@ -368,17 +363,14 @@ def _after_taskgates(a, task, mine, rid, s, last):
 
 
 def _taskgates_fail_step(a, task, mine, rid, s, last):
-    """Red task gates: an environment repair once, free dev rounds, then one Sonnet dev with every red output, then the lead."""
+    """Red task gates: an environment repair once, free dev rounds, then one Sonnet dev, then the stop (steps_red.stop)."""
     if (env := _env_red(a, task, mine, rid, last, GATES_KIND)) is not None:
         return env
-    fails = _taskgate_fails(a, task, mine)
-    if len(fails) <= GATE_FREE_ROUNDS:  # free rounds: no dev try, the dev keeps its model
-        return dispatch_task(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
-    if _reworked_a_review(mine):  # a new fault of a review rework, whatever the model: one free round, a second red goes on below
-        return dispatch_task(a, task, rid, "dev", rework=last["file"], free=True, mine=mine)
-    if s.sonnet_dev:  # red after the Sonnet rework: the lead decides
-        return {"action": "ask_main", "message": f"{task['id']}: task gates still red after Sonnet; output {last['file']}" + hint(a, task["id"])}
-    return dispatch_task(a, task, rid, "dev", rework=_taskgates_all(a, task, rid, fails), mine=mine)
+    # free rounds: no dev try, the dev keeps its model; a new fault of a review rework, whatever the model, gets one too, and a second red goes on
+    free = len(_taskgate_fails(a, task, mine)) <= GATE_FREE_ROUNDS or _reworked_a_review(mine)
+    if s.sonnet_dev and not free:
+        return steps_red.stop(a, task, mine, last)
+    return dispatch_task(a, task, rid, "dev", rework=steps_red.rework_file(a, task, mine, rid, last), free=free, mine=mine)
 
 
 def _after_plan_fix(a, task, rid, last):

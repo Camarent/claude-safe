@@ -29,7 +29,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 from tests.support.vibe_home import without_sign_in
 
 KEY = "sk-test-FAKEKEY-123"
-ROUTE = {"model": MISTRAL_LARGE, "max_turns": 40, "time_limit": 900}
+ROUTE = {"model": MISTRAL_LARGE, "reasoning": "medium", "max_turns": 40, "time_limit": 900}
 AGENT_TOOLS = ("Read", "Edit", "Bash", "Task")
 FAKE_REPLIES = {"stub": "REPORT a182", "noverdict": "done, nothing to report", "report": "REPORT a133", "notes": "REPORT a133", "noreport": "REPORT a133"}
 # the report file each mode writes at the report env path; `noreport` writes none
@@ -274,6 +274,7 @@ class VibeTests(unittest.TestCase):
             return argv[argv.index(flag) + 1]
 
         self.assertEqual(val("--model"), MISTRAL_LARGE)
+        self.assertEqual(val("--thinking"), ROUTE["reasoning"])
         self.assertEqual(val("--max-turns"), "40")
         self.assertNotIn("--max-price", argv)  # turns and time bound a run, never money
         self.assertEqual(val("--time-limit"), "900")
