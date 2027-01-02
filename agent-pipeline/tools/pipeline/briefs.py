@@ -2,6 +2,7 @@
 
 import os
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -67,6 +68,7 @@ from .briefs_notes import (
     PUBLIC_WORDS_NOTE as PUBLIC_WORDS_NOTE,
 )
 from .briefs_notes import (
+    READ_FILES_NOTE,
     REVIEW_PRODUCER_NOTE,
     done_proof_note,
     scope_review_note,
@@ -143,6 +145,7 @@ from .configuration import (
     EV_REPORT,
     GATE_OUTPUT_CHARS,
     HEADLESS_GREP_NOTE,
+    QRUN_WRAPPER,
     REPORTS_DIR,
     REVIEW_DOCS_MAX_TURNS,
     TASKS_FILE,
@@ -163,8 +166,10 @@ from .event_cause import script_ids
 from .file_commands import NO_COMMAND, NOT_RUN_PREFIX, not_run_line
 from .plan_report_claims import dev_report_prose_note, review_report_prose_note
 from .report_preflight import earlier_dev_reports
+from .shellwords import split_commands
 from .steps_history import history
-from .util import TOOLS, only_docs, read_text, swallowed
+from .task_text import field
+from .util import TOOLS, only_docs, read_text, strip_qrun_prefix, swallowed
 from .verdicts import ROLES
 from .worktrees import job_diff, job_info, review_note
 
@@ -290,15 +295,23 @@ def claims_note(a, task, task_file) -> str:
     return claim_map.review_note(read_text(task_file), claim_map.merged(texts)) + fallout.review_note(claim_map.merged(texts[-1:], STILL_USED_KEY))
 
 
+def _test_form(root, text) -> str:
+    """-> the reviewer brief text with the one form its guard takes for a test run of its own (a mutation check), on the first plain Test line of the task
+    TEXT; '' when the task has none or ROOT, the job worktree, is not known."""
+    plain = (strip_qrun_prefix(line) for line in field(text, "Test") if len(split_commands(line)) == 1)
+    first = next(plain, "")
+    return f". A test you run yourself (a mutation check), alone in its call: `cd {shlex.quote(root)} && {QRUN_WRAPPER} -- {first}`" if first and root else ""
+
+
 def _review_base(a, task, change=""):
     """The reviewer brief text on where the result is and what ran. CHANGE: the diff a later round reads in place of the whole one."""
     info = job_info(a, task["id"], create=False)
     if not info:
-        return "git diff vs the stage base = the commit before this stage's first task"
+        return "`git diff -p <base>`, base = the commit before this stage's first task"
     d = job_diff(a, task["id"])
     head = (
-        f"the work is committed on branch `{info['branch']}` (worktrees: {', '.join(info['repos'].values())}); full diff per repo: `git diff "
-        f"{info['base']}...{info['branch']}`; leave the worktrees as they are"
+        f"the work is committed on branch `{info['branch']}` (worktrees: {', '.join(info['repos'].values())}); full diff per repo: `git diff -p "
+        f"{info['base']}...{info['branch']}`; leave the worktrees as they are{_test_form(info.get('root', ''), read_text(_task_file(a, task)))}"
     )
     ran = (
         ". Driver test run: the script already ran the task's Test lines in the worktree after the dev's last DONE and they passed (a task with no Test "
@@ -375,6 +388,7 @@ def _dev_prompt(a, task, rework_file, t, ws) -> str:
         + dev_report_prose_note(read_text(t))
         + handoff.depends_note(ws, a.stage, task["id"], evs)
         + ("" if rework_file else code_map(ws, read_text(t)))  # a rework has commits of its own: the line numbers of the stage's tree are off
+        + READ_FILES_NOTE
         + task_part(t)
         + entry_split.entry_note(ws, a.stage, task["id"], DEV)
         + fix_cover.findings_note(ws, a.stage, task["id"])
@@ -410,7 +424,7 @@ def prompt_for(a, task, role, rework_file, rid) -> str:
     ws = os.path.abspath(getattr(a, "dir", "."))
     t = _task_file(a, task)
     body = _dev_prompt(a, task, rework_file, t, ws) if role == DEV else _review_prompt(a, task, t, ws)
-    return body + tail(a, rid, "|".join(ROLES[role][0]), keys="")
+    return body + tail(a, rid, "|".join(ROLES[role][0]), keys="", own_scripts=True)
 
 
 def plan_fix_prompt(a, task, rid, why, report) -> str:
@@ -422,7 +436,7 @@ def plan_fix_prompt(a, task, rid, why, report) -> str:
         f"and callers actually use, and each Test line runs and selects tests. "
         f"Add each new path the task makes to its Predicted paths; touch no other task, no {TASKS_FILE} row, no code. "
         "If the report shows no plan error, change nothing and reply BLOCKED."
-        + tail(a, rid, "|".join(ROLES["architect"][0][:2]), "a 3-line summary of the change to the task file")
+        + tail(a, rid, "|".join(ROLES["architect"][0][:2]), "a 3-line summary of the change to the task file", own_scripts=True)
     )
 
 

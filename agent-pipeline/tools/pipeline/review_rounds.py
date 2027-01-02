@@ -180,7 +180,7 @@ def change_note(last: Before | None) -> str:
     """-> the reviewer brief text with the change since the last review, cut per repo; "" when the whole diff is to be read."""
     texts = []
     for change in last.changes if last else ():
-        args = ("diff", change.old, change.new)
+        args = ("diff", "-p", change.old, change.new)
         body = change.diff
         cut = f"\n[... cut at {JOB_DIFF_MAX_CHARS} characters]" if len(body) > JOB_DIFF_MAX_CHARS else ""
         texts.append(f"=== repo {change.rel or '.'}: `git -C {change.root} {' '.join(args)}` ===\n{body[:JOB_DIFF_MAX_CHARS]}{cut}")

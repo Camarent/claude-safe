@@ -35,9 +35,14 @@ def record_retro(stage_dir, *, start, end, status, spent=(None, None), **fields)
 
 def ran_on(agent: str, usage: dict | None) -> dict:
     """-> the model and effort of a session of AGENT for its row: the model that answered when USAGE names it, else the one of the agent file, as is the
-    effort: no flag sets either."""
+    effort: no flag sets either. Its session id too, when known: the key to its transcript."""
     file = (agent_types() or {}).get(agent, {})
-    return {"model": (usage or {}).get("model") or file.get("model") or None, "effort": file.get("effort") or None}
+    sid = (usage or {}).get("sid")
+    return {
+        "model": (usage or {}).get("model") or file.get("model") or None,
+        "effort": file.get("effort") or None,
+        **({"sid": sid} if sid else {}),
+    }
 
 
 def _row(stage_dir, ev, start, end, status, spent) -> dict:

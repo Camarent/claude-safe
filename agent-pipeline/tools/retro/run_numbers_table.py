@@ -5,7 +5,7 @@ from typing import Any
 
 from pipeline.configuration.event_causes import EVENT_LATE_KEY
 
-from retro import exam_session_numbers, plan_numbers
+from retro import exam_session_numbers, plan_numbers, refusal_numbers
 
 SEVERITIES = ("wrong", "risky", "nit")  # the counts an audit report carries, blocking ones first
 NOT_RECORDED = "-"
@@ -108,6 +108,7 @@ def cells(n: Numbers) -> dict[str, dict[str, str]]:
         "Examiner sessions": {"all looks": exam_session_numbers.line(n["examiners"])} if n["examiners"] else {},
         "Examiner findings by cause": {cause: str(count) for cause, count in n["examiner_findings"].items()},
         "Sessions": {f"{role}: {label}": text for role, r in n["sessions"].items() for label, text in _session_cells(r).items()},
+        "Refused, failed and cut calls": refusal_numbers.cells(n["calls_without_result"]),
     }
 
 

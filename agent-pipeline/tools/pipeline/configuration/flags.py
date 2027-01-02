@@ -11,6 +11,7 @@ from .serve import SERVE_HOST, SERVE_SUBCOMMANDS, SERVE_WRAPPER
 GUARD_WRAPPERS = frozenset(
     {"cs-cmd-guard", "cs-review-guard", "cs-model-guard"}
 )  # hook wrappers settings.json runs; agents never run them, so BASH_ALLOW leaves them out
+SNIP_PATH = "/usr/local/bin/snip"  # where it is installed
 SNIP_WRAPPER = "snip"  # output-trimming wrapper; `snip run <cmd>` is judged as <cmd> by review_guard.py
 SCRATCH_ENV = "TMPDIR"  # env var naming the agent scratch dir: mkdir/mktemp may write under it (review_guard.py)
 MODE_CHANGE_TO_EXEC = "mode change 100644 => 100755"  # the `git diff --summary` line a dev's exec-bit flip prints (repair_mode_changes)
@@ -46,9 +47,13 @@ QRUN_PIPE_TAIL: tuple[str, ...] = (
     "tail",
     "wc",
 )  # the only command that may end a pipe after qrun (`cs-qrun -- x | tail -5`): it only trims or counts the output (pipeline/qrun_chain.py pipe_tail_ok)
-QRUN_HEAD_WRAPPERS = frozenset(
-    {"env", "nohup", "time", "exec", "command", "nice", "builtin"}
-)  # words dropped before the command head (pipeline/qrun_chain.py strip_prefix); `timeout DURATION` is handled apart
+QRUN_SEQUENCE_READ_ONLY = tuple(w for w in QRUN_CHAIN_READ_ONLY if w != "test")  # those that may follow it behind `;` or a new line: `test` sets the status
+# With git (GIT_PLAIN_READS) the whole list of what may follow a qrun call: none has an option that writes a file, and cmd_guard refuses the options of rg
+# and the sed scripts that run a program or write.
+QRUN_FOLLOWERS = ("ls", "cat", "head", "tail", "wc", "echo", "grep", "rg", "sed")
+QRUN_SHELL_ENDERS = ("exec", "trap")  # shell words that may not stand before a qrun call: they take its output away or change how the shell ends
+QRUN_SHELL_TEXTS = ("eval", "source", ".")  # shell words that may do the same in a text no guard reads: then nothing follows the run behind `;`
+RUN_FOLDER_OPTS = ("-C", "--prefix", "--directory", "--test-dir")  # options with which a build or test tool works in a named folder (pipeline/run_place.py)
 TIMEOUT_VALUE_FLAGS = frozenset({"-k", "--kill-after", "-s", "--signal"})  # `timeout` flags whose value is the next word
 DENIED_CMD_MAX = 600  # chars of each denied command kept in metrics.jsonl `denied`
 PY_INLINE = "python3 -I -c"  # inline python; owner accepts that `python -c` can write anywhere
@@ -57,16 +62,24 @@ SED_PRINT_ALLOW = (
     "sed -n *"  # `sed -n 'A,Bp' file` only: cmd_guard denies every other sed form (-i, -e, -f, w/e/r commands) before it runs; owner decision 2026-11-17
 )
 SED_ADDR = r"(?:\d+(?:~\d+)?|\$|/[^/$`\\*?\[\]{}()|&;<>'\"\n]*/)"  # one sed address: line N, step N~M, last line $, or /regex/ (no shell-expanded or glob or newline characters in the regex: a `$(...)` or backtick would run before sed)
-SED_PRINT_CMD = rf"(?:{SED_ADDR}(?:,{SED_ADDR})?)?p"  # one sed command allowed: print the addressed lines (no address = all lines)
-SED_PRINT_SCRIPT = (
-    rf"{SED_PRINT_CMD}(?:[;\n]{SED_PRINT_CMD})*"  # a sed script: print commands joined by ; or a newline (SED_ADDR has no ; or newline, so the split is exact)
-)
+SED_QUOTED_ADDR = r"(?:\d+(?:~\d+)?|\$|/(?:[^/\\\n]|\\[^\n])*/I?)"  # the same with any regex: only for a command in which the shell expands nothing
+
+
+def _sed_print_script(addr: str) -> str:
+    """-> the pattern of a sed script that only reads: print commands joined by ; or a newline, each with one or two addresses ADDR (the second also as
+    `+N` or `~N`) or none, and each `p` or a block `{...}` that holds only `p` and `d` commands. ADDR takes a whole regex, so a ; inside one joins nothing."""
+    span = rf"(?:{addr}(?:,(?:{addr}|[+~]\d+))? ?)?"
+    return rf"{span}(?:p|{{{span}[pd](?:[;\n]{span}[pd])*}})(?:[;\n]{span}(?:p|{{{span}[pd](?:[;\n]{span}[pd])*}}))*"
+
+
+SED_PRINT_SCRIPT = _sed_print_script(SED_ADDR)  # also safe without quotes
+SED_QUOTED_SCRIPT = _sed_print_script(SED_QUOTED_ADDR)
 BUSY_LOOP_NOOP = frozenset(
     {":", "true", "continue"}
-)  # shell words that do no work: a loop whose body holds only these (and nothing else) spins the CPU; cmd_guard_rules.busy_loop_why denies it
+)  # shell words that do no work: a loop whose body holds only these (and nothing else) spins the CPU; cmd_guard_loops.busy_loop_why denies it
 BUSY_LOOP_WAIT = frozenset(
     {"sleep", "read", "wait"}
-)  # shell words that wait in a loop head (`while sleep 5`, `while read line`, `while wait -n`): a loop whose head runs one does not spin; cmd_guard_rules.busy_loop_why allows it
+)  # shell words that wait in a loop head (`while sleep 5`, `while read line`, `while wait -n`): a loop whose head runs one does not spin; cmd_guard_loops.busy_loop_why allows it
 BASH_ALLOW = (  # `Bash(<pattern>)` entries of the headless allowlist; a compound command needs every part allowed
     f"python3 -I {TOOLS_DIR}/*",
     f"{PY_INLINE} *",
@@ -87,9 +100,9 @@ BASH_ALLOW = (  # `Bash(<pattern>)` entries of the headless allowlist; a compoun
     "ctest *",
     "make *",
     "snip *",
-    "/usr/local/bin/snip *",  # snip = the output-trimming wrapper agents put before commands
+    f"{SNIP_PATH} *",  # snip = the output-trimming wrapper agents put before commands
     '"snip" *',  # harmless: a live `claude -p` test (2026-11-09) shows a quoted head already matches the unquoted pattern, so these two entries fix nothing
-    '"/usr/local/bin/snip" *',
+    f'"{SNIP_PATH}" *',
     *(
         f"{n} *" for n in cs_names() if n not in GUARD_WRAPPERS and n not in (SERVE_WRAPPER, BACKLOG_WRAPPER, REPORT_WRITE_CMD.split()[0])
     ),  # every cs-* wrapper of paths.json except the guard hooks; a new tool needs no edit here

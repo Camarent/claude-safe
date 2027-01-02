@@ -5,7 +5,7 @@ review_guard.py asks it for a Claude session, vibe_confine.py for a Vibe session
 import logging
 import os
 
-from .configuration import HOST_AGENT_PREFIX, report_input_path
+from .configuration import HOST_AGENT_PREFIX, SCRATCH_DIR, SCRATCH_RECORD_SUFFIXES, report_input_path
 from .configuration.entry_flow import EXAM_SCRIPTS_DIR
 from .configuration.verdicts import EXAMINER, MERGER, REPORT_ONLY_AGENTS
 from .feature_entries import entry_of_step
@@ -37,8 +37,20 @@ def _is_proof_script(path: str, report: str) -> bool:
     return any(path.startswith(os.path.join(stage_dir, EXAM_SCRIPTS_DIR, entry) + os.sep) for entry in entries)
 
 
+def _scratch_folder(report: str) -> str:
+    """-> the real path of the stage scratch folder beside the reports folder of REPORT, where the briefs tell a session to keep its own scripts."""
+    return os.path.join(os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(report)))), SCRATCH_DIR)
+
+
+def _is_scratch_file(path: str, report: str) -> bool:
+    """-> True when the real PATH is a file in the stage scratch folder of REPORT and none of the records the pipeline keeps there
+    (SCRATCH_RECORD_SUFFIXES). A link in place of the folder, or in it, leads to another real path."""
+    return path.startswith(_scratch_folder(report) + os.sep) and not path.endswith(SCRATCH_RECORD_SUFFIXES)
+
+
 def deny_reason(path: object, cwd: str, report: str, *agents: object) -> str:
-    """-> "" when PATH is the input file of the session's own REPORT, else why the write is refused. Links and `..` are resolved. A link in place of the
+    """-> "" when PATH is the input file of the session's own REPORT or a file in its stage scratch folder (_is_scratch_file),
+    else why the write is refused. Links and `..` are resolved. A link in place of the
     input file is refused, and so is every path when REPORT is not known. When AGENTS are all the examiner, the proof scripts of the entries of its session
     may be written too."""
     if not report:
@@ -48,8 +60,11 @@ def deny_reason(path: object, cwd: str, report: str, *agents: object) -> str:
     try:
         real = os.path.realpath(os.path.join(cwd, path)) if isinstance(path, str) and path else ""
         examines = {name for agent in agents if (name := plain_name(agent))} == {EXAMINER}
-        if real and (real == own or (examines and _is_proof_script(real, report))):
+        if real and (real == own or _is_scratch_file(real, report) or (examines and _is_proof_script(real, report))):
             return ""
     except (OSError, ValueError):  # a path the system cannot read is not the report
         logger.debug("cannot resolve %r", path)
-    return f"This agent may write only the input of its own report, {source}; {path} is another path. Report a change that is needed, do not make it."
+    return (
+        f"This agent may write only the input of its own report, {source}, and its own scripts in {_scratch_folder(report)}; {path} is another path. "
+        "Report a change that is needed, do not make it."
+    )

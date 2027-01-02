@@ -12,8 +12,9 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from pipeline import claude, fixer_metrics
+from pipeline import claude, fixer_metrics, scratch
 from pipeline import session as session_mod
+from pipeline.briefs_text import BASH_NOTE, OWN_SCRIPT_NOTE
 from pipeline.cli_wave_ask import known_steps, open_asks
 from pipeline.configuration import (
     BATCH_KEY_PREFIX,
@@ -63,6 +64,8 @@ from pipeline.configuration import (
     PASS,
     PHASES_DIR,
     RUN_MODE,
+    SCRATCH_DIR,
+    SCRATCH_PROMPT,
     STAGE_OPT,
     USAGE_TOKEN_KEYS,
     WORK_DIR,
@@ -427,16 +430,20 @@ def _artifact_folder(cwd: str, stage: str) -> str:
 
 
 def run_fixer_in(cwd: str) -> RunFixer:
-    """The fixer runner of the working directory CWD: one session there on the open asks; the agent writes one fix report per ask (see report_path). The prompt names the stage's gate-artifacts folder when it holds files, and appends BRIEF when it is not empty. -> the session usage dict."""
+    """The fixer runner of the working directory CWD: one session there on the open asks; the agent writes one fix report per ask (see report_path). The prompt names the scratchpad of the stage, from which the session may run its own scripts, and the Bash rules, the stage's gate-artifacts folder when it holds files, and appends BRIEF when it is not empty. -> the session usage dict."""
 
     def run(stage: str, asks: list[str], reports: list[str], brief: str = "") -> dict | None:
         prompt = FIXER_PROMPT.format(asks=", ".join(asks), reports=", ".join(reports))
+        stage_dir = os.path.join(cwd, stage_dir_of(stage))
+        prompt += " " + SCRATCH_PROMPT.format(folder=os.path.abspath(os.path.join(stage_dir, SCRATCH_DIR))) + BASH_NOTE
+        if own := scratch.made_scratch(stage_dir, cwd):
+            prompt += OWN_SCRIPT_NOTE.format(folder=own)
         folder = _artifact_folder(cwd, stage)
         if folder:
             prompt += " " + FIXER_ARTIFACT_PROMPT.format(folder=folder)
         if brief:
             prompt += " " + brief
-        return session_mod.session(claude.claude_args(FIXER, None, None, prompt, cwd), cwd, None, env_extra=reports_env(reports))
+        return session_mod.session(claude.claude_args(FIXER, None, None, prompt, cwd, scratch=own), cwd, None, env_extra=reports_env(reports))
 
     return run
 

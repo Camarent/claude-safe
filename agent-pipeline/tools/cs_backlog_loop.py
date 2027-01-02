@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the script dir
-from pipeline import backlog_timer, claude, driver_reexec
+from pipeline import backlog_timer, claude, driver_reexec, scratch
 from pipeline import session as session_mod
 from pipeline.backlog_checks import wave_held
 from pipeline.backlog_file import BacklogError, backlog_store
@@ -35,8 +35,9 @@ from pipeline.backlog_send import http_post, make_sender, read_secrets
 from pipeline.backlog_state import LoopState
 from pipeline.backlog_timer import TimerError, TimerPorts
 from pipeline.backlog_wake import WakeSettings, wake
+from pipeline.briefs_text import scratch_note
 from pipeline.configuration import LAUNCHER_KEY, ORCH_LOG, WORK_DIR, tool_cmd
-from pipeline.configuration.backlog import BACKLOG_WRAPPER
+from pipeline.configuration.backlog import BACKLOG_WRAPPER, ENV_BACKLOG_BATCH
 from pipeline.configuration.backlog_chain import BACKLOG_LOOP_SELF_FILED_LIMIT, BACKLOG_LOOP_SELF_FILED_LIMIT_KEY
 from pipeline.configuration.backlog_loop import (
     BACKLOG_GH_TOKEN_KEY,
@@ -232,8 +233,12 @@ def _command_exit(args: Sequence[str], cwd: Path, env: Mapping[str, str] | None,
 
 
 def _session_usage(prompt: str, cwd: Path, env: Mapping[str, str]) -> dict[str, float]:
-    """Run one headless session of the loop agent with PROMPT in CWD, with ENV added to its environment. -> its usage."""
-    return session_mod.session(claude.claude_args(BACKLOG_LOOP_AGENT, None, None, prompt, cwd), cwd, None, env_extra=dict(env))
+    """Run one headless session of the loop agent with PROMPT in CWD, with ENV added to its environment. It may run its own scripts
+    from the scratch folder of the batch that ENV names. -> its usage."""
+    batch = env.get(ENV_BACKLOG_BATCH, "")
+    own = scratch.made_scratch(str(cwd / WORK_DIR / batch), str(cwd)) if batch else ""
+    args = claude.claude_args(BACKLOG_LOOP_AGENT, None, None, prompt + scratch_note(own), cwd, scratch=own)
+    return session_mod.session(args, cwd, None, env_extra=dict(env))
 
 
 def _install(names: Sequence[str], timer: TimerPorts | None) -> int:

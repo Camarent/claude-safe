@@ -11,8 +11,10 @@ import os
 import re
 import shlex
 import sys
+from dataclasses import replace
 
 from . import report_guard, vibe_side_hooks
+from .command_wrap import limit_why, source_text, started
 from .configuration import (
     AGENT_TOOL_TIMEOUT_S,
     HOOK_MIN_ARGS,
@@ -23,8 +25,9 @@ from .configuration import (
 )
 from .configuration.vibe_guard import SANDBOX_ARG
 from .gate_record import QRUN_NAMES
+from .qrun_chain import is_qrun
 from .shellwords import segments_of, substitution_bodies
-from .vibe_behaviour import behaviour_reason, command_words_reason
+from .vibe_behaviour import behaviour_reason, command_words_reason, python_text_reason
 from .vibe_brace import (
     BRACE_LIST_RE,
     GLOB_CHARS_RE,
@@ -290,20 +293,21 @@ def _redirect_reason(cmd, worktree, scratch, report="") -> str:
     return ""
 
 
-def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
+def _bash_reason(cmd, worktree, scratch, read="", report="", wrapped=False) -> str:
     """'' when the shell command is allowed; else the deny text of the first rule it breaks.
     A shell `-c` string and the body of a `$(...)` or backtick substitution (inside double quotes too)
     are checked as commands of their own. Shell redirects are checked here; every other shell write
     (cp, tee, rm, sed -i, ...) is bounded by outside_workdir in the job config, and a file an interpreter writes
-    is not checked (LIMIT in the config comment)."""
+    is not checked (LIMIT in the config comment). WRAPPED: cs-qrun runs CMD, so the rules of behaviour_reason for WRAPPED hold."""
     segs = segments_of(cmd)
-    why = command_words_reason(cmd) or env_config_reason(cmd, is_git_call(cmd)) or _brace_read_reason(cmd, worktree) or _xargs_brace_reason(cmd, worktree)
+    why = "" if wrapped else command_words_reason(cmd)
+    why = why or env_config_reason(cmd, is_git_call(cmd)) or _brace_read_reason(cmd, worktree) or _xargs_brace_reason(cmd, worktree)
     if why:
         return why
     only_reads = reads_only(cmd, segs)  # a cd into the stage dir or a read dir only when nothing else in CMD can write there
     stage_report = report if only_reads else ""
     read_dirs = (*PIPELINE_READ_DIRS, *([read] if read else [])) if only_reads else ()
-    ctx = GuardContext(worktree, read_dirs, read, report, scratch, stage_report)
+    ctx = GuardContext(worktree, read_dirs, read, report, scratch, stage_report, wrapped)
     read_cwds = segment_cwds(cmd, segs, ctx, keep_pipe=True)  # the dir a read or cd is checked in
     write_cwds = segment_cwds(cmd, segs, ctx)  # the write rules keep the unknown dir after a pipe
     for seg, cwd, write_cwd in zip(segs, read_cwds, write_cwds, strict=True):
@@ -311,7 +315,7 @@ def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
         if why:
             return why
     for body in substitution_bodies(cmd):
-        why = _bash_reason(body, worktree, scratch, read, report)
+        why = _bash_reason(body, worktree, scratch, read, report, wrapped)
         if why:
             return why
     return _redirect_reason(cmd, worktree, scratch, report)
@@ -319,13 +323,13 @@ def _bash_reason(cmd, worktree, scratch, read="", report="") -> str:
 
 def _seg_bash_reason(seg, cwd, write_cwd, ctx: GuardContext) -> str:
     """-> '' when segment SEG is allowed in the directory CWD (WRITE_CWD for the write rules),
-    else the deny text of the first rule it breaks. A shell `-c` body is checked as a command of its own."""
+    else the deny text of the first rule it breaks. A shell `-c` body, the commands of a python text and the command cs-qrun, snip or `uv run` starts are
+    checked as commands of their own."""
     argv = xargs_argv(seg) or argv_of(seg)
     body = shell_c_body(argv)
-    if body is not None:
-        why = _bash_reason(body, ctx.worktree, ctx.scratch, ctx.read, ctx.report)
-        if why:
-            return why
+    why = python_text_reason(argv) if body is None else _bash_reason(body, ctx.worktree, ctx.scratch, ctx.read, ctx.report, ctx.wrapped)
+    if why:
+        return why
     why = (
         cd_reason(argv, cwd, ctx.worktree, ctx.stage_report, ctx.read_dirs)
         or git_reason(argv)
@@ -334,9 +338,12 @@ def _seg_bash_reason(seg, cwd, write_cwd, ctx: GuardContext) -> str:
     if why:
         return why
     why = relative_redirect_reason(seg, write_cwd, ctx.worktree) or relative_write_reason(argv, write_cwd, ctx.worktree)
-    if why:
+    if why or (why := "" if ctx.wrapped else runner_reason(argv)):
         return why
-    return runner_reason(argv)
+    inner = started(argv)
+    if inner is None:
+        return ""
+    return _seg_bash_reason(source_text(seg, inner.words), cwd, write_cwd, replace(ctx, wrapped=ctx.wrapped or is_qrun(" ".join(argv))))
 
 
 def _path_key_reason(tool, args, worktree) -> str:
@@ -353,6 +360,17 @@ def _path_key_reason(tool, args, worktree) -> str:
             f"`{tool}` with `{PATH_KEYS[0]}` set to `{worktree}/file.md`.",
         )
     return ""
+
+
+def _unreadable_reason(cmd) -> str:
+    """-> the deny reason for a bash call whose command CMD is no text or is too big to judge (limit_why), '' for any other."""
+    if not isinstance(cmd, str):
+        return retryable(
+            "bash call has no usable command string; the call is denied. Pass the command as a string.",
+            "`command` set to a string such as `ls DIR`.",
+        )
+    why = limit_why(cmd)
+    return retryable(why, "`ls DIR`, one plain command.") if why else ""
 
 
 def check(data, worktree, scratch, report="", read="", outputs=(), agent="", sandboxed=False) -> str:
@@ -373,11 +391,8 @@ def check(data, worktree, scratch, report="", read="", outputs=(), agent="", san
         return _write_reason(p, worktree, scratch, report, outputs)
     if tool in BASH_TOOLS:
         cmd = args.get("command")
-        if not isinstance(cmd, str):
-            return retryable(
-                "bash call has no usable command string; the call is denied. Pass the command as a string.",
-                "`command` set to a string such as `ls DIR`.",
-            )
+        if why := _unreadable_reason(cmd):
+            return why
         return behaviour_reason(cmd) if sandboxed else _bash_reason(cmd, worktree, scratch, read, report)
     return ""
 
@@ -460,7 +475,7 @@ def hook_main(argv) -> int:
         named = (_report_arg(argv), _read_arg(argv), outputs_arg(argv), _agent_arg(argv), SANDBOX_ARG in argv[4:])
         why = check(data, os.path.abspath(worktree), os.path.abspath(scratch), *named)
         record_call(data, state)
-    except (ValueError, OSError) as err:
+    except (ValueError, OSError, RecursionError) as err:
         why = f"hook input cannot be checked ({err}); the call is denied."
     if why:
         again = refused_before(state, why)

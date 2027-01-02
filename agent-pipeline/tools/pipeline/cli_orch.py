@@ -395,16 +395,17 @@ def cmd_reset(a) -> None:
     )
 
 
-def _refuse_in_job_worktree(cwd: str, cmd: str) -> None:
-    """retry/skip write the main checkout's orch log: refuse from inside a job worktree dir (<main>/<CLEANUP_WT_DIR>/...)."""
-    parts = os.path.abspath(cwd).split(os.sep)
+def _refuse_in_job_worktree(folder: str, cmd: str) -> None:
+    """retry/skip write the main checkout's orch log: refuse when FOLDER, the workspace of the call (--dir, by default the current folder), is a job
+    worktree dir (<main>/<CLEANUP_WT_DIR>/...)."""
+    parts = os.path.abspath(folder).split(os.sep)
     if cmd not in ("retry", "skip") or CLEANUP_WT_DIR not in parts:
         return
     at = len(parts) - 1 - parts[::-1].index(CLEANUP_WT_DIR)  # the last worktree-dir component
     if len(parts) - at - 1 < JOB_DIR_MIN_PARTS:  # a job dir is <wt>/<stage>/<task>: a main checkout that lives under a `.wt` dir is not one
         return
     main_checkout = os.sep.join(parts[:at]) or os.sep
-    sys.exit(f"orch {cmd}: cwd is a job worktree; run it from the main checkout {main_checkout} instead")
+    sys.exit(f"orch {cmd}: {os.path.abspath(folder)} is a job worktree; run it again with --dir {main_checkout}")
 
 
 def main(argv=None) -> dict | None:
@@ -482,6 +483,6 @@ def main(argv=None) -> dict | None:
                     "--verify", action="store_true", help="run the task's Test lines and Done gates on the job commit; record DONE if green, start no dev"
                 )
     a = ap.parse_args(argv)
-    _refuse_in_job_worktree(os.getcwd(), a.cmd)
+    _refuse_in_job_worktree(a.dir, a.cmd)
     lead_context.check()
     return a.fn(a)  # cmd_next returns its decision as a value: an in-process caller reads it, not stdout

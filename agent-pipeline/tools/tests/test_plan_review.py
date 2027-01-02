@@ -2,6 +2,7 @@
 
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -230,9 +231,18 @@ class RunReviewTest(unittest.TestCase):
 
 class BuildPromptTest(unittest.TestCase):
     def test_names_request_plan_tasks_and_report(self):
-        text = pr.build_prompt(pr.KIND_PHASE, "feat", ".work/feat/review-phase.md")
-        for name in (".work/feat/request.md", ".work/feat/Plan.md", ".work/feat/TASKS.md", ".work/feat/review-phase.md"):
-            self.assertIn(name, text)
+        names = ("request.md", "Plan.md", "TASKS.md")
+        with tempfile.TemporaryDirectory() as root:
+            folder = os.path.join(root, ".work", "feat")
+            os.makedirs(folder)
+            for name in names:
+                with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                    f.write("x\n")
+            text = pr.build_prompt(pr.KIND_PHASE, "feat", ".work/feat/review-phase.md", root=root)
+            os.remove(os.path.join(folder, "Plan.md"))
+            self.assertNotIn("Plan.md,", pr.build_prompt(pr.KIND_TASK, "feat", "r.md", root=root))  # a small job has no Plan.md
+        for name in (*names, "review-phase.md"):
+            self.assertIn(f".work/feat/{name}", text)
         self.assertIn("`cs-report write --report .work/feat/review-phase.md`", text)
         self.assertIn(report_input_path(".work/feat/review-phase.md"), text)
 

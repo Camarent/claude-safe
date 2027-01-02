@@ -3,6 +3,7 @@
 import re
 import shlex
 import string
+from typing import NamedTuple
 
 ALWAYS = ("\\|\\|", "&&", ";")  # separators every caller splits at
 PIPE = "\\|"
@@ -51,33 +52,86 @@ def starts_command(cmd, names) -> bool:
     return False
 
 
-HEREDOC_OPEN = re.compile(r"(<<-?\s*['\"]?(\w+)['\"]?)([^\n]*)\n")
+HEREDOC_OPEN = re.compile(r"<<(-?)[ \t]*(['\"]?)([\w.-]+)\2(?=[\s;&|()<>]|$)")  # the opener with its whole end word, a quoted word too
+HERE_STRING = "<<<"
+
+
+class Opener(NamedTuple):
+    """One heredoc opener: its PLACE, its end WORD, what may LEAD the end word on its line and the count of open bodies (DEPTH)."""
+
+    place: int
+    word: str
+    lead: str
+    depth: int
 
 
 def strip_heredocs(cmd, keep_opener=True) -> str:
-    """Drop heredoc bodies and the terminator line: `<<WORD` (also `<<-`, quoted WORD) up to the first line that is WORD. An unterminated one stays. KEEP_OPENER False drops the whole heredoc (opener line rest included) for a space."""
-    out: list[str] = []
-    pos = at = 0
-    dead = set()  # words with no terminator line: none after this point has one either
-    while True:
-        m = HEREDOC_OPEN.search(cmd, at)
-        if not m:
-            return "".join(out) + cmd[pos:]
-        at = m.start() + 1
-        end = -1 if m.group(2) in dead else heredoc_end(cmd, m.end(), m.group(2))
-        if end < 0:
-            dead.add(m.group(2))
+    """Drop heredoc bodies and their terminator lines: `<<WORD` (also `<<-`, quoted WORD) up to the first line that is WORD and nothing else. Only an opener
+    the shell reads as one counts, so a `<<WORD` in quotes, in a comment, behind a backslash or in `$((...))` leaves the lines after it in place. An
+    unterminated heredoc stays, and so does every one in a text whose quotes do not close. KEEP_OPENER False drops the whole heredoc (opener line rest
+    included) for a space."""
+    out, pos = [], 0
+    for opener, line_end, end in _heredocs(cmd) if "<<" in cmd else ():
+        out.append(cmd[pos:line_end] if keep_opener else cmd[pos:opener] + " ")
+        pos = end
+    return "".join(out) + cmd[pos:]
+
+
+def _heredocs(cmd) -> list[tuple[int, int, int]]:
+    """-> (place of the first opener, end of its line, end of the last terminator line) for each line of CMD that opens heredocs."""
+    found: list[tuple[int, int, int]] = []
+    opened: list[Opener] = []  # those on the line that is read
+    dead: set[str] = set()  # words with no terminator line: none after this point has one either
+    stack: list[tuple[str | None, str]] = []
+    quote, i = None, 0
+    while i < len(cmd):
+        plain = quote is None
+        if plain and cmd[i] == "\n" and opened:
+            end = _bodies_end(cmd, i + 1, opened, len(stack), dead)
+            if end >= 0:
+                found.append((opened[0].place, i, end))
+            opened, i = [], max(end, i)
             continue
-        out.append(cmd[pos : m.start()] + (m.group(1) + m.group(3) if keep_opener else " "))
-        pos = at = end
+        j, quote = _heredoc_step(cmd, i, quote, stack, opened)
+        if "\n" in cmd[i:j] and not (plain and cmd[i] == "\n"):  # the line goes on in a quote or behind a backslash: where the body starts is not clear
+            opened = []
+        i = j
+    return [] if quote or any(closer == "]]" for _, closer in stack) else found
 
 
-def heredoc_end(cmd, start, word) -> int:
-    """-> index just after the first line from `start` that is `word` (blanks around it allowed), or -1."""
+def _heredoc_step(cmd, i, quote, stack, opened: list[Opener]) -> tuple[int, str | None]:
+    """-> (next index, next quote state) for the step at I of CMD (see _step); a heredoc opener there goes to OPENED, and a `<<<` is passed whole."""
+    if quote is None:
+        if cmd.startswith(HERE_STRING, i):
+            return i + len(HERE_STRING), None
+        here = HEREDOC_OPEN.match(cmd, i)
+        if here:
+            opened.append(Opener(i, here.group(3), "\t" if here.group(1) else "", len(stack)))
+    return _step(cmd, i, quote, stack)[:2]
+
+
+def _bodies_end(cmd, start, opened, depth, dead: set[str]) -> int:
+    """-> the index just after the terminator line of the last of the heredocs OPENED, whose bodies follow each other from START; -1 when one has no terminator
+    (its word goes to DEAD) or was opened in a `$(...)` or `((...))` that is closed by now (DEPTH: the count of open bodies)."""
+    end = start - 1
+    for _, word, lead, level in opened:
+        if level != depth or lead + word in dead:
+            return -1
+        end = heredoc_end(cmd, end + 1, word, lead)
+        if end < 0:
+            dead.add(lead + word)
+            return -1
+    return end
+
+
+def heredoc_end(cmd, start, word, lead=None) -> int:
+    """-> index just after the first line from `start` that is `word`, or -1. LEAD: the characters that may stand before the word, as the shell takes it
+    (a tab behind `<<-`, else none); None allows blanks around it."""
     while start <= len(cmd):
         eol = cmd.find("\n", start)
         stop = len(cmd) if eol < 0 else eol
-        if cmd[start:stop].strip(" \t") == word:
+        line = cmd[start:stop]
+        if (line.strip(" \t") if lead is None else line.lstrip(lead) if lead else line) == word:
             return stop
         if eol < 0:
             return -1
@@ -188,9 +242,9 @@ def _escaped(cmd, i) -> bool:
 
 def _comment_start(cmd, i, stack: list[tuple[str | None, str]]) -> bool:
     """-> True when the `#` at I of CMD, outside quotes, starts a comment: it opens a word, so the character before it is a word break (space, tab, newline, `;`, `&`, `|`, `(`) that is not escaped, and no `${` or `[[` body is open (a `#` inside one is a word character)."""
-    if any(closer in ("}", "]]") for _, closer in stack):
+    if cmd[i] != "#" or any(closer in ("}", "]]") for _, closer in stack):
         return False
-    return cmd[i] == "#" and (i == 0 or (cmd[i - 1] in COMMENT_WORD_BREAK and not _escaped(cmd, i - 1)))
+    return i == 0 or (cmd[i - 1] in COMMENT_WORD_BREAK and not _escaped(cmd, i - 1))
 
 
 def _step(cmd, i, quote, stack: list[tuple[str | None, str]]) -> tuple[int, str | None, tuple[int, int] | None, bool]:
@@ -296,6 +350,21 @@ def quote_masked(cmd) -> str:
         quote = next_quote
         i = j
     return "".join(out)
+
+
+WORD_RE = re.compile(r"""(?:\\.|'[^']*'|"(?:\\.|[^"\\])*"|[^\s\\'"])+""", re.S)  # one shell word, its quotes and escapes kept
+NULL_REDIRECT_RE = re.compile(r"(?<=\s)\d?>\s*/dev/null(?=\s|$)|(?<=\s)2>&1(?=\s|$)")  # a redirect that writes no file
+VARIABLE_RE = re.compile(r"\$[\w{(@*#?!-]")  # what the shell replaces outside single quotes
+
+
+def plain_words(cmd) -> list[str] | None:
+    """-> the words of CMD with their quotes, read as the shell reads them: an escaped quote inside double quotes ends nothing. None when CMD is more than
+    one command with literal arguments: a quote is left open, or it holds a variable, a substitution, a group, or a redirect other than to /dev/null."""
+    text = NULL_REDIRECT_RE.sub(" ", cmd)
+    literal = re.sub(r"\\.|'[^']*'", "_", text)
+    if quote_undecided(text) or any(c in unquoted_text(text) for c in "<>()`;&|\n") or VARIABLE_RE.search(literal):
+        return None
+    return WORD_RE.findall(cmd)
 
 
 CONTINUATION_RE = re.compile(r"\\\n")

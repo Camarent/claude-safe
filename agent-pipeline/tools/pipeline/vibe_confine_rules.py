@@ -26,6 +26,7 @@ class GuardContext:
     report: str
     scratch: str
     stage_report: str
+    wrapped: bool = False
 
 
 RECURSIVE_GREPS = ("grep", "egrep", "fgrep", "zgrep", "rgrep")

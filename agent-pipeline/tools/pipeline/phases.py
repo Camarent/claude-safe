@@ -320,11 +320,12 @@ def _docs_step(a, cfg):
         f"then in PROGRESS.md, then the `## Docs` section "
         "of the project CLAUDE.md in the workspace root (it names the repo and its docs/ folder; find the repo there, do not search the tree); "
         "`docs: skip` -> nothing to do, VERDICT: DONE; no `docs:` line and the CLAUDE.md names no docs folder -> VERDICT: DONE with a one-line note, "
-        f"write nothing.{_docs_links_note(a)} Changed files: git diff of the stage on `{stage_work_branch(a, cfg)}`; collect the DOCS-STALE lines of "
+        f"write nothing.{_docs_links_note(a)} Changed files: `git diff --stat` of the stage on `{stage_work_branch(a, cfg)}`, `git diff -p` "
+        "for the lines; collect the DOCS-STALE lines of "
         f".work/{stage}/{REPORTS_DIR}/. When the docs are done, commit them on `{stage_work_branch(a, cfg)}` (TZ=UTC, `-F msgfile`)."
         f" The release branch for the BASE-RED rule of your agent file is `{rel}`."
         f" Before VERDICT: DONE run `{tool_cmd('ops_steps.py')} public-words --dir {shlex.quote(os.path.abspath(a.dir))}` and fix every file:line it "
-        "prints (a clean run prints nothing to fix)." + tail(a, "{rid}", allowed(DONE, BLOCKED)),
+        "prints (a clean run prints nothing to fix)." + tail(a, "{rid}", allowed(DONE, BLOCKED), own_scripts=True),
         {DONE},
     )
 

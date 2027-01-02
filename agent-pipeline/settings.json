@@ -62,7 +62,8 @@
         "hooks": [
           {
             "command": "command -v cs-cmd-guard >/dev/null 2>&1 && exec cs-cmd-guard || { echo \"cs-cmd-guard not on PATH: install the guard wrappers and put them on PATH\" >&2; exit 2; }",
-            "type": "command"
+            "type": "command",
+            "onFailure": "block"
           }
         ],
         "matcher": "Bash"
@@ -71,7 +72,8 @@
         "hooks": [
           {
             "command": "command -v cs-review-guard >/dev/null 2>&1 && exec cs-review-guard || { echo \"cs-review-guard not on PATH: install the guard wrappers and put them on PATH\" >&2; exit 2; }",
-            "type": "command"
+            "type": "command",
+            "onFailure": "block"
           }
         ],
         "matcher": "Edit|Write|NotebookEdit|Bash"
@@ -80,7 +82,8 @@
         "hooks": [
           {
             "command": "command -v cs-write-guard >/dev/null 2>&1 || { echo \"cs-write-guard not on PATH: install the guard wrappers and put them on PATH\" >&2; exit 0; }; exec cs-write-guard",
-            "type": "command"
+            "type": "command",
+            "onFailure": "block"
           }
         ],
         "matcher": "Write|Edit|MultiEdit|NotebookEdit"
@@ -89,7 +92,8 @@
         "hooks": [
           {
             "command": "command -v cs-model-guard >/dev/null 2>&1 && exec cs-model-guard || { echo \"cs-model-guard not on PATH: install the guard wrappers and put them on PATH\" >&2; exit 2; }",
-            "type": "command"
+            "type": "command",
+            "onFailure": "block"
           }
         ],
         "matcher": "Agent"

@@ -51,7 +51,42 @@ BACKLOG_READERS = (
     "tail",
     "wc",
 )  # commands whose arguments may name a backlog.md tool: cmd_guard reads the names as data (`sed` and `find` only without their run forms: BACKLOG_FIND_RUN, sed -n print scripts)
+# commands that check or format the python files they name and run none of them: program -> the subcommands that do so, () = the program has none. Only the
+# rules on the loop and on servectl read this; cs-backlog's own rule keeps BACKLOG_READERS.
+# Each has the list of the options it may have: none that loads a module (`lizard -E`), writes another file (`-o`) or names a folder.
+SOURCE_TOOLS = {
+    "lizard": (
+        (),
+        ("-l", "--languages", "-C", "--CCN", "-L", "--length", "-a", "--arguments", "-T", "--Threshold", "-w", "--warnings_only", "-m", "--modified"),
+    ),
+    "ruff": (
+        ("check", "format"),
+        (
+            "--check",
+            "--diff",
+            "--fix",
+            "--unsafe-fixes",
+            "--select",
+            "--extend-select",
+            "--ignore",
+            "--line-length",
+            "--output-format",
+            "--statistics",
+            "--no-cache",
+            "--preview",
+            "-q",
+            "--quiet",
+        ),
+    ),
+    "scripts/dev.sh": (("ccn", "fix", "fmt"), ()),
+}
+SOURCE_SCRIPTS = ("pipeline/affected.py",)  # our scripts, by their path in the tools folder, that read the python files they name
+SOURCE_RUNNERS = {"uv": ("run", ("--frozen", "--no-sync", "--locked", "-q", "--quiet"))}  # runner -> its subcommand and the options that change no program
 BACKLOG_GIT_READERS = ("add", "blame", "checkout", "commit", "diff", "grep", "log", "restore", "show", "status")  # the git subcommands read the same way
+GIT_PLAIN_READS = {  # the git subcommands that only read -> the options one call may have, () = any: what may follow a test run (cmd_guard_run)
+    **dict.fromkeys(("diff", "grep", "log", "ls-files", "rev-parse", "show", "status"), ()),
+    "branch": ("--show-current",),  # no other option: every other form may make, move or delete a branch
+}
 BACKLOG_GIT_DIR_OPT = "-C"  # a git global option that takes a path before the subcommand: cmd_guard skips it and the path
 BACKLOG_GIT_FLAG_OPTS = ("--no-pager",)  # git global options with no value before the subcommand: cmd_guard skips them (`-c` is not one: it runs config values)
 BACKLOG_FIND_RUN = (
@@ -66,11 +101,11 @@ BACKLOG_FIND_RUN = (
     "-fprintf",
 )  # find options that run a command per file or write a file: a find that holds one is no reader
 BACKLOG_RUN_OPTS = {
-    "rg": ("--pre",),
+    "rg": ("--pre", "--hostname-bin"),
     "mypy": ("--python-e",),
     "git grep": ("--op",),
     "ruff": ("--fix", "--unsafe-fixes", "--add-noqa", "--add-ignore"),
-}  # long option prefixes that make a reader run a program or rewrite files: rg --pre COMMAND, mypy's unique abbreviations of --python-executable, git grep's abbreviations of --open-files-in-pager, ruff --fix, --add-noqa and --add-ignore
+}  # long option prefixes that make a reader run a program or rewrite files: rg --pre COMMAND and --hostname-bin COMMAND, mypy's unique abbreviations of --python-executable, git grep's abbreviations of --open-files-in-pager, ruff --fix, --add-noqa and --add-ignore
 BACKLOG_RUN_SUBS = {"ruff": ("format",)}  # subcommands that make a reader rewrite files: `ruff format` (cmd_guard denies it, `ruff check` stays a reader)
 BACKLOG_RUN_SHORT = {
     "git grep": "O",

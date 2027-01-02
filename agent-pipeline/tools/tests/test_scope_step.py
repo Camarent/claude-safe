@@ -90,9 +90,12 @@ class ScopeStepOrder(unittest.TestCase):
         self.write_brief()
         mine = self.run_script(self.dev_done(), PREFLIGHT_WHY)
         mine = self.run_script(mine, SCOPE_WHY)
-        r = self.step(mine)
-        self.assertIn(SCOPE_REPORT_NAME.format(task=TID), r["prompt"])
-        self.assertIn(os.path.join(self.d, WORK_DIR, "s", REPORTS_DIR), r["prompt"])
+        path = os.path.join(self.d, WORK_DIR, "s", REPORTS_DIR, SCOPE_REPORT_NAME.format(task=TID))
+        self.assertNotIn(path, self.step(mine)["prompt"])  # a file that is not there is not named
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("# scope\n")
+        self.assertIn(path, self.step(mine)["prompt"])
 
 
 if __name__ == "__main__":

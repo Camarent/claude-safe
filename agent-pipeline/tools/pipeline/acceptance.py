@@ -14,7 +14,7 @@ from collections.abc import Callable
 
 from . import acceptance_skips, gitx, pr_body, retry_note, worktree, worktree_base, worktree_setup
 from .acceptance_rows import count_row_items
-from .briefs_text import report_ask
+from .briefs_text import BASH_NOTE, report_ask
 from .configuration import (
     ACCEPTANCE_CMD_TAG,
     ACCEPTANCE_EYES_TAG,
@@ -100,7 +100,7 @@ def manual_review_brief(manual, branch, base, missing=None, note="", body_file="
         else ""
     )
     return (
-        f"{retry}Check each manual item below against the code. Read the diff: `git diff {base}...{branch}`. "
+        f"{retry}Check each manual item below against the code. Read the diff: `git diff -p {base}...{branch}`. "
         "You cannot run the app: judge from the code, with file:line evidence.\n"
         f'Your answers are the key "{MARK_MANUAL}" of your report: one {{"item": <number>, "answer": "{"|".join(MANUAL_ANSWERS)}", "evidence": "<file:line and what it shows>"}} '
         "per item. "
@@ -142,7 +142,9 @@ def claude_reviewer(workspace, stage) -> Callable[[str], dict[int, str]]:
         write_text(path, "")
         ask = report_ask("your report", DONE, os.path.abspath(path), keys="DONE says that you answered; the answers say what holds. ")
         env = session_mod.report_env("", path, ACCEPTANCE_STEP)  # no agent kind: DONE is no word of a reviewer who judges a diff
-        session_mod.session(claude.claude_args(ACCEPTANCE_REVIEW_AGENT, None, None, f"{brief}{ask}", workspace), workspace, None, env_extra=env)
+        session_mod.session(
+            claude.claude_args(ACCEPTANCE_REVIEW_AGENT, None, None, f"{brief}{BASH_NOTE.strip()}\n{ask}", workspace), workspace, None, env_extra=env
+        )
         return manual_answers(read_text(path))
 
     return reviewer

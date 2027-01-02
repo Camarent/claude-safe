@@ -4,7 +4,7 @@ Regex: any regex in the diff is unsafe; FAIL an edit regex that is not anchored,
 
 - Tests must not use fixed-depth `../../../` paths to files outside their repo, nor absolute paths to real user data.
 
-- Lint suppression: when the diff adds a lint, clippy or type suppression (`git diff <base>..HEAD | grep '^+'`), each one without a reason line is a FAIL finding, unless the brief allows it.
+- Lint suppression: when the diff adds a lint, clippy or type suppression (`git diff -p <base>..HEAD`, its `+` lines), each one without a reason line is a FAIL finding, unless the brief allows it.
 
 - Test run: run every test/build/check command as `cs-qrun -- <command>` (one OK line, or only failing pieces; full log at the printed path). Never `| tail`/`| head` on tests; exit 3 = skipped or empty = not green. A SKIPPED or exit 3 on a Test line is a failure, never DONE: FAIL the review.
 

@@ -96,7 +96,7 @@ class CmdGuardTest(unittest.TestCase):
 
     def test_cs_qrun_pipe_denied_like_python_form(self):
         for head in ("cs-qrun", "/root/.claude/bin/cs-qrun"):
-            for tail in (" | tail -5", " && echo ok", "; echo done", " || true"):
+            for tail in (" | tail -5", " && echo ok", "; echo done", " || true", " | grep ok"):
                 self.assertEqual("pipe" in cmd_guard.verdict(f"{head} -- pytest{tail}"), "pipe" in cmd_guard.verdict(f"{Q} pytest{tail}"), (head, tail))
         self.assertIn("pipe", cmd_guard.verdict("cs-qrun -- pytest | grep ok"))
         self.assertIn("pipe", cmd_guard.verdict("bash -c 'cs-qrun -- x | grep ok'"))
@@ -135,22 +135,15 @@ class CmdGuardTest(unittest.TestCase):
         self.assertIn("pipe", cmd_guard.verdict(f"{Q} node --test x.js | grep ok"))
         self.assertIn("pipe", cmd_guard.verdict(f"{Q} pytest || true"))
 
-    def test_denies_chain_after_qrun(self):
-        self.assertIn("pipe", cmd_guard.verdict(f"{Q} pytest; echo done"))
-        self.assertIn("pipe", cmd_guard.verdict(f"{Q} pytest && git status"))
-
     def test_read_only_command_may_follow_qrun_with_and(self):
         self.assertEqual(cmd_guard.verdict(f"{Q} x && ls d"), "")
         self.assertEqual(cmd_guard.verdict(f"{Q} x && echo ok && wc -l f"), "")
         self.assertEqual(cmd_guard.verdict(f"cd d && {Q} x"), "")
 
     def test_read_only_chain_still_denies_other_operators(self):
-        self.assertIn("pipe", cmd_guard.verdict(f"{Q} x ; ls"))
         self.assertIn("pipe", cmd_guard.verdict(f"{Q} x | grep ok"))
         self.assertIn("pipe", cmd_guard.verdict(f"{Q} x || true"))
         self.assertIn("pipe", cmd_guard.verdict(f"{Q} x && ls d | wc"))
-        self.assertIn("pipe", cmd_guard.verdict(f"{Q} x && git status"))
-        self.assertIn("pipe", cmd_guard.verdict(f"{Q} x && ls d; git status"))
 
     def test_denies_redirect_or_substitution_in_read_only_tail(self):
         for tail in ("echo y > file", "cat a > b", "ls $(rm -rf d)", "ls `cmd`", "ls <(cmd)", "cat <f", "echo y >> f", 'ls "$(rm -rf d)"'):
@@ -171,10 +164,9 @@ class CmdGuardTest(unittest.TestCase):
         self.assertEqual(cmd_guard.verdict(f"{Q} x\n"), "")
 
     def test_qrun_message_names_the_rule(self):
-        why = cmd_guard.verdict(f"{Q} x ; ls")
+        why = cmd_guard.verdict(f"{Q} x || ls")
         self.assertIn("one qrun per Bash call", why)
-        self.assertIn("`&&` is allowed only before another qrun call or a read-only command", why)
-        self.assertIn("(ls, echo, wc, cat, head, tail, test)", why)
+        self.assertIn("no pipe except one last pipe into head, tail, wc", why)
 
     def test_cd_git_denial_names_git_c_form(self):
         why = cmd_guard.verdict("cd /wt/x && git status --short")
@@ -184,16 +176,16 @@ class CmdGuardTest(unittest.TestCase):
         self.assertIn("`git -C /wt/x <args>`", cmd_guard.verdict("cd /wt/x && git"))
 
     def test_cd_qrun_denial_names_own_call(self):
-        why = cmd_guard.verdict(f"cd /wt/x && {Q} x ; ls")
+        why = cmd_guard.verdict(f"cd /wt/x && {Q} x || ls")
         self.assertIn("run the qrun call as its own Bash call from `/wt/x`", why)
-        self.assertNotIn("Your command starts with", cmd_guard.verdict(f"{Q} x ; ls"))
+        self.assertNotIn("Your command starts with", cmd_guard.verdict(f"{Q} x || ls"))
 
     def test_denies_quoted_qrun_path_pipe(self):
         self.assertIn("pipe", cmd_guard.verdict('python3 -I "/w/tools/qrun.py" -- x | grep ok'))
 
     def test_denies_bash_c_wrapped_pipe(self):
         self.assertIn("pipe", cmd_guard.verdict("bash -c 'python3 -I /root/.claude/tools/qrun.py -- x | grep ok'"))
-        self.assertIn("pipe", cmd_guard.verdict('sh -lc "/w/tools/qrun.py -- x && git status"'))
+        self.assertIn("pipe", cmd_guard.verdict('sh -lc "/w/tools/qrun.py -- x || git status"'))
 
     def test_denies_pipe_on_new_line(self):
         self.assertIn("pipe", cmd_guard.verdict(f"{Q} x\n| grep ok"))
@@ -245,9 +237,9 @@ class CmdGuardTest(unittest.TestCase):
         self.assertIn("Set the variable inside the test script, or put `env` in a script file", why)
         self.assertNotIn("qrun applies", why)
 
-    def test_env_prefix_on_read_only_tail_after_qrun_allowed(self):  # C2: every segment is qrun or read-only; the VAR= one is read-only
-        self.assertEqual(cmd_guard.verdict(f"{Q} pytest && VAR=x ls"), "")
-        self.assertEqual(cmd_guard.verdict("cs-qrun -- a && VAR=x head -n 3"), "")
+    def test_env_prefix_on_read_only_tail_after_qrun_denied(self):  # a prefix such as PATH= may put another program behind the name
+        self.assertIn("cs-qrun", cmd_guard.verdict(f"{Q} pytest && VAR=x ls"))
+        self.assertIn("cs-qrun", cmd_guard.verdict("cs-qrun -- a && PATH=x head -n 3"))
 
     def test_allows_env_on_non_test_command(self):
         self.assertEqual(cmd_guard.verdict("FOO=1 ls"), "")
@@ -307,7 +299,9 @@ class HeredocStripTest(unittest.TestCase):
         cases = {
             "cat <<EOF\nx | y\nEOF\necho z": "cat <<EOF\necho z",
             "cat <<'EOF' > f\nx\nEOF": "cat <<'EOF' > f",
-            'cat <<"EOF"\nx\n  EOF  \nnext': 'cat <<"EOF"\nnext',
+            'cat <<"EOF"\nx\n  EOF  \nnext': 'cat <<"EOF"\nx\n  EOF  \nnext',  # the shell ends it at the bare word only
+            "cat <<EOF\nx\n EOF\ny\nEOF\nnext": "cat <<EOF\nnext",
+            "cat <<-EOF\nx\n EOF\n\t\tEOF\nnext": "cat <<-EOF\nnext",
             "cat <<-EOF\n\tx\n\tEOF\n": "cat <<-EOF\n",
             "cat <<A\nEOF\nA\nz": "cat <<A\nz",
             "cat <<EOF\nEOF": "cat <<EOF",
@@ -390,12 +384,10 @@ class HeredocStripTest(unittest.TestCase):
         for cmd in ("git -C /w/d status", "git status", "cd d && ls", "cd d && grep -rn x .", f"cd d && {Q} pytest"):
             self.assertEqual(cmd_guard.verdict(cmd), "", cmd)
 
-    def test_qrun_chain_allowed_but_pipe_and_semicolon_denied(self):
+    def test_qrun_chain_allowed_but_pipe_denied(self):
         self.assertEqual(cmd_guard.verdict(f"{Q} a && {Q} b"), "")
         self.assertIn("pipe", cmd_guard.verdict(f"{Q} a | grep ok"))
-        self.assertIn("pipe", cmd_guard.verdict(f"{Q} a; git status"))
         self.assertEqual(cmd_guard.verdict(f"{Q} a && echo ok"), "")
-        self.assertIn("pipe", cmd_guard.verdict(f"{Q} a && git status"))
         self.assertIn("pipe", cmd_guard.verdict(f"{Q} a && {Q} b | grep ok"))
 
     def test_mktemp_allowed(self):

@@ -85,6 +85,7 @@ from .configuration import (
     INIT_PID as INIT_PID,
 )
 from .guidelines import lang_allow
+from .installed_note import with_installed_paths
 from .report_input import start_clean
 
 ENV_PIPELINE_TOKEN = "PIPELINE_CLAUDE_TOKEN"  # noqa: S105  # nosec B105  # KEEP: the env var NAME, not a secret; long-lived `claude setup-token` token of a second account, for headless sessions only
@@ -234,6 +235,7 @@ def run_claude(args, cwd, timeout, done_file=None, env_extra=None, pgid_file=Non
     """Run `claude <args>`, -> parsed json dict (is_error set on any failure). done_file: report path; session is closed REPORT_GRACE_S after its VERDICT line appears. pgid_file: stage file that lists the live sessions' group ids. stopped=True when the driver is stopping: the session did not run to an answer, so no report is due."""
     if claude_proc.STOPPING:
         return {"stopped": True, "is_error": True, "result": "wave: driver stopping, session not started"}
+    args = with_installed_paths(args)
     p, sid = None, str(uuid.uuid4())  # named here: a session that is killed prints no result, its transcript still tells what it used
     begun: dict[str, Any] = {"session_id": sid}
     try:

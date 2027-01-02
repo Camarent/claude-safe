@@ -8,10 +8,10 @@ import cmd_guard
 
 class CmdGuardMessagesTest(unittest.TestCase):
     def test_qrun_pipe_message_says_run_bare_and_read_exit_code(self):  # C1: pipe after qrun names the bare run
-        for cmd in ("cs-qrun -- x | grep ok", "cs-qrun -- x ; ls"):  # `| tail` is the allowed last pipe (test_cmd_guard_tailpipe.py)
+        for cmd in ("cs-qrun -- x | grep ok", "cs-qrun -- x || ls"):  # `| tail` is the allowed last pipe (test_cmd_guard_tailpipe.py)
             why = cmd_guard.verdict(cmd)
             self.assertIn("run the command bare and read the exit code", why, cmd)
-            self.assertIn("No pipe", why, cmd)
+            self.assertIn("no pipe", why, cmd)
 
     def test_env_prefix_message_says_where_to_set_the_variable(self):  # C2: generic env prefix on a non-qrun runner
         why = cmd_guard.verdict("VAR=x pytest -q")

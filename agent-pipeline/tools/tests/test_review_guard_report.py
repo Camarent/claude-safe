@@ -117,6 +117,59 @@ class ReportMainPathTest(unittest.TestCase):
         for cmd, cwd in ((run, self.wt), (f"cd {self.wt} && {run}", self.main), ("grep -rn cs-qrun docs", self.main)):
             self.assertEqual(review_guard.bash_verdict(cmd, cwd, self.wt), "", cmd)
 
+    def refused_runs(self):
+        """-> runs that name the worktree or look as if, and test (or may test) the main checkout."""
+        wt, main = self.wt, self.main
+        return (
+            f"cs-qrun --cwd {main} -- pytest {wt}/tests/test_a.py",
+            f"cs-qrun --cwd {wt}/../.. -- pytest",
+            f"cs-qrun --cwd {wt} --cwd {main} -- pytest",
+            f"cs-qrun --cwd={main} -- pytest",
+            f"cs-qrun --cwd {wt}x -- pytest",
+            "cs-qrun -- pytest tests/test_a.py",
+            "cs-qrun -- npm test --prefix extension",
+            f"cs-qrun -- npm test --prefix {main}/extension",
+            f"cs-qrun -- npm test --prefix {wt}/extension --prefix {main}/extension",
+            f"cs-qrun -- npm test --prefix {wt}/extension -- {main}/extension/a.test.ts",
+            f"cs-qrun -- npm test --prefix {wt}/extension -- ../../../extension/a.test.ts",
+            f"cs-qrun -- npm test --prefix={wt}/../../extension",
+            f"cs-qrun -- scripts/dev.sh test --prefix {wt}",
+            f"cs-qrun -- scripts/dev.sh test {wt}/tests/test_a.py",
+            f"cs-qrun -- .venv/bin/pytest {wt}/tests/test_a.py",
+            f"cs-qrun -- {main}/.venv/bin/pytest {wt}/tests/test_a.py",
+            f"cs-qrun -- pytest {wt}/tests/test_a.py tests/test_b.py",
+            f"cs-qrun -- pytest --rootdir={main} {wt}/tests/test_a.py",
+            f"cs-qrun -- python3 -m pytest {wt}/tests/test_a.py",  # python imports from the folder it starts in
+            f"cs-qrun -- bash -c 'cd {main} && pytest {wt}/tests/test_a.py'",
+            f"cs-qrun -- bash {wt}/scripts/dev.sh test",
+            f"cs-qrun -- env -C {wt} bash -c 'cd {main} && pytest'",
+        )
+
+    def test_a_run_that_names_the_worktree_but_tests_other_code_is_refused(self):
+        wraps = ("{}", "ls; {}", "git status && {}", "timeout 60 {}", "env {}", "snip run -- {}", '"/usr/local/bin/snip" run -- {}')
+        for run in self.refused_runs():
+            for wrap in wraps:
+                with self.subTest(wrap.format(run)):
+                    self.assertIn("Run tests in the job worktree", review_guard.bash_verdict(wrap.format(run), self.main, self.wt))
+            if "'" not in run:
+                with self.subTest(f"bash -c {run}"):
+                    self.assertIn("Run tests in the job worktree", review_guard.bash_verdict(f"bash -c '{run}'", self.main, self.wt))
+
+    def test_a_run_that_names_the_worktree_as_its_place_passes(self):
+        wt = self.wt
+        for run in (
+            f"cs-qrun --cwd {wt} -- scripts/dev.sh test a",
+            f"python3 -I /opt/tools/qrun.py --cwd={wt} -- pytest tests/test_a.py 2>&1",
+            f"cs-qrun -- npm test --prefix {wt}/extension -- tests/a.test.ts 2>&1 | tail -40",
+            f"cs-qrun -- npm test --prefix={wt}/extension",
+            f"cs-qrun -- make -C {wt} test",
+            f"cs-qrun -- {wt}/.venv/bin/pytest -q -p no:cacheprovider {wt}/tests/test_a.py -k 'one or two'",
+            f"cs-qrun -- python3 -I -m pytest -q {wt}/tests/test_a.py",
+            f"cs-qrun -- {wt}/scripts/dev.sh test",
+        ):
+            with self.subTest(run):
+                self.assertEqual(review_guard.bash_verdict(run, self.main, self.wt), "")
+
     def test_reviewer_without_a_worktree_may_run_tests(self):
         for root in (review_guard.NO_WORKTREE, NO_REVIEW_ROOT):
             self.assertEqual(review_guard.bash_verdict("cs-qrun -- scripts/dev.sh check", self.main, root), "")

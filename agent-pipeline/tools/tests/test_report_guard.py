@@ -37,6 +37,10 @@ class StageFiles(unittest.TestCase):
         self.own = report_input_path(self.report)
         os.symlink(self.root, os.path.join(reports, "up"))
         os.symlink(self.source, os.path.join(reports, "link.md.in"))
+        self.scratch = os.path.join(self.root, ".work", "s", "tmp")
+        os.makedirs(self.scratch)
+        os.symlink(self.root, os.path.join(self.scratch, "up"))
+        os.symlink(self.source, os.path.join(self.scratch, "app.py"))
         self.denied = {
             "source": self.source,
             "relative source": "app.py",
@@ -47,7 +51,14 @@ class StageFiles(unittest.TestCase):
             "dots after the name": os.path.join(self.own, "..", "report-a2.md.in"),
             "linked folder": os.path.join(reports, "up", "app.py"),
             "linked file": os.path.join(reports, "link.md.in"),
-            "scratch": os.path.join(self.root, ".work", "s", "tmp", "x.py"),
+            "scratch of another stage": os.path.join(self.root, ".work", "s2", "tmp", "x.py"),
+            "scratch folder itself": os.path.join(self.root, ".work", "s", "tmp"),
+            "a name that starts like scratch": os.path.join(self.root, ".work", "s", "tmpx", "x.py"),
+            "out of scratch by dots": os.path.join(self.root, ".work", "s", "tmp", "..", "TASKS.md"),
+            "out of scratch by a linked folder": os.path.join(self.scratch, "up", "app.py"),
+            "out of scratch by a linked file": os.path.join(self.scratch, "app.py"),
+            "the denial log": os.path.join(self.scratch, "denials.jsonl"),
+            "a run log": os.path.join(self.scratch, "qrun-1-2.log"),
             "home form": "~/report-a1.md.in",
             "empty": "",
             "null byte": self.own + "\0",
@@ -89,6 +100,19 @@ class ClaudeRouteTest(StageFiles):
         for name, path in self.denied.items():
             with self.subTest(name):
                 self.assertTrue(self.is_denied(path))
+
+    def test_its_own_scripts_go_to_the_stage_scratch_folder(self):
+        for agent in REPORT_ONLY_AGENTS:
+            for name in ("probe.py", "ex1/run.mjs"):
+                with self.subTest(agent=agent, name=name):
+                    self.assertFalse(self.is_denied(os.path.join(self.scratch, name), agent))
+        self.assertTrue(self.is_denied(os.path.join(self.scratch, "probe.py"), report=""))
+
+    def test_a_link_in_place_of_the_scratch_folder_is_denied(self):
+        shutil.rmtree(self.scratch)
+        os.symlink(self.root, self.scratch)
+        self.assertTrue(self.is_denied(os.path.join(self.scratch, "app.py")))
+        self.assertTrue(self.is_denied(os.path.join(self.scratch, "new.py")))
 
     def test_a_link_in_place_of_the_own_input_is_denied(self):
         os.symlink(self.source, self.own)
@@ -143,6 +167,7 @@ class VibeRouteTest(StageFiles):
         for agent in REPORT_ONLY_AGENTS:
             with self.subTest(agent):
                 self.assertEqual(self.why(self.own, agent), "")
+                self.assertEqual(self.why(os.path.join(self.scratch, "probe.py"), agent), "")
         for name, path in self.denied.items():
             with self.subTest(name):
                 self.assertNotEqual(self.why(path), "")

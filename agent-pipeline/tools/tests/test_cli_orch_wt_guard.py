@@ -30,13 +30,23 @@ class OrchJobWorktreeGuardTest(unittest.TestCase):
             cli_orch.main(["retry", "--stage", "s", "--step", "task-1"])
         message = str(cm.exception.code)
         self.assertEqual(message.count("\n"), 0)
-        self.assertIn(f"main checkout {self.main_checkout} ", message)
+        self.assertIn(f"--dir {self.main_checkout}", message)
 
     def test_skip_from_a_job_worktree_dir_is_refused(self):
         self.enter(CLEANUP_WT_DIR, "stage", "task-6")
         with self.assertRaises(SystemExit) as cm:
             cli_orch.main(["skip", "--stage", "s", "--step", "task-1"])
-        self.assertIn("main checkout", str(cm.exception.code))
+        self.assertIn(f"--dir {self.main_checkout}", str(cm.exception.code))
+
+    def test_dir_decides_and_not_the_current_folder(self):
+        path = self.enter(CLEANUP_WT_DIR, "stage", "task-6")
+        with self.assertRaises(SystemExit) as cm:
+            cli_orch.main(["retry", "--dir", self.main_checkout, "--stage", "s", "--step", "task-1"])
+        self.assertNotIn("job worktree", str(cm.exception.code))
+        os.chdir(self.main_checkout)
+        with self.assertRaises(SystemExit) as cm:
+            cli_orch.main(["retry", "--dir", path, "--stage", "s", "--step", "task-1"])
+        self.assertIn("is a job worktree", str(cm.exception.code))
 
     def test_a_decoy_dir_named_wt_without_the_dot_is_not_refused(self):
         path = self.enter("wt", "stage", "task-6")

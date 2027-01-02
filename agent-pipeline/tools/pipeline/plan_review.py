@@ -8,7 +8,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
-from .briefs_text import report_ask
+from .briefs_text import BASH_NOTE, report_ask
 from .configuration import (
     BLOCKED,
     DONE,
@@ -104,17 +104,20 @@ def _report_ask(report_path: str, words: str) -> str:
     return report_ask("your report", words, report_path, f"{REPORT_WRITE_CMD} --report {report_path}")
 
 
-def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False) -> str:
-    """Prompt for the plan-reviewer: reads the request, Plan.md and TASKS.md of the feature, writes the report to report_path.
+def build_prompt(kind: str, feature: str, report_path: str, ui: bool = False, root: str = ".") -> str:
+    """Prompt for the plan-reviewer: reads those of the request, Plan.md and TASKS.md of the feature that are in its plan folder below ROOT, writes the
+    report to report_path.
     ui: the stage has the ui flag; then the prompt adds UI_INPUT_CHECK."""
     if kind not in _KIND_SCOPE:
         raise ValueError(f"unknown review kind: {kind!r}")
     folder = os.path.join(WORK_DIR, feature)
     ui_check = f"{UI_INPUT_CHECK}\n" if ui else ""
+    files = [path for name in (REQUEST_FILE, PLAN_FILE, TASKS_FILE) if os.path.isfile(os.path.join(root, path := os.path.join(folder, name)))]
     return (
         f"Review the plan of feature {feature}. Scope: {_KIND_SCOPE[kind]}.\n"
-        f"Read {os.path.join(folder, REQUEST_FILE)}, {os.path.join(folder, PLAN_FILE)} and {os.path.join(folder, TASKS_FILE)}.\n"
+        f"Read {', '.join(files) or f'the plan files in {folder}'}.\n"
         "An Inputs path that is the Outputs of a task the reader lists in Depends: is not missing: the plan makes it. Do not report it.\n"
+        f"{BASH_NOTE.strip()}\n"
         f"{ui_check}{_report_ask(report_path, allowed(DONE, FAIL, BLOCKED))}"
     )
 

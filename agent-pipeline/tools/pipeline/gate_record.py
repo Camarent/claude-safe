@@ -27,6 +27,7 @@ from .configuration import (
     SHELL_RUNNER_WORDS,
     SHELL_SYNTAX_RE,
 )
+from .configuration.wrappers import QRUN_VALUE_OPTS
 from .gate_tree import git_text, head, is_clean
 from .gate_tree import tree_hash as tree_hash  # the names that callers of the record use
 from .gate_tree import tree_state as tree_state
@@ -34,7 +35,6 @@ from .util import append_jsonl, strip_qrun_prefix
 
 RECORD_FILE = "gate-runs.jsonl"
 QRUN_NAMES = ("cs-qrun", "qrun.py")  # launcher names stripped from the front of argv: the same gate run either way
-QRUN_VALUE_OPTIONS = ("--log", "--max-lines")  # launcher options whose value is the next word
 END_OF_OPTIONS = "--"
 SCRIPT_OPTION = "-c"
 SCRIPT_OPTION_RE = r"-[A-Za-z]*c"  # `-c`, alone or in a cluster (`-lc`, `-ec`)
@@ -233,7 +233,7 @@ def _past_launcher(args) -> list[str]:
         word = rest.pop(0)
         if word == END_OF_OPTIONS:
             break
-        if word in QRUN_VALUE_OPTIONS:
+        if word in QRUN_VALUE_OPTS:
             rest = rest[1:]
     return rest
 

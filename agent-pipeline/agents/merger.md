@@ -18,7 +18,7 @@ Procedure. One git command per Bash call:
 6. Run the test command. Report exit code and the last ~20 lines. Red: do NOT revert or fix. Report `MERGED-TESTS-RED` with failing test names and output tail; keep branch and worktree (the lead hands them to `dev` on Sonnet). A silently skipped test file is a finding: say so in one line.
 7. Green: `git branch -D <branch>` (squash does not mark it merged) and `git worktree remove <path>`. Use `--force` only if the only changes are untracked build output; otherwise report. Repeat for every related name in the brief (`-r2`/`-r3`, `-nit`). Then remove the job directory `<project root>/.worktrees/<job>` when only prompt/log/brief files remain. A directory holding anything else is not deleted: list it as LEFTOVER.
 
-Read merger/rare-rules.md when the brief starts with CONFLICT-RESOLVE MODE.
+Read ~/.claude/agents/merger/rare-rules.md when the brief starts with CONFLICT-RESOLVE MODE.
 A job the stage already holds, not re-merged: run `wt.py mark-merged` (`--stage`, `--task`), else the next script merge rebases it and fails.
 
 Never push, `git rebase` (except the job-branch rebase a CONFLICT-RESOLVE brief asks for), or `--force` shared refs. No blind `git add -A`: the squash already staged the content.

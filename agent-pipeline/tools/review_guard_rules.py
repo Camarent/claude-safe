@@ -18,6 +18,7 @@ from pipeline.configuration import (
     report_input_path,
 )
 from pipeline.qrun_chain import is_qrun, strip_prefix
+from pipeline.run_place import tests_root
 
 PATH_KEYS = {"Edit": "file_path", "Write": "file_path", "NotebookEdit": "notebook_path"}
 DEST_ONLY = {"cp", "install", "rsync", "ln"}
@@ -240,8 +241,10 @@ def target_ok(tok, cwd, root):
 
 def test_run_why(h, cwd, root):
     """-> deny reason when the command words H run qrun outside the job worktree ROOT, else ''. A mutation is an edit in ROOT, so a test run from another
-    folder tests other code and proves nothing. '' for a reviewer session with no worktree: it has nothing to mutate."""
-    if under(cwd, root) or not os.path.isdir(root) or not is_qrun(" ".join(strip_prefix(list(h))[0])):
+    folder tests other code and proves nothing, unless the command itself names ROOT as its place (run_place.tests_root). '' for a reviewer session with no
+    worktree: it has nothing to mutate."""
+    words = strip_prefix(list(h))[0]
+    if under(cwd, root) or not os.path.isdir(root) or not is_qrun(" ".join(words)) or tests_root(words, root):
         return ""
     return (
         "Run tests in the job worktree: this run starts in another folder and would test other code than the one you mutated. "

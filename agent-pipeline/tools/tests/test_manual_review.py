@@ -37,7 +37,7 @@ def ok_runner(cmd, cwd, timeout):
 class BriefAndParseTest(unittest.TestCase):
     def test_brief_holds_the_diff_and_the_verdict_format(self):
         brief = acceptance.manual_review_brief(["button is blue", "menu opens"], "feat/x", "main")
-        self.assertIn("git diff main...feat/x", brief)
+        self.assertIn("git diff -p main...feat/x", brief)
         self.assertIn("PASS|FAIL|UNKNOWN", brief)
         self.assertIn("1. button is blue", brief)
         self.assertIn("2. menu opens", brief)

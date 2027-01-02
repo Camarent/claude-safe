@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """cmd_guard: PreToolUse hook for Bash. Denies four always-wrong command shapes with a clear message (rule 4 is rewritten when that is safe).
 
-1. A pipe, `||`, `;` or newline AFTER `qrun.py` (the pipe returns the other command's status and hides a red or empty run; a second
-   command runs outside qrun). `&&` is fine when the next segment is itself a qrun call (a chain of qruns keeps the exit status honest) or a read-only command (configuration QRUN_CHAIN_READ_ONLY). A `cd dir && python3 -I qrun.py -- cmd` prefix is fine. `sh -c '...'` / `bash -c "..."` bodies are checked too.
+1. What hides or changes the result of a `qrun.py` call (cmd_guard_run.py): a pipe (except one last pipe into QRUN_PIPE_TAIL), `||`, `&`, a group, `$?`, an
+   `exec` or `trap` before the run, and after it anything but another run or a plain read (QRUN_CHAIN_READ_ONLY, is_plain_read) without a redirect or a
+   substitution; a `;` or
+   newline after a run whose output goes to a file (then neither the output nor the exit status shows). A run inside a loop, `if`, `case`, function or
+   behind `!` is refused. The texts that `sh -c`, `eval` and `python -c` run are checked too, and every rule reads the command behind nice, env, timeout,
+   snip, cs-qrun, `uv run` and xargs (pipeline/command_wrap.py names the forms that are not seen through).
 2. An `env`, `VAR=value` or `export` before a test command (qrun.py, node --test, pytest, cargo test, npm test, ctest, make test ...; list = configuration TEST_RUNNERS or the setting `test_runners`), also behind `timeout N`:
    headless agents are denied anyway and qrun injects the test env itself.
 
@@ -17,6 +21,8 @@
    A `cd` into the hook's own cwd (the job worktree) is not denied: it is dropped by the rewrite (`cd . && git x` -> `git x`).
 
 Quoted text and heredoc bodies are data, not commands, except the body of `sh -c` / `bash -c`.
+A command that is too long, has too many parts or nests too deep is refused unread (command_wrap.limit_why), and a reading that takes longer than
+GUARD_DEADLINE_S ends with exit 2 (guard_deadline): the harness would let the call through when the hook reaches its timeout.
 Known limit (A11): `$(...)` and backtick subshells and `(...)` groups are not split, so a qrun call inside them is not checked.
 A hook failure denies the call: main() exits 2 on an error or an unreadable input, and the cs-cmd-guard wrapper
 turns any other exit code (1 for a syntax error) into 2.
@@ -37,31 +43,30 @@ IMPORT_FAILURE = ""  # set when the pipeline package does not import: verdict() 
 try:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import denial_log
+    from cmd_guard_loops import busy_loop_why
     from cmd_guard_queue import queue_write_why
     from cmd_guard_rules import (
         BENIGN_REDIRECT,
         backlog_why,
-        busy_loop_why,
         parse,
         sed_why,
         servectl_why,
     )
+    from cmd_guard_run import OPERATORS, qrun_why
+    from pipeline import guard_deadline
+    from pipeline.command_wrap import is_python, limit_why, run_texts, segment_layers
     from pipeline.configuration import (
         CLEANUP_WT_DIR,
-        QRUN_CHAIN_READ_ONLY,
         QRUN_PATTERN,
-        QRUN_PIPE_TAIL,
         SERVE_HOST,
         TOOLS_DIR,
     )
-    from pipeline.qrun_chain import REDIRECT, SUBSTITUTION, is_qrun, pipe_tail_ok, read_only_tail, strip_prefix
+    from pipeline.qrun_chain import REDIRECT, SUBSTITUTION, is_qrun
     from pipeline.shellwords import join_continuations, quote_masked, split_commands, strip_heredocs
 except ImportError as err:  # fail closed: the guard cannot split commands, so it denies them all with a clear reason
     IMPORT_FAILURE = f"cmd_guard: cannot import the pipeline package ({err}); every Bash command is denied until it imports again. Restore the tools directory."
     QRUN_PATTERN = r"(?:python3?\s+(?:-\w+\s+)*)?[\"']?\S*qrun\.py[\"']?|(?:\S*/)?cs-qrun"  # placeholder, never used for a verdict
     SERVE_HOST = "127.0.0.1"
-    QRUN_CHAIN_READ_ONLY = ()  # placeholder: verdict() denies everything first
-    QRUN_PIPE_TAIL = ()  # placeholder: verdict() denies everything first
     SUBSTITUTION = re.compile(r"(?!)")  # placeholder: never matches, verdict() denies everything first
     REDIRECT = re.compile(r"(?!)")  # placeholder, same reason
     TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -70,18 +75,6 @@ except ImportError as err:  # fail closed: the guard cannot split commands, so i
     def is_qrun(head: str) -> bool:
         """Placeholder used only when pipeline.qrun_chain cannot be imported (verdict() denies first)."""
         return False
-
-    def read_only_tail(head: str, text: str) -> bool:
-        """Placeholder used only when pipeline.qrun_chain cannot be imported (verdict() denies first)."""
-        return False
-
-    def pipe_tail_ok(head: str, text: str) -> bool:
-        """Placeholder used only when pipeline.qrun_chain cannot be imported (verdict() denies first)."""
-        return False
-
-    def strip_prefix(words: list[str]) -> tuple[list[str], bool]:
-        """Placeholder used only when pipeline.qrun_chain cannot be imported (verdict() denies first)."""
-        return words, False
 
     def split_commands(cmd, pipe=True, amp=True, newline=True) -> list[str]:
         """Minimal splitter used only when pipeline.shellwords cannot be imported (verdict() denies first)."""
@@ -158,54 +151,6 @@ def serve_why(seg):
     if binds and all(b == SERVE_HOST for b in binds):
         return ""
     return f"A static serve must bind {SERVE_HOST} only: `python3 -m http.server --bind {SERVE_HOST} <port>`. No default bind, no 0.0.0.0. Stop the server you started when the check ends."
-
-
-OPERATORS = re.compile(r"(\|\||&&|;|\||(?<![<>])&(?!>)|\n)")
-QRUN_MSG = (
-    "Run `cs-qrun -- <command>` alone (a leading `cd dir &&` is fine): one qrun per Bash call. "
-    f"No pipe, `||`, `;`, `&` or newline after qrun.py, except one last pipe into {', '.join(QRUN_PIPE_TAIL)}: a pipe hides the test exit status (a red or empty run looks green) "
-    "and a second command runs outside qrun. To see the result, run the command bare and read the exit code. "
-    f"After qrun, `&&` is allowed only before another qrun call or a read-only command ({', '.join(QRUN_CHAIN_READ_ONLY)}). "
-    "qrun already trims the output."
-)
-
-
-def _chain_ok(segs, ops, i):
-    """-> True when every segment after qrun segment i is joined by `&&` and is another qrun call or one simple read-only command,
-    or is the last segment, joined by one `|`, and a pipe_tail_ok command (`| tail -5`: it only trims or counts the output).
-    A blank segment is ignored only after a newline: after `&` (background) or `&&` it is a deny."""
-    last = len(segs) - 1
-    for k, (op, seg) in enumerate(zip(ops[i:], segs[i + 1 :], strict=True), start=i + 1):  # equal length: one op before each later segment
-        if not seg.strip() and op == "\n":
-            continue
-        if op == "|":  # only the qrun segment itself may feed the pipe, and the tail must be the last segment
-            if k != i + 1 or k != last or not pipe_tail_ok(parse(seg)[1], seg):
-                return False
-            continue
-        if op != "&&":
-            return False
-        if is_qrun(parse(seg)[1]):
-            if SUBSTITUTION.search(seg):
-                return False
-        elif not read_only_tail(parse(seg)[1], seg):
-            return False
-    return True
-
-
-def qrun_why(text):
-    """-> deny reason when a qrun call is followed by anything but `&&` before another qrun call or a read-only command, else ''."""
-    parts = OPERATORS.split(text)
-    segs, ops = parts[0::2], parts[1::2]
-    for i, seg in enumerate(segs):
-        if is_qrun(parse(seg)[1]) and not _chain_ok(segs, ops, i):
-            cd = next((s.split()[1] for s in segs[:i] if s.split()[:1] == ["cd"] and len(s.split()) > 1), "")
-            if cd:
-                return (
-                    QRUN_MSG
-                    + f" Your command starts with `cd {cd}`: run the qrun call as its own Bash call from `{cd}` (the Test: working dir), and the other parts as separate calls."
-                )
-            return QRUN_MSG
-    return ""
 
 
 def git_words(seg):
@@ -408,18 +353,33 @@ def segments_why(segs):
     return ""
 
 
+PYTHON_TEXT_ASK = (
+    " A command in a `python3 -c` text is judged like one you type. If your brief lets you run your own scripts, "
+    "write the code to a file in the scratch folder it names and run it with `python3 -I <path>`."
+)
+
+
 def verdict_rule(cmd, agent=False):
     """-> (rule, deny reason) or ('', '') when allowed; the rule names the check that denied (denial log). AGENT: the call comes from an agent session (the hook payload has agent_type), so the cs-backlog rule applies."""
     if IMPORT_FAILURE:
         return "import", IMPORT_FAILURE
-    for body in shell_c_bodies(cmd):
-        rule, why = verdict_rule(body, agent)
+    if why := limit_why(cmd):
+        return "limit", why
+    return _verdict_rule(cmd, agent)
+
+
+def _verdict_rule(cmd, agent):
+    """verdict_rule for a CMD within the limits: the texts it runs are judged first, as command lines of their own."""
+    calls = [call for seg in unquoted_segments(cmd) for call in segment_layers(seg)]
+    texts = {text: is_python(call) for call in calls for text in run_texts(call)}
+    for body in (*shell_c_bodies(cmd), *texts):
+        rule, why = _verdict_rule(body, agent)
         if why:
-            return rule, why
+            return rule, f"{why}{PYTHON_TEXT_ASK}" if texts.get(body) else why
     text = strip_quotes(cmd)
     segs = split_commands(text)
     for rule, why in (
-        ("qrun", lambda: qrun_why(text)),
+        ("qrun", lambda: qrun_why(text, join_continuations(strip_heredocs(cmd)))),
         ("cd_git", lambda: cd_git_why(segs)),
         ("servectl", lambda: servectl_why(segs)),
         ("sed", lambda: sed_why(unquoted_segments(cmd))),
@@ -469,4 +429,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if not IMPORT_FAILURE:
+        guard_deadline.arm("cmd_guard")
     sys.exit(main())

@@ -23,6 +23,15 @@ REFUSED = "refused"  # the "kind" of a BLOCKED_LOG row the guard refused: only t
 APPROVAL = "approval"  # the "kind" of a BLOCKED_LOG row written from an approval_requested notice: it counts toward the total cap only
 
 
+def target_of(tool_input) -> str:
+    """-> what a call with TOOL_INPUT acts on: its command, else its path. The name of the path key differs between the tools (`path`, `file_path`,
+    `filePath`), so any key that ends with "path" counts; "" when the input holds none."""
+    if not isinstance(tool_input, dict):
+        return ""
+    paths = (value for key, value in tool_input.items() if str(key).lower().endswith("path") and isinstance(value, str) and value)
+    return str(tool_input.get("command") or next(paths, ""))
+
+
 def append_line(path, record) -> None:
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(record) + "\n")
@@ -47,9 +56,7 @@ def read_rows(path) -> list[dict]:
 
 def record_call(data, state) -> None:
     """Log the pre_tool call: the approval notice that follows names only the tool, so the command is read from here."""
-    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-    cmd = tool_input.get("command") or tool_input.get("path") or tool_input.get("file_path") or ""
-    append_line(os.path.join(state, CALLS_LOG), {"tool": data.get("tool_name"), "command": str(cmd)[:VIBE_LOG_TEXT_MAX]})
+    append_line(os.path.join(state, CALLS_LOG), {"tool": data.get("tool_name"), "command": target_of(data.get("tool_input"))[:VIBE_LOG_TEXT_MAX]})
 
 
 def record_turn(data, state) -> None:

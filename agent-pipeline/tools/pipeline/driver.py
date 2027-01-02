@@ -12,7 +12,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from datetime import UTC, datetime
 
-from . import claude, claude_proc, docs_commit, exam_metrics, examiner_checkout, gate_workers, merge_settle, metrics, overload_wait, slow_suite, util
+from . import claude, claude_proc, docs_commit, exam_metrics, examiner_checkout, gate_workers, merge_settle, metrics, overload_wait, scratch, slow_suite, util
 from . import session as session_mod
 from .audit_archive import archive_stage_report
 from .audit_phases import audit_dir_of
@@ -126,8 +126,7 @@ def dispatch_task(c, d) -> str | None:
 
 def scratch_env(c) -> dict[str, str]:
     """-> env for an agent session: the stage scratch dir (created) as ENV_SCRATCH_DIR and as TMPDIR, unless `env` of pipeline.json sets TMPDIR."""
-    d = os.path.join(os.path.abspath(c.w), SCRATCH_DIR)
-    os.makedirs(d, exist_ok=True)
+    d = scratch.stage_scratch(c.w)
     env = {ENV_SCRATCH_DIR: d}
     if SCRATCH_ENV not in test_env(project(c.dir), c.dir):
         env[SCRATCH_ENV] = d

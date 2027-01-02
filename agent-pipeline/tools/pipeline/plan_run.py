@@ -6,9 +6,9 @@ import shlex
 import sys
 from contextlib import contextmanager
 
-from . import claude, metrics, plan_criteria, plan_fix_guard, plan_gap_keys, plan_pack, plan_review, plan_shape
+from . import claude, metrics, plan_criteria, plan_fix_guard, plan_gap_keys, plan_pack, plan_review, plan_shape, scratch
 from . import session as session_mod
-from .briefs_text import report_ask
+from .briefs_text import report_ask, scratch_note
 from .configuration import (
     ARCHITECT,
     ENV_NO_CONTEXT,
@@ -113,7 +113,7 @@ def build_prompt(a, model, goal, extra="") -> str:
         f"Opus will not repeat your exploration. "
         f"{VIBE_PATH_RULE}\n"
         f"{LIVE_RUN_RULE}\n"
-        f"{BRIEF_CHECKLIST}{usage}{brief_rules(project(a.dir))}\n{extra}\n{ask}\nREQUEST:\n{goal}"
+        f"{BRIEF_CHECKLIST}{usage}{brief_rules(project(a.dir))}\n{extra}\n{ask}{scratch_note(scratch.own_scratch(feature_dir(a), a.dir))}\nREQUEST:\n{goal}"
     )
 
 
@@ -134,7 +134,7 @@ def session(a, c, model, prompt, tag) -> str:
     path = os.path.join(feature_dir(a), PLAN_REPORT_FILE)
     _drop(path)  # the report of an earlier session must not read as this one's
     u = session_mod.session_of(a)(
-        claude.claude_args(ARCHITECT, model, EFFORT[model], prompt, a.dir, add_dirs=work_dirs),
+        claude.claude_args(ARCHITECT, model, EFFORT[model], prompt, a.dir, scratch=scratch.made_scratch(feature_dir(a), a.dir), add_dirs=work_dirs),
         a.dir,
         # every brief here holds EDGE_RULE
         env_extra={**session_mod.report_env(ARCHITECT, path, tag), **session_mod.plan_env(ARCHITECT, feature_dir(a)), **ASKED_ENV},
@@ -315,11 +315,12 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
     kind = plan_review.KIND_PHASE if os.path.exists(os.path.join(d, PLAN_FILE)) else plan_review.KIND_SINGLE
     report_path = os.path.join(d, PLAN_REVIEW_REPORT_FILE)
     ui = parse_flags(tasks_path(d))["ui"]
+    own = scratch.made_scratch(d, a.dir)
 
     def review(review_model, prompt) -> str:
         _drop(report_path)  # an old report must not read as this review's verdict
         u = session_mod.session_of(a)(
-            claude.claude_args(PLAN_REVIEWER, review_model, None, prompt, a.dir),
+            claude.claude_args(PLAN_REVIEWER, review_model, None, prompt + scratch_note(own), a.dir, scratch=own),
             a.dir,
             None,
             role=PLAN_REVIEWER,
@@ -332,7 +333,7 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
         return report
 
     def dispatch(review_model, k) -> str:
-        return review(review_model, plan_review.build_prompt(k, a.feature, report_path, ui=ui))
+        return review(review_model, plan_review.build_prompt(k, a.feature, report_path, ui=ui, root=a.dir))
 
     def fix(_report) -> None:
         review_fix(a, c, model, goal, f"The plan review wrote {report_path}: fix every GAP line in it through plan.py commands.")
@@ -430,7 +431,7 @@ def run(a) -> int:
     model = getattr(a, "model", MODEL_SONNET) or MODEL_SONNET  # --model opus: known ahead to need Opus, skip the Sonnet pass
     if a.dry_run:
         prompt = build_prompt(a, model, goal, "")
-        cmd = ["claude", *claude.claude_args("architect", model, EFFORT[model], prompt, a.dir)]
+        cmd = ["claude", *claude.claude_args("architect", model, EFFORT[model], prompt, a.dir, scratch=scratch.own_scratch(feature_dir(a), a.dir))]
         print(f"model: {model}\n" + prompt + "\n\n" + " ".join(shlex.quote(x) for x in cmd[:-1]) + " <prompt>")
         return 0
     write_text(os.path.join(feature_dir(a), REQUEST_FILE), goal)

@@ -24,7 +24,6 @@ from pipeline.configuration.backlog import (
 )
 from pipeline.qrun_chain import strip_prefix
 from pipeline.shellwords import (
-    HEREDOC_OPEN,
     drop_redirects,
     heredoc_end,
     quote_undecided,
@@ -172,10 +171,14 @@ def _call_writes(name: str, args: list[str], in_folder: bool) -> bool:
     return name not in QUEUE_OUTPUT_OPTION_READERS and _output_option(args, in_folder)
 
 
+# The opener of a heredoc with the rest of its line. It takes more than the shell does (strip_heredocs is exact): a text that may be code is read as code.
+HEREDOC_LINE = re.compile(r"(<<-?\s*['\"]?(\w+)['\"]?)([^\n]*)\n")
+
+
 def _heredocs(cmd: str) -> Iterator[tuple[str, str]]:
     """-> (the line that opens it, its body) of each heredoc of CMD."""
     at = 0
-    while m := HEREDOC_OPEN.search(cmd, at):
+    while m := HEREDOC_LINE.search(cmd, at):
         end = heredoc_end(cmd, m.end(), m.group(2))
         at = m.end()
         if end >= 0:

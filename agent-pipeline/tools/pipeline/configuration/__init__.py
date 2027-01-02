@@ -82,6 +82,7 @@ _SUBMODULES = (
     "verdicts",
     "sandbox",
     "vibe_guard",
+    "wrappers",
 )
 
 
