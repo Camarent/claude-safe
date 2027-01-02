@@ -17,9 +17,12 @@ All notable changes to this project are listed here. The format follows
 - providers: a used-up plan of Vibe is the failure kind `usage_limit`: no retries, the session reruns on claude, and the next ones skip Vibe until the reset (60 minutes when the error names none). `cs-numbers` counts the skipped sessions
 - gates: Test lines and gate commands no longer see the sign-in folder of Vibe (`~/.vibe`) where `bwrap` works, and credentials of a known form are taken out of their output. No second sandbox and no `sudo` works inside, so a project with browser tests (`ui.own_browser_tests`, `ui.serve`, `ui.flows`) runs them as before, with one line in the report
 - gates: a job a Vibe session worked in gets a secret scan of each commit; without `gitleaks` its task is BLOCKED
+- gates: a check that passed on exactly the same files in the last 24 hours is not run again at the preflight, the comparison on the stage base, `pr-ready` or the final test, as at a task and a merge before. The final test takes only a pass from a run with its own CI-like PATH, so not one of a merge. The report names each such check and when it passed. In a checkout with uncommitted changes every check runs. `cs-numbers` counts the checks that did not run and the minutes saved (`docs/modules/gates.md`)
+- settings: an entry of `checks` may list in `contains` the checks whose whole work it does too; they do not run beside it
 
 ### Changed
 
+- gates: a run with skipped tests, or with no test, is red for its own step and no longer counts as a pass for a later gate
 - providers: the connectors of the Mistral account are off in a Vibe session
 - settings: `pipeline.json` holds only the keys of `docs/modules/settings.md`. Any other name stops every command with one error line per name: an old name with the key that replaces it, a setting of the pipeline with "delete it", an unknown name with the nearest key. The reader of the old form, the advisory lines, `cs-prepare-repo --migrate` and `--add-worktrees`, and the old `publish` map of artifact addresses are gone. Before the update, rewrite a file that still has old names; a top-level `docs_links_cmd` becomes an entry named `links` in `checks`, which then also runs as a check
 - settings: parallel tasks always work in a checkout of their own; only `pipeline.local.json` can switch that off. An unknown name there, or in `PIPELINE_OVERRIDES`, is an error that gives the nearest name; a name that is gone is left out, and one line names it

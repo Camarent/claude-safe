@@ -154,7 +154,7 @@ class TestRecord(unittest.TestCase):
         self.assertEqual([r["rc"] for r in rows], [0, 2])
         self.assertEqual([r["ts"] for r in rows], [1.0, 2.0])
         self.assertEqual(len({r["run"] for r in rows}), 2)
-        self.assertEqual(set(rows[0]), {"run", "cmd", "tree", "base", "rc", "ts", "secs", "level", "kind", "env"})
+        self.assertEqual(set(rows[0]), {"run", "cmd", "tree", "base", "rc", "ts", "secs", "level", "kind", "env", "path", "place", "moved"})
 
     def test_secs_and_level_written_and_optional(self):
         G.record(self.repo, ["t"], 0, now=1.0, timing=(2.5, "parallel"))
@@ -163,7 +163,7 @@ class TestRecord(unittest.TestCase):
         rows = G._entries(log)
         self.assertEqual((rows[0]["secs"], rows[0]["level"]), (2.5, "parallel"))
         self.assertEqual((rows[1]["secs"], rows[1]["level"]), (None, None))
-        self.assertIsNotNone(G.find_passed(self.repo, ["t"], base=rows[1]["base"]))
+        self.assertIsNotNone(G.find_passed(self.repo, ["t"], base=rows[1]["base"], now=3.0))
 
     def test_newer_red_in_any_form_takes_the_green_back(self):
         chain = "make a && make b"

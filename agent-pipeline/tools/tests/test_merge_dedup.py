@@ -8,7 +8,6 @@ import unittest
 
 TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
-import merge_wave as MW
 from pipeline import gate_record as G
 from pipeline import worktree_merge
 
@@ -46,24 +45,24 @@ class PassedGatesTest(unittest.TestCase):
         git(self.repo, "commit", "-q", "-am", "other")
         write(self.repo, "x.txt", "1")
         git(self.repo, "commit", "-q", "-am", "squash-like: same tree, new HEAD")
-        self.assertIn("t", MW._passed_gates(self.repo, ["t"]))
+        self.assertIn("t", G.passed_gates(self.repo, ["t"]))
 
     def test_changed_tree_reruns(self):
         G.record(self.repo, ["t"], 0)
         write(self.repo, "x.txt", "changed")
-        self.assertEqual(MW._passed_gates(self.repo, ["t"]), {})
+        self.assertEqual(G.passed_gates(self.repo, ["t"]), {})
 
     def test_failed_record_never_skips(self):
         G.record(self.repo, ["t"], 1)
-        self.assertEqual(MW._passed_gates(self.repo, ["t"]), {})
+        self.assertEqual(G.passed_gates(self.repo, ["t"]), {})
 
     def test_shell_record_of_the_gate_is_reused(self):
         G.record(self.repo, G.shell_argv("t"), 0)
-        self.assertIn("t", MW._passed_gates(self.repo, ["t"]))
+        self.assertIn("t", G.passed_gates(self.repo, ["t"]))
 
     def test_direct_record_of_a_shell_gate_is_not_reused(self):
         G.record(self.repo, ["echo", "$X"], 0)
-        self.assertEqual(MW._passed_gates(self.repo, ["echo $X"]), {})
+        self.assertEqual(G.passed_gates(self.repo, ["echo $X"]), {})
 
 
 class ConflictHunksTest(unittest.TestCase):

@@ -23,6 +23,7 @@ claude-safe runs Claude Code in a throwaway Docker container. Only the folder yo
 - [internal settings](modules/settings-internal.md) - the setting names the code reads, their override order (defaults, `pipeline.json`, `pipeline.local.json`, `PIPELINE_OVERRIDES`) and defaults, and the per-PC local files in `~/.config/claude-safe/`.
 - [flow](modules/flow.md) - one planned stage in order: plan, dependency graph, checks, review, merge batches, with each rule at its step.
 - [shell-parser](modules/shell-parser.md) - the one shell parser (`pipeline/shellwords.py`, quote-aware `split_commands`) and the six command splitters, used by the cmd_guard, review_guard and safeshell guards.
+- [gates](modules/gates.md) - when a check need not run: a pass on the same files, or another check that contains it; what the record cannot see.
 - [pr-gates](modules/pr-gates.md) - pipeline merge gate: check runs read fail closed, PR alerts as new findings, the bounded fix round, the merge re-check of the exact head.
 - [examiner](modules/examiner.md) - the examiner of backlog entries: packs, sessions that hold several entries, triage in shadow, proof scripts, the second look.
 - [providers](modules/providers.md) - provider routing per role: the route table, the usage-limit and clean-failure fallback, the vibe confinement.

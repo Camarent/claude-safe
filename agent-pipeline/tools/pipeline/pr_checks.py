@@ -8,12 +8,14 @@ from typing import Any, NamedTuple
 
 from audit.gate_tail import gate_tail
 
-from . import ci_clean, gate_record, pr_base, pr_checkruns, pr_findings, worktree_base
+from . import ci_clean, gate_keep, gate_record, pr_base, pr_checkruns, pr_findings, worktree_base
 from .ci_drift import ci_commands, ignore_hint
 from .configuration import (
     CHECKS_REQUIRED_KEY,
     CHECKS_TIMEOUT_S,
     CI_RUNS_LIMIT,
+    GATE_CONTAINED_LINE,
+    GATE_KIND_FULL,
     GH_CHECKS_PENDING_RC,
     GIT_SAFE_ENV,
     MASTER_MERGED_STEP,
@@ -21,7 +23,6 @@ from .configuration import (
     PR_GATE_TAIL_LINES_KEY,
     QRUN_TMP_BASE,
     SCRATCH_ENV,
-    TEST_ENV_KEY,
     all_gates_of,
     ci_gate_env,
     final_gates_of,
@@ -267,18 +268,43 @@ def _red_ci_line(c, r) -> str:
     return f'`{c}` -> add `ci.only` entry "{ignore_hint(c)}"'
 
 
-def _passed_gate(repo, c, tree, env=None):
-    """The green record of project gate command C on TREE under the test_env setting ENV (skip it), or None: no tree or a record error runs the gate as before. The key is the argv final-test records (`audit/final_check.py`): `sh -c` of C without its qrun prefix."""
-    if tree is None:
-        return None
+def _passed_gate(repo, cfg, g, here) -> dict | None:
+    """The record of a pass that stands for a run of the project gate G now (gate_keep), or None: no usable record, or an error, runs the gate. HERE: only
+    a pass in this very checkout. For the cov gate only one with its CI-like PATH."""
     try:
-        return gate_record.find_passed(repo, gate_record.shell_argv(c), tree, env=env)
+        return gate_keep.plan(cfg, [g], repo, path=_gate_kw(g.get("name"), repo).get("env", {}).get("PATH"), here=here).kept.get(g["cmd"])
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
         return None
 
 
-def gates_gate(repo, cfg, br, runner=None, everything=False) -> str:
-    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO; where CI judges the final gates (ci_judges), `gates_final` and those lines are left to it unless EVERYTHING; a gate with a green record for the identical tree is skipped and named. A red gate runs once more: green on the retry is a flake and counts green; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `pr_base.run`."""
+def _red_gates(repo, cfg, gates, kept, red_gate, here) -> list[str]:
+    """Run each of GATES that no earlier pass stands for (HERE: see _passed_gate); those go into KEPT ({cmd: record}). -> the entries of the red ones,
+    from RED_GATE(gate)."""
+    red = []
+    for g in gates:
+        # asked per gate: an earlier gate may have written files, so the tree is the one this gate would run on.
+        if (hit := _passed_gate(repo, cfg, g, here)) is not None:
+            kept[g["cmd"]] = hit
+        elif (entry := red_gate(g)) is not None:
+            red.append(entry)
+    return red
+
+
+def _skipped_lines(repo, plan) -> list[str]:
+    """-> one line for each gate of the gate_keep.Plan PLAN that did not run."""
+    contained = [GATE_CONTAINED_LINE.format(name=plan.names[c], by=by) for c, by in plan.contained.items()]
+    return contained + [CACHED_GREEN_NOTE.format(c=c, how=gate_record.skip_note(repo, rec)) for c, rec in plan.kept.items()]
+
+
+def _log_not_run(log, plan) -> None:
+    """Write the gate records of the checks that did not run to the metrics file LOG."""
+    from audit import final_check  # it loads the test runner, which this module does not need to read CI
+
+    final_check.log_not_run(log, GATE_KIND_FULL, plan)
+
+
+def gates_gate(repo, cfg, br, runner=None, everything=False, log="") -> str:
+    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO; where CI judges the final gates (ci_judges), `gates_final` and those lines are left to it unless EVERYTHING; a gate with a green record for the identical tree, or contained in another one that runs here, is skipped, named and logged in the metrics file LOG. A red gate runs once more: green on the retry is a flake and counts green; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `pr_base.run`."""
     run_cmd = runner or pr_base.run
     on_ci = not everything and ci_judges(repo, cfg)
     gates = [*gates_of(cfg), *merge_gates_of(cfg)] if on_ci else all_gates_of(cfg)
@@ -286,26 +312,21 @@ def gates_gate(repo, cfg, br, runner=None, everything=False) -> str:
     left = left_to_ci(repo, cfg) if on_ci else ""
     before = ci_clean.snapshot(repo)
     tail_n = cfg.get(PR_GATE_TAIL_LINES_KEY, PR_GATE_TAIL_LINES_DEFAULT)
-    red, skipped = [], []
+    plan = gate_keep.without_contained(cfg, gates)
     try:
-        for g in gates:
-            # re-hash per gate: an earlier gate may have written files, so the tree is the one this gate would run on.
-            hit = _passed_gate(repo, g["cmd"], gate_record.tree_hash(repo), cfg.get(TEST_ENV_KEY) or {})
-            if hit is not None:
-                skipped.append(CACHED_GREEN_NOTE.format(c=g["cmd"], how=gate_record.skip_note(repo, hit)))
-                continue
-            entry = _red_gate(repo, cfg, g, run_cmd, tail_n)
-            if entry is not None:
-                red.append(entry)
+        here = everything or not final_gates_on_ci(cfg)  # no CI judges the code after this: a pass in the worktree of a task is not enough
+        red = _red_gates(repo, cfg, [g for g in gates if g["cmd"] in plan.run], plan.kept, lambda g: _red_gate(repo, cfg, g, run_cmd, tail_n), here)
         for c in ci:
             r = _run_gate(run_cmd, c, repo, cfg)
             if r.returncode:
                 red.append(_red_ci_line(c, r))
     finally:
         ci_clean.remove_new(repo, before)
+    if log:
+        _log_not_run(log, plan)
     if red:
         raise BlockedError(f"{PR_GATES_STEP} red on {br}: {'; '.join(red)}; fix them, then run pr-ready again")
-    return "\n".join([f"{PR_GATES_STEP}: {len(gates) + len(ci)} command(s) green", *skipped, *([left] if left else [])])
+    return "\n".join([f"{PR_GATES_STEP}: {len(gates) + len(ci)} command(s) green", *_skipped_lines(repo, plan), *([left] if left else [])])
 
 
 CI_OFF_NOTE = "CI unavailable by setting: merged on green local gates"

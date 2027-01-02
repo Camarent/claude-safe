@@ -200,6 +200,33 @@ class RunNumbersTest(unittest.TestCase):
             },
         )
 
+    def test_the_checks_that_did_not_run_are_counted_with_the_time_they_saved(self):
+        def skipped(kind, **more):
+            return {"ev": "gate_cmd", "kind": kind, "gate": "test", "rc": 0, "seconds": 0, "skipped": True, **more}
+
+        rows = [
+            skipped("merge", why="kept", kept_at=1.0, kept_seconds=500.0),
+            skipped("full", why="kept", kept_at=1.0, kept_seconds=100.0),
+            skipped("full", why="kept", kept_at=1.0, kept_seconds=None),
+            skipped("task"),  # an older version gave no reason
+            skipped("merge", why="contained", by="all"),
+            {"ev": "gate_cmd", "kind": "merge", "gate": "test", "rc": 0, "seconds": 9, "skipped": False},
+        ]
+        stage = write_stage(self.folder / ".work" / "kept", metrics=rows)
+        found = run_numbers.numbers("kept", run_numbers.load(str(stage)), lambda _sid: None)
+        self.assertEqual(
+            found["checks_not_run"],
+            {"kept": 4, "seconds": 600, "without_seconds": 2, "kept_by_kind": {"full": 2, "merge": 1, "task": 1}, "contained": 1},
+        )
+        self.assertEqual(
+            run_numbers_table.cells(found)["Checks not run"],
+            {
+                "passed on the same tree before": "4 check runs (full 2, merge 1, task 1), 10 min saved, time of 2 not recorded",
+                "contained in another check": "1 check run",
+            },
+        )
+        self.assertEqual(run_numbers_table.cells(self.found)["Checks not run"]["passed on the same tree before"], "0 check runs, 0 min saved")
+
     def test_a_check_that_could_not_start_is_no_red(self):
         rows = [{"ev": "gate_cmd", "kind": kind, "gate": "test", "rc": rc, "seconds": 0} for kind, rc in (("merge", 127), ("merge", 1), ("full", 126))]
         stage = write_stage(self.folder / ".work" / "start", metrics=rows)

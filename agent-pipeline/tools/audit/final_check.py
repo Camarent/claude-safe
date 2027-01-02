@@ -5,7 +5,8 @@
 Runs, in the repo folder, every command of `checks` in `<workspace>/pipeline.json` (each as one shell command).
 A gate may set `"parallel": "<group>"`: all commands of one group run concurrently (at most tool setting gate_group_max_workers at a time),
 so a group must never share a build dir. Each command goes through qrun (tiny summary or failure excerpts). `test_env` is exported. All commands run
-even after a failure so one report shows everything; a red command runs once more (`gate_flake_rerun`). Then the Test lines of every merged task of the
+even after a failure so one report shows everything; a red command runs once more (`gate_flake_rerun`). A command that passed on this very tree is
+not run again, and the report says so with the time of that run (gate_keep). Then the Test lines of every merged task of the
 stage run once (each merge ran only those its files touch), except a line already green on this tree; not after a red gate, and not when nothing
 changed since they were all green. `--gates-only` leaves them out, `--lines-only` runs nothing else: the step before landing.
 `VERDICT: DONE` only when all pass, else
@@ -24,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # -I drops the script dir
-from pipeline import gate_hide, gate_mode, gate_record, gate_timing, pipeline_moved
+from pipeline import gate_hide, gate_keep, gate_mode, gate_record, gate_timing, pipeline_moved
 from pipeline.configuration import (
     DONE,
     ENV_GATE_KIND,
@@ -58,7 +59,7 @@ from audit.gate_tail import gate_tail
 QRUN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qrun.py")
 
 
-def _gates(cfg, merge, final=False):
+def gates(cfg, merge=False, final=False):
     """-> the gates to run: `gates`, plus `gates_merge` when MERGE (the merge gate, the preflight and the final test; never a task's gates),
     plus `gates_final` when FINAL (the final test only)."""
     return [*gates_of(cfg), *(merge_gates_of(cfg) if merge else []), *(final_gates_of(cfg) if final else [])]
@@ -66,17 +67,17 @@ def _gates(cfg, merge, final=False):
 
 def commands(cfg, merge=False, final=False):
     """-> [shell command] from `gates`, then `gates_merge` when MERGE, then `gates_final` when FINAL."""
-    return [g["cmd"] for g in _gates(cfg, merge, final)]
+    return [g["cmd"] for g in gates(cfg, merge, final)]
 
 
 def gate_names(cfg, merge=False, final=False):
     """-> {gate cmd: gate name}; empty without `gates`. MERGE adds the `gates_merge` ones, FINAL the `gates_final` ones."""
-    return {g["cmd"]: g["name"] for g in _gates(cfg, merge, final)}
+    return {g["cmd"]: g["name"] for g in gates(cfg, merge, final)}
 
 
 def gate_groups(cfg, merge=False, final=False):
     """-> {cmd: parallel group}; only the gates that name a group."""
-    return {g["cmd"]: g[GATE_PARALLEL_KEY] for g in _gates(cfg, merge, final) if g.get(GATE_PARALLEL_KEY)}
+    return {g["cmd"]: g[GATE_PARALLEL_KEY] for g in gates(cfg, merge, final) if g.get(GATE_PARALLEL_KEY)}
 
 
 def _timeout(workspace=None):
@@ -172,28 +173,13 @@ def not_started(results) -> bool:
     return bool(red) and all(rc == GATE_NOT_START_RC and text.startswith(GATE_NOT_START_MARK) for rc, text in red)
 
 
-def _units(cmds, groups):
-    """-> [[index]] in config order; commands of one group run together at the position of the group's first member."""
-    units: list[list[int]] = []
-    at: dict[str, int] = {}
-    for i, c in enumerate(cmds):
-        g = groups.get(c)
-        if g and g in at:
-            units[at[g]].append(i)
-            continue
-        if g:
-            at[g] = len(units)
-        units.append([i])
-    return units
-
-
 def run_all(cmds, repo, env, runner=run_gate, groups=None, workspace=None):
     """-> [(cmd, returncode, seconds, qrun text)] in config order. Every command runs, red or not, so the report lists all reds together (`report`
     names the gates). Commands in the same GROUPS ({cmd: group}) entry run concurrently; output is collected per command, so results stay deterministic.
     WORKSPACE: the project folder whose limits hold; None = the settings of the cwd, and the group size of the workspace REPO is in."""
     out: list[tuple[int, tuple]] = []  # (config index, result)
     most = tool_setting("GATE_GROUP_MAX_WORKERS", workspace or workspace_of(repo))
-    for unit in _units(cmds, groups or {}):
+    for unit in gate_keep.units(cmds, groups or {}):
         if len(unit) == 1:
             res = [_run_one(cmds[unit[0]], repo, env, runner, workspace)]
         else:
@@ -249,21 +235,15 @@ def log_gate_cmds(path, kind, results, names, task="", marks=None, limits=None, 
     return warns
 
 
+def log_not_run(path, kind, plan, task="") -> None:
+    """One `gate_cmd` record (rc 0, 0 seconds, `skipped`) per command of the gate_keep.Plan PLAN that does not run, with the reason in `why` and, for a
+    kept result, the time and the seconds of the run that passed."""
+    log_gate_cmds(path, kind, [(c, 0, 0, "") for c in plan.not_run], plan.names, task, marks=plan.marks(), skipped=True)
+
+
 WARN_BAD_RC = (124, 127, *KILLED_EXITS)  # timeout, cannot run, killed (the memory limit): never a warning, never rerun
 FLAKY_LINE = "gate {name}: flaky, red once and green on an unchanged rerun, not counted: {cmd}"
 TREE_CHANGED_NOTE = "green on the rerun, but files changed since the first run: still red"
-
-
-def reusable(cmds, passed, groups):
-    """-> the part of PASSED ({cmd: green record}) that CMDS need not run again: nothing after a gate that has to run, because it may read what that gate
-    writes. A command listed twice always runs."""
-    keep = {}
-    for unit in _units(cmds, groups):
-        hits = {c: passed[c] for c in (cmds[i] for i in unit) if c in passed and cmds.count(c) == 1}
-        keep.update(hits)
-        if len(hits) < len(unit):
-            break
-    return keep
 
 
 def _second_result(first, second, repo, before):
@@ -279,7 +259,7 @@ def rerun_red(results, repo, env, before, groups=None, runner=run_gate):
     seconds. A green rerun is no proof, and the command stays red, when the files are not as in BEFORE (gate_record.tree_state)."""
     last = list(results)
     flaky: list[str] = []
-    for unit in _units([r[0] for r in results], groups or {}):
+    for unit in gate_keep.units([r[0] for r in results], groups or {}):
         again = [i for i in unit if last[i][1] not in WARN_BAD_RC and (last[i][1] or flaky)]  # the red ones, and after a flake the green ones too
         new = run_all([last[i][0] for i in again], repo, env, runner=runner, groups=groups) if again else []
         for i, second in zip(again, new, strict=True):
@@ -339,18 +319,22 @@ def _ci_answer(a) -> tuple[str, str]:
     return ci_final.read(a.dir, a.stage, a.ci)
 
 
-def _run_final_gates(a, cfg, repo, cmds, gates) -> tuple[list[tuple], list[str]]:
-    """-> (results, notes) of the final gate commands CMDS (GATES: {cmd: name}), logged for the stage."""
+def _run_final_gates(a, cfg, repo) -> tuple[list[tuple], list[str]]:
+    """-> (results, notes) of the final gate commands, logged for the stage. A kept result counts only from this very checkout and with the CI-like PATH
+    of final_env: a check may be green at the merge and red without the programs that CI lacks. The notes start with the checks that did not run now
+    and when each passed."""
     env = final_env(cfg, a.dir, repo)
+    plan = gate_keep.plan(cfg, gates(cfg, merge=True, final=True), repo, path=env["PATH"], here=True)
+    names = plan.names
     if a.stage:
         env[ENV_GATE_KIND] = GATE_KIND_FULL  # qrun records the run as a full gate run (gate_timing: full limit)
-    results, flaky = run_gates(cfg, cmds, repo, env, groups=gate_groups(cfg, merge=True, final=True))
+    results, flaky = run_gates(cfg, plan.run, repo, env, groups=gate_groups(cfg, merge=True, final=True))
     if a.stage:
-        for w in log_gate_cmds(
-            os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG), GATE_KIND_FULL, results, gates, marks=marks_of(flaky), limits=cfg[GATE_TIME_WARN_KEY]
-        ):
+        log = os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG)
+        log_not_run(log, GATE_KIND_FULL, plan)
+        for w in log_gate_cmds(log, GATE_KIND_FULL, results, names, marks=marks_of(flaky), limits=cfg[GATE_TIME_WARN_KEY]):
             print(w, file=sys.stderr)  # a slow gate is a warning line; the report and the exit code stay as they are
-    return results, [*flaky_lines(flaky, gates), *filter(None, (gate_hide.note(repo),))]
+    return results, [*plan.lines(repo), *flaky_lines(flaky, names), *filter(None, (gate_hide.note(repo),))]
 
 
 def _lines(a, cfg, repo) -> tuple[list[tuple], list[str]]:
@@ -387,14 +371,13 @@ def _verify(a) -> str:
         return f"VERDICT: BLOCKED\n{ci_text}, and pipeline.json has no gates to run here"
     if not cmds:
         return "VERDICT: FAIL\nno `checks` in pipeline.json: nothing to run"
-    gates = gate_names(cfg, merge=True, final=True)
-    results, notes = _run_final_gates(a, cfg, repo, cmds, gates)
+    results, notes = _run_final_gates(a, cfg, repo)
     if any(rc for _c, rc, _s, _t in results):  # they run on the fixed code, in the step before landing at the latest
         notes = [*notes, "Test lines of the merged tasks: not run, a gate is red"] if a.stage else notes
     else:
         lines, more = _lines(a, cfg, repo)
         results, notes = [*results, *lines], [*notes, *more]
-    return "\n".join([report(results, gates), *([f"{ci_text}: the gates ran here"] if ci_text else []), *notes])
+    return "\n".join([report(results, gate_names(cfg, merge=True, final=True)), *([f"{ci_text}: the gates ran here"] if ci_text else []), *notes])
 
 
 def main(argv=None):

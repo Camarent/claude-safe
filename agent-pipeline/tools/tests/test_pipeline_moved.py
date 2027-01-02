@@ -79,12 +79,10 @@ class GateNotStartTest(unittest.TestCase):
     def test_merge_gate_that_did_not_start_is_blocked_not_red_tests(self):
         results = [("cmd", 127, 0, f"{GATE_NOT_START_MARK}: missing script gone.py")]
         with (
-            unittest.mock.patch.object(merge_wave, "_passed_gates", return_value={}),
-            unittest.mock.patch.object(merge_wave, "_log_skipped"),
             unittest.mock.patch.object(merge_wave, "_gate_results", return_value=results),
             unittest.mock.patch.object(merge_wave, "_drop_merged", return_value=[]) as dm,
         ):
-            verdict, text = merge_wave._gate_step(self.repo, "s", [], {}, self.repo, ["cmd"], None, [])
+            verdict, text = merge_wave._gate_step(self.repo, "s", [], {}, self.repo, None, [])
         self.assertEqual(verdict, BLOCKED)
         self.assertIn(GATE_NOT_START_MARK, text)
         self.assertNotIn(MERGE_RED_MARK, text)
@@ -93,12 +91,10 @@ class GateNotStartTest(unittest.TestCase):
     def test_merge_gate_real_red_stays_fail(self):
         results = [("cmd", 1, 0, "FAILED test_x")]
         with (
-            unittest.mock.patch.object(merge_wave, "_passed_gates", return_value={}),
-            unittest.mock.patch.object(merge_wave, "_log_skipped"),
             unittest.mock.patch.object(merge_wave, "_gate_results", return_value=results),
             unittest.mock.patch.object(merge_wave, "_drop_merged", return_value=[]),
         ):
-            verdict, text = merge_wave._gate_step(self.repo, "s", [], {}, self.repo, ["cmd"], None, [])
+            verdict, text = merge_wave._gate_step(self.repo, "s", [], {}, self.repo, None, [])
         self.assertIsNot(verdict, BLOCKED)
         self.assertIn(MERGE_RED_MARK, text)
 

@@ -68,7 +68,8 @@ class PassedGatesTest(unittest.TestCase):
         self.repo = Path(d.name)
         subprocess.run(["git", "init", "-q", d.name], check=True)
         (self.repo / "a.txt").write_text("1", encoding="utf-8")
-        subprocess.run(["git", "-C", d.name, "add", "a.txt"], check=True)  # an untracked file has no tree name
+        subprocess.run(["git", "-C", d.name, "add", "a.txt"], check=True)
+        subprocess.run(["git", "-C", d.name, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a"], check=True)
 
     def test_hit_on_the_same_tree_and_miss_after_a_change(self):
         gate_record.record(str(self.repo), gate_record.shell_argv("make check"), 0)

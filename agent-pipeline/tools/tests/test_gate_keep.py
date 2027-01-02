@@ -1,0 +1,283 @@
+"""gate_keep.plan: a check stands on an earlier pass only when nothing that the record knows has changed, and a check inside another one does not run beside it."""
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import qrun
+from pipeline import gate_keep, gate_record
+from pipeline.configuration import GATE_KEPT_MAX_AGE_S, ConfigError
+from pipeline.configuration.project import GATE_CONTAINS_KEY, gate_parts, project
+from tests.support.gate_record import make_repo
+from tests.support.gitrepo import git
+
+UNIT, FULL = "make unit", "make full"
+
+
+def check(name, cmd, *contains, **more):
+    return {"name": name, "cmd": cmd, **({GATE_CONTAINS_KEY: list(contains)} if contains else {}), **more}
+
+
+class Case(unittest.TestCase):
+    """A repo with one committed file; `green` records a pass there, `kept` says which checks then need no run."""
+
+    cfg: dict = {"gates": [check("unit", UNIT)]}
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.repo = make_repo(str(self.tmp / "repo"), {"a.txt": "1", "b.txt": "1"})
+        self.log = Path(self.repo, ".git", gate_record.RECORD_FILE)
+
+    def green(self, cmd=UNIT, rc=0, **kw):
+        gate_record.record(self.repo, gate_record.shell_argv(cmd), rc, **kw)
+
+    def kept(self, cfg=None, repo=None, **kw):
+        cfg = cfg or self.cfg
+        return list(gate_keep.plan(cfg, [*cfg["gates"], *cfg.get("gates_merge", [])], repo or self.repo, **kw).kept)
+
+    def write(self, name, text, repo=None):
+        Path(repo or self.repo, name).write_text(text, encoding="utf-8")
+
+    def edit_record(self, **change):
+        """Change the fields of the last record; None takes the field out."""
+        *before, last = self.log.read_text(encoding="utf-8").splitlines()
+        row = {k: v for k, v in {**json.loads(last), **change}.items() if v is not None}
+        self.log.write_text("\n".join([*before, json.dumps(row)]) + "\n", encoding="utf-8")
+
+
+class KeyTest(Case):
+    def test_a_pass_on_this_tree_is_kept(self):
+        self.green()
+        self.assertEqual(self.kept(), [UNIT])
+
+    def test_the_tree_counts_and_not_the_commit(self):
+        self.green()
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "same files, new commit")
+        self.assertEqual(self.kept(), [UNIT])
+        self.write("a.txt", "2")
+        git(self.repo, "commit", "-qam", "other files")
+        self.assertEqual(self.kept(), [])
+
+    def test_another_command_under_the_same_name_runs(self):
+        self.green()
+        self.assertEqual(self.kept({"gates": [check("unit", UNIT + " --all")]}), [])
+
+    def test_another_test_env_runs(self):
+        self.green(env={"A": "1"})
+        self.assertEqual(self.kept({**self.cfg, "test_env": {"A": "1"}}), [UNIT])
+        self.assertEqual(self.kept({**self.cfg, "test_env": {"A": "2"}}), [])
+        self.assertEqual(self.kept(), [])
+
+    def test_another_path_runs_when_the_caller_asks_for_one(self):
+        with mock.patch.dict(os.environ, {"PATH": os.environ["PATH"] + ":/other"}):
+            self.green()
+            there = os.environ["PATH"]
+        self.assertEqual(self.kept(path=there), [UNIT])
+        self.assertEqual(self.kept(path=os.environ["PATH"]), [])
+        self.assertEqual(self.kept(), [UNIT])
+
+    def test_a_pass_in_another_checkout_counts_only_where_the_caller_takes_any(self):
+        other = str(self.tmp / "other")
+        git(self.repo, "worktree", "add", "-q", "--detach", other)
+        self.green()
+        self.assertEqual(self.kept(repo=other), [UNIT])
+        self.assertEqual(self.kept(repo=other, here=True), [])
+        self.assertEqual(self.kept(here=True), [UNIT])
+
+    def test_a_record_without_the_newer_fields_counts_only_where_they_are_not_asked_for(self):
+        self.green()
+        self.edit_record(path=None, place=None, moved=None)
+        self.assertEqual(self.kept(), [UNIT])
+        self.assertEqual(self.kept(here=True), [])
+        self.assertEqual(self.kept(path=os.environ["PATH"]), [])
+
+    def test_a_checkout_that_git_cannot_name_matches_no_record(self):
+        self.green()
+        self.edit_record(place=None)
+        with mock.patch.object(gate_record, "_place", return_value=None):
+            self.assertEqual(self.kept(here=True), [])
+
+
+class AgeTest(Case):
+    def test_a_pass_counts_up_to_the_limit_and_not_from_the_future(self):
+        now = time.time()
+        for age, found in ((GATE_KEPT_MAX_AGE_S - 60, True), (GATE_KEPT_MAX_AGE_S + 60, False), (-3600, False)):
+            with self.subTest(age):
+                self.log.unlink(missing_ok=True)
+                self.green(now=now - age)
+                self.assertEqual(self.kept(), [UNIT] if found else [])
+
+    def test_an_old_pass_does_not_hide_a_younger_one_before_it_in_the_log(self):
+        self.green()
+        self.green(now=time.time() - GATE_KEPT_MAX_AGE_S - 60)
+        self.assertEqual(self.kept(), [UNIT])
+
+
+class OnlyAPassTest(Case):
+    def test_a_red_killed_or_timed_out_run_is_no_pass(self):
+        for rc in (1, 3, 124, 126, 127, 137, -9, None):
+            with self.subTest(rc):
+                self.log.unlink(missing_ok=True)
+                self.green(rc=rc)
+                self.assertEqual(self.kept(), [])
+
+    def test_a_later_red_takes_the_pass_back_and_a_still_later_pass_counts(self):
+        self.green()
+        self.green(rc=1)
+        self.assertEqual(self.kept(), [])
+        self.green()
+        self.assertEqual(self.kept(), [UNIT])
+
+    def test_a_run_beside_an_edit_is_no_pass(self):
+        before = gate_record.tree_hash(self.repo)
+        self.write("a.txt", "2")
+        self.green(tree=before)
+        self.write("a.txt", "1")
+        self.assertEqual(gate_record.tree_hash(self.repo), before)
+        self.assertEqual(self.kept(), [])
+
+    def test_a_run_that_left_a_file_is_no_pass(self):
+        before = gate_record.tree_hash(self.repo)
+        self.write("new.txt", "x")
+        self.green(tree=before)
+        os.remove(Path(self.repo, "new.txt"))
+        self.assertEqual(self.kept(), [])
+
+    def test_a_run_whose_tests_were_skipped_is_recorded_as_the_caller_sees_it(self):
+        with mock.patch.object(qrun, "_report_ok", return_value=(["SKIPPED"], 3)), mock.patch("builtins.print"), mock.patch.dict(os.environ):
+            os.environ.pop("CS_QRUN_NO_RECORD", None)
+            here = os.getcwd()
+            self.addCleanup(os.chdir, here)
+            os.chdir(self.repo)
+            self.assertEqual(qrun.main(["sh", "-c", "true"]), 3)
+            os.chdir(here)
+        self.assertEqual([r["rc"] for r in gate_record.records(self.repo)], [3])
+        self.assertEqual(self.kept({"gates": [check("unit", "true")]}), [])
+
+
+class DirtyTreeTest(Case):
+    def test_nothing_is_kept_in_a_checkout_with_changes(self):
+        self.write("a.txt", "2")
+        self.green()  # the pass is on the very files, but they are not committed
+        self.assertEqual(self.kept(), [])
+        git(self.repo, "commit", "-qam", "the same files, committed")
+        self.assertEqual(self.kept(), [UNIT])
+        self.write("new.txt", "x")
+        self.assertEqual(self.kept(), [])
+
+    def test_changes_in_a_nested_repo_count(self):
+        self.write(".gitignore", "inner/\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "ignore")
+        inner = make_repo(os.path.join(self.repo, "inner"), {"c.txt": "1"})
+        self.green()
+        self.assertEqual(self.kept(), [UNIT])
+        self.write("c.txt", "2", inner)
+        self.green()
+        self.assertEqual(self.kept(), [])
+
+
+class UnreadableRecordTest(Case):
+    def test_a_broken_line_is_passed_over_and_a_broken_record_runs_the_check(self):
+        self.green()
+        with open(self.log, "ab") as f:
+            f.write(b'{"cmd": ["sh"\n\xff\xfe\nnull\n')
+        self.assertEqual(self.kept(), [UNIT])
+        for change in ({"ts": "yesterday"}, {"ts": None}):
+            with self.subTest(change):
+                self.log.unlink()
+                self.green()
+                self.edit_record(**change)
+                self.assertEqual(self.kept(), [])
+
+    def test_no_log_and_no_repo_run_the_check(self):
+        self.assertEqual(self.kept(), [])
+        self.assertEqual(self.kept(repo=str(self.tmp)), [])
+
+
+class PlanTest(Case):
+    def test_nothing_after_a_check_that_has_to_run_is_kept(self):
+        self.green(FULL)
+        cfg = {"gates": [check("unit", UNIT), check("full", FULL)]}
+        self.assertEqual(self.kept(cfg), [])
+        self.green(UNIT)
+        self.assertEqual(self.kept(cfg), [UNIT, FULL])
+
+    def test_gate_reuse_off_keeps_nothing(self):
+        self.green()
+        self.assertEqual(self.kept({**self.cfg, "gate_reuse": False}), [])
+
+    def test_the_lines_and_marks_say_why_a_check_did_not_run(self):
+        self.green(FULL, timing=(12.5, None))
+        cfg = {"gates": [check("unit", UNIT)], "gates_merge": [check("full", FULL, "unit")]}
+        plan = gate_keep.plan(cfg, [*cfg["gates"], *cfg["gates_merge"]], self.repo)
+        self.assertEqual((plan.run, list(plan.kept), plan.contained), ([], [FULL], {UNIT: "full"}))
+        lines = plan.lines(self.repo)
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(lines[0].startswith("2 of 2 checks did not run now: full, unit."), lines[0])
+        self.assertRegex(lines[1], r"^gate full: skipped, identical passed tree \w{40}, record .* passed at \d{4}-")
+        self.assertEqual(lines[2], "gate unit: not run on its own, `full` contains it")
+        marks = plan.marks()
+        self.assertEqual((marks[FULL]["why"], marks[FULL]["kept_seconds"]), ("kept", 12.5))
+        self.assertAlmostEqual(marks[FULL]["kept_at"], time.time(), delta=600)
+        self.assertEqual(marks[UNIT], {"why": "contained", "by": "full"})
+
+    def test_all_run_gives_no_line(self):
+        self.assertEqual(gate_keep.plan(self.cfg, self.cfg["gates"], self.repo).lines(self.repo), [])
+
+
+class ContainsTest(Case):
+    cfg: dict = {"gates": [check("unit", UNIT)], "gates_merge": [check("mid", "make mid", "unit"), check("full", FULL, "mid")]}
+
+    def test_a_contained_check_does_not_run_beside_the_one_that_contains_it(self):
+        plan = gate_keep.plan(self.cfg, [*self.cfg["gates"], *self.cfg["gates_merge"]], self.repo)
+        self.assertEqual((plan.run, plan.contained), ([FULL], {UNIT: "full", "make mid": "full"}))
+
+    def test_it_runs_where_the_other_one_is_not_part_of_the_run(self):
+        plan = gate_keep.plan(self.cfg, self.cfg["gates"], self.repo)
+        self.assertEqual((plan.run, plan.contained), ([UNIT], {}))
+
+    def test_a_pass_of_the_whole_is_no_pass_of_the_part(self):
+        self.green(FULL)
+        self.assertEqual(list(gate_keep.plan(self.cfg, self.cfg["gates"], self.repo).kept), [])
+
+    def test_a_later_red_of_a_part_takes_the_pass_of_the_whole_back(self):
+        self.green(FULL)
+        self.assertEqual(self.kept(), [FULL])
+        self.green(UNIT, rc=1)
+        self.assertEqual(self.kept(), [])
+
+    def test_a_name_that_is_no_check_and_a_circle_are_refused(self):
+        for gates, words in (
+            ([check("a", "x", "b")], "`contains` names b, which is no check"),
+            ([check("a", "x", "a")], "the check `a` contains itself"),
+            ([check("a", "x", "b"), check("b", "y", "a")], "contains itself"),
+        ):
+            with self.subTest(words), self.assertRaises(ConfigError) as caught:
+                gate_parts(gates)
+            self.assertIn(words, str(caught.exception))
+
+    def test_the_project_file_may_state_it_and_a_wrong_name_is_an_error(self):
+        file = self.tmp / "ws" / "pipeline.json"
+        file.parent.mkdir()
+        self.addCleanup(shutil.rmtree, file.parent, True)
+        checks = {"task": [check("unit", UNIT)], "merge": [check("full", FULL, "unit")]}
+        file.write_text(json.dumps({"checks": checks}), encoding="utf-8")
+        self.assertEqual(project(str(file.parent))["gates_merge"], checks["merge"])
+        checks["merge"][0][GATE_CONTAINS_KEY] = ["units"]
+        file.write_text(json.dumps({"checks": checks}), encoding="utf-8")
+        with self.assertRaisesRegex(ConfigError, "units, which is no check"):
+            project(str(file.parent))
+
+
+if __name__ == "__main__":
+    unittest.main()

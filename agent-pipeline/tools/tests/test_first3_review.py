@@ -131,10 +131,10 @@ class ReuseKeyTest(unittest.TestCase):
             self.assertFalse(gate_record.needs_shell(cmd), cmd)
 
     def test_task_gate_reuses_a_record_keyed_on_the_raw_test_env(self):
-        cfg = {"test_env": {"ROOT": "."}}
+        cfg = {"test_env": {"ROOT": "."}, "gates": [{"name": "check", "cmd": "make check"}]}
         gate_record.record(str(self.repo), gate_record.shell_argv("make check"), 0, env=cfg["test_env"])
         ran = []
-        res = taskgates._run_or_reuse(cfg, str(self.repo), str(self.repo), ["make check"], lambda fresh: (ran.extend(fresh) or [], []))[0]
+        res = taskgates._run_or_reuse(cfg, str(self.repo), lambda fresh: (ran.extend(fresh) or [], []))[0]
         self.assertEqual((ran, res[0][1]), ([], 0))
 
 

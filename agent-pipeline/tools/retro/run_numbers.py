@@ -42,6 +42,8 @@ from pipeline.configuration import (
     LEAD_AGENT_EV,
     LEAD_EV,
     METRICS_LOG,
+    NOT_RUN_CONTAINED,
+    NOT_RUN_KEPT,
     ORCH_LOG,
     PHASES_DIR,
     REPORT_INPUT_SUFFIX,
@@ -226,6 +228,22 @@ def _red_checks(stages: Sequence[Stage]) -> dict[str, dict[str, dict[str, int]]]
     return out
 
 
+def _not_run(stages: Sequence[Stage]) -> Numbers:
+    """The gate commands that did not run: `kept` ones had passed on the same tree, and `seconds` is what those passes took (`without_seconds`: of so many
+    it is not known); `contained` ones are part of another check of the same run. A record of an older version gives no reason: it is a kept one."""
+    rows = [r for s in stages for r in s.metrics if r.get("ev") == EV_GATE_CMD and r.get("skipped")]
+    kept = [r for r in rows if r.get("why", NOT_RUN_KEPT) == NOT_RUN_KEPT]
+    times = [float(r["kept_seconds"]) for r in kept if isinstance(r.get("kept_seconds"), int | float)]
+    by_kind = collections.Counter(str(r.get("kind")) for r in kept)
+    return {
+        "kept": len(kept),
+        "seconds": round(sum(times)),
+        "without_seconds": len(kept) - len(times),
+        "kept_by_kind": dict(sorted(by_kind.items())),
+        "contained": sum(r.get("why") == NOT_RUN_CONTAINED for r in rows),
+    }
+
+
 def _planned(s: Stage) -> list[dict] | None:
     """-> the tasks of the first plan: the task files the first fix plan found; without a fix plan, every task. None when a fix plan of an older version
     did not record them."""
@@ -371,6 +389,7 @@ def numbers(name: str, stages: Sequence[Stage], find: Callable[[str], str | None
         "skipped_at_usage_limit": _skipped(stages),
         "time": _time(stages),
         "merges": _merges(stages),
+        "checks_not_run": _not_run(stages),
         "red_checks": _red_checks(stages),
         "tasks": _tasks(stages),
         "reviews": _reviews(stages),

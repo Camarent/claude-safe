@@ -29,7 +29,7 @@ from audit import final_check
 from pipeline import (
     ci_drift,
     gate_hide,
-    gate_record,
+    gate_keep,
     gate_slots,
     merge_commit,
     merged_tests,
@@ -53,7 +53,6 @@ from pipeline.configuration import (
     FAIL,
     GATE_KIND_MERGE,
     GATE_NOT_START_MARK,
-    GATE_REUSE_KEY,
     MERGE_CONFLICT_MARK,
     MERGE_KEY_STEP_PREFIX,
     MERGE_RED_MARK,
@@ -61,7 +60,6 @@ from pipeline.configuration import (
     MERGE_SLOT_WAIT_MAX_S,
     METRICS_LOG,
     ORCH_LOG,
-    PROJECT_DEFAULTS,
     SCRIPT,
     TEST_ENV_KEY,
     WORK_DIR,
@@ -88,18 +86,6 @@ def _drop_merged(a_dir, stage, tasks):
         except RuntimeError as e:
             out.append(f"{t}: not removed: {e}")
     return out
-
-
-def _passed_gates(repo, cmds, env=None):
-    """CMDS whose green run (a qrun record) is on the merged tree of REPO -> {cmd: record}, keyed as gate_record.passed_gates. The base (stage-branch HEAD) is not compared: a squash merge makes a new HEAD, the tree is what was tested. No tree (not a repo): no skip."""
-    return gate_record.passed_gates(repo, cmds, env)
-
-
-def _log_skipped(a_dir, stage, tasks, skipped, gates):
-    """A skipped gate command still gets its gate_cmd metrics record (rc 0, seconds 0)."""
-    final_check.log_gate_cmds(
-        os.path.join(a_dir, WORK_DIR, stage, METRICS_LOG), GATE_KIND_MERGE, [(c, 0, 0, "") for c in skipped], gates, ",".join(tasks), skipped=True
-    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,18 +175,15 @@ def _merge_all(a_dir, stage, tasks, repo, lines):
     return None
 
 
-def _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines):
-    """Run the merge gate CMDS not already green on the merged tree. -> (verdict, text) on a red gate, else None."""
-    gates = final_check.gate_names(cfg, merge=True)
-    passed = (
-        _passed_gates(repo, cmds, cfg.get(TEST_ENV_KEY) or {}) if cfg.get(GATE_REUSE_KEY, PROJECT_DEFAULTS[GATE_REUSE_KEY]) else {}
-    )  # gate_reuse on: the merged tree was green on this base, no second run
-    passed = final_check.reusable(cmds, passed, final_check.gate_groups(cfg, merge=True))
-    for c, rec in passed.items():
-        lines.append(f"gate {gates.get(c, c)}: skipped, {gate_record.skip_note(repo, rec)}")
-    _log_skipped(a_dir, stage, tasks, passed, gates)
+def _gate_step(a_dir, stage, tasks, cfg, repo, runner, lines):
+    """Run the merge gates that no kept result and no other gate stands for (gate_keep). The base (the stage-branch HEAD) is not compared: a squash merge
+    makes a new HEAD, the tree is what was tested. -> (verdict, text) on a red gate, else None."""
+    plan = gate_keep.plan(cfg, final_check.gates(cfg, merge=True), repo)
+    gates = plan.names
+    lines += plan.lines(repo)
+    final_check.log_not_run(os.path.join(a_dir, WORK_DIR, stage, METRICS_LOG), GATE_KIND_MERGE, plan, ",".join(tasks))
     run = _GateRun(a_dir, stage, tasks, cfg, repo, runner)
-    results = _gate_results(run, [c for c in cmds if c not in passed], gates, lines)
+    results = _gate_results(run, plan.run, gates, lines)
     if final_check.not_started(results):  # a gate that could not start is an infrastructure block, not red tests
         return BLOCKED, f"{GATE_NOT_START_MARK}: the merge gate did not run, fix the pipeline and relaunch\n" + "\n".join(lines) + "\n" + final_check.report(
             results, gates
@@ -278,11 +261,10 @@ def _ci_drift_step(a_dir, stage, tasks, cfg, lines):
 def _gates_step(a_dir, stage, tasks, cfg, repo, runner, lines):
     """Run the merge gate commands of the merged tree, then the CI drift check, notes into LINES. -> (verdict, text) to stop with, else None."""
     lines += filter(None, (gate_hide.note(repo),))
-    cmds = final_check.commands(cfg, merge=True)  # the merge gate also runs `gates_merge`
-    if not cmds:
+    if not final_check.commands(cfg, merge=True):  # the merge gate also runs `gates_merge`
         lines.append("no `checks.task` or `checks.merge` in pipeline.json: nothing was run")
         return None
-    stop = _gate_step(a_dir, stage, tasks, cfg, repo, cmds, runner, lines)
+    stop = _gate_step(a_dir, stage, tasks, cfg, repo, runner, lines)
     return stop or _ci_drift_step(a_dir, stage, tasks, cfg, lines)
 
 

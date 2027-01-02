@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 
-from . import gitx, overload_wait, worktree_base, worktree_marks
+from . import gate_keep, gitx, overload_wait, worktree_base, worktree_marks
 from .backlog_file import BacklogError, backlog_store, fit_text
 from .configuration import (
     BACKLOG_NOTES_PATH,
@@ -21,6 +21,7 @@ from .configuration import (
     KNOWN_RED_BACKLOG_PROBLEM,
     KNOWN_RED_FAILED_RE,
     KNOWN_RED_LINE,
+    METRICS_LOG,
     ORCH_LOG,
     PREFLIGHT_DETAIL_LINES,
     PREFLIGHT_KEY,
@@ -74,6 +75,13 @@ def red_base_block(a) -> str:
     return _run_preflight(a, cfg, repo, folder, head)
 
 
+def _say_preflight(plan, repo) -> None:
+    """Print which gates the preflight runs on the base, and what stands for each other one of the gate_keep.Plan PLAN."""
+    gates = ", ".join(plan.names[c] for c in plan.run)
+    running = [f"preflight: running {len(plan.run)} gates on the base before planning: {gates}"] if plan.run else []
+    print("\n".join([*running, *plan.lines(repo)]), file=sys.stderr, flush=True)
+
+
 def _run_preflight(a, cfg, repo, folder, head):
     """Run the gates (and `gates_merge`) on the base unless HEAD already ran green. -> the blocked text, '' when green."""
     from audit import final_check  # tools folder is on sys.path (pipeline is imported from there)
@@ -82,9 +90,9 @@ def _run_preflight(a, cfg, repo, folder, head):
     marker = os.path.join(folder, PREFLIGHT_MARKER)
     if not cmds or (head and _read_marker(marker) == head):
         return ""
-    names = final_check.gate_names(cfg, merge=True)
-    gate_list = ", ".join(names.get(c, c) for c in cmds)
-    print(f"preflight: running {len(cmds)} gates on the base before planning: {gate_list}", file=sys.stderr, flush=True)
+    plan = gate_keep.plan(cfg, final_check.gates(cfg, merge=True), repo)
+    names = plan.names
+    _say_preflight(plan, repo)
     env = {
         **limit_env(a.dir),
         **os.environ,
@@ -92,16 +100,18 @@ def _run_preflight(a, cfg, repo, folder, head):
         ENV_GATE_KIND: GATE_KIND_MERGE,
     }  # the gates get the script time limit, not the agent-tool cap (qrun _timeout)
     results, _ = overload_wait.with_waits(
-        lambda: final_check.run_all(cmds, repo, env, groups=final_check.gate_groups(cfg, merge=True), workspace=a.dir),
+        lambda: final_check.run_all(plan.run, repo, env, groups=final_check.gate_groups(cfg, merge=True), workspace=a.dir),
         lambda rs: {r[1] for r in rs if r[1]} == {TEST_TIMEOUT_EXIT},
         overload_wait.host_of(a),
     )
     bad = [r for r in results if r[1] != 0]
+    if head and not bad:
+        os.makedirs(folder, exist_ok=True)
+        with open(marker, "w", encoding="utf-8") as f:
+            json.dump({"head": head}, f)
+    if os.path.isdir(folder):  # a feature refused for its red base gets no folder
+        final_check.log_not_run(os.path.join(folder, METRICS_LOG), GATE_KIND_MERGE, plan)
     if not bad:
-        if head:
-            os.makedirs(folder, exist_ok=True)
-            with open(marker, "w", encoding="utf-8") as f:
-                json.dump({"head": head}, f)
         return ""
     if final_check.not_started(results):  # a gate that did not start is a block of the pipeline, never a known red of the base
         return f"{GATE_NOT_START_MARK}: the base preflight did not run, fix the pipeline and relaunch\n" + final_check.report(results, names)
