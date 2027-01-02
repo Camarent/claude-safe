@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 
+from pipeline.command_wrap import bare_command, layers, segment_layers
 from pipeline.configuration import (
     BACKLOG_AGENT_SUBCOMMANDS,
     BACKLOG_EXPANSIONS,
@@ -92,17 +93,12 @@ def sed_why(segs):
 
 
 def _sed_bad(seg):
-    """-> True when SEG is a `sed -n` call (run through `snip run` too) whose script does not only print, or has an option other than -e or the quiet flag."""
+    """-> True when SEG is a `sed -n` call (run through a wrapper too) whose script does not only print, or has an option other than -e or the quiet flag."""
     try:  # shell words, quotes removed, env prefix dropped: a quoted `;`, space or newline stays inside one script word
-        words, _env = strip_prefix(shlex.split(seg.lstrip("({ ")))
+        words = next((call for call in layers(shlex.split(bare_command(seg))) if sed_call(call)), None)
     except ValueError:  # unbalanced quotes: a sed call like that is denied, any other segment is left alone
         return "sed" in seg
-    match words:
-        case [first, "run", "--", *rest] if os.path.basename(first) == "snip":
-            words = rest
-        case [first, "run", *rest] if os.path.basename(first) == "snip" and rest:
-            words = rest
-    if not sed_call(words):
+    if words is None:
         return False
     quoted = not _substitutes(seg) and not any(mark in _shell_text(seg) for mark in (*BACKLOG_EXPANSIONS, *BACKLOG_GLOB_CHARS))
     return not sed_is_print(words, SED_QUOTED_SCRIPT if quoted else SED_PRINT_SCRIPT)
@@ -284,13 +280,7 @@ def _words_are_data(seg):
 def _runs_shell(seg):
     """-> True when the command word of SEG, after wrappers, is a BACKLOG_SHELL_RUNNERS word (a shell or xargs) or an interpreter that reads its code from the
     input (`_runs_its_input`): it runs the text a reader prints. Unbalanced quotes give False (`_words_are_data` already judges such a segment as a command)."""
-    try:
-        words = _unwrap_wrappers(shlex.split(seg))
-    except ValueError:
-        return False
-    if not words:
-        return False
-    return os.path.basename(words[0]) in BACKLOG_SHELL_RUNNERS or _runs_its_input(words)
+    return any(os.path.basename(words[0]) in BACKLOG_SHELL_RUNNERS or _runs_its_input(words) for words in segment_layers(seg))
 
 
 def _unwrap_runner(words):
@@ -426,11 +416,8 @@ def _python_store_call(seg, segs):
     """-> True when SEG, one of SEGS, runs python3 (wrappers removed) against the queue store without a cs-backlog word:
     a `-c` text that names a BACKLOG_STORE_NAMES name, or a `-m` run of a tool file (`_runs_module`).
     Such a call is judged as one. Unbalanced quotes give False."""
-    try:
-        words = _unwrap_wrappers(shlex.split(seg))
-    except ValueError:
-        return False
-    if not words or os.path.basename(words[0]) != BACKLOG_PYTHON_WORD:
+    words = next((call for call in segment_layers(seg) if os.path.basename(call[0]) == BACKLOG_PYTHON_WORD), None)
+    if words is None:
         return False
     text_call = BACKLOG_PYTHON_TEXT_FLAG in words and any(name in w for w in words for name in BACKLOG_STORE_NAMES)
     return text_call or _runs_module(words, segs)

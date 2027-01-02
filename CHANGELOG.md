@@ -32,6 +32,7 @@ All notable changes to this project are listed here. The format follows
 - `orch retry` asks whether the folder of `--dir` is a job worktree, not the current one; the log of a `cs-qrun` goes to the stage scratch folder, which the session may read; the refusal log of the second provider names the refused path
 - guards: plain commands may stand before and after a `cs-qrun` call (`;`, `&&`, a new line). What hides or changes its result stays refused: a filter pipe, `||`, `&`, a group, `$?`, `exit`, a second command after a run whose output goes to a file
 - guards: `sed -n` may print by a quoted regex, a line count (`/x/,+20p`) or a block of print and drop commands
+- guards: a command that a guard refuses is refused behind a wrapper too: `nice`, `env`, `timeout` with their options, `snip`, `cs-qrun`, `uv run`, `xargs`, `sh -c`, `eval` and a command that a `python -c` text starts. So a reviewer can no longer commit, push or remove through `cs-qrun -- ...`. A `cs-qrun` call inside a loop, an `if`, a `case`, a function or behind `!` is refused
 - guards: the rules of the backlog loop and of servectl stop a call, no longer a command that only names the file to read, check or format it; the reviewer guard reads a search text with a quote in it
 - guards: a test run of a reviewer may start in any folder when the command itself names the job worktree
 - guards: a session that may write only its report may also write its own scripts in the stage scratch folder

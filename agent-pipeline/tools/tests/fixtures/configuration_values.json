@@ -3037,17 +3037,6 @@
   ],
   "facade.QRUN_GLOB_TEST_SUFFIX": ".py",
   "facade.QRUN_GLOB_USE": "scripts/dev.sh pytest <paths>",
-  "facade.QRUN_HEAD_WRAPPERS": {
-   "set": [
-    "builtin",
-    "command",
-    "env",
-    "exec",
-    "nice",
-    "nohup",
-    "time"
-   ]
-  },
   "facade.QRUN_LOG_MAX_AGE_S": 604800,
   "facade.QRUN_LOG_MAX_COUNT": 100,
   "facade.QRUN_LOG_MIN_KEEP": 20,

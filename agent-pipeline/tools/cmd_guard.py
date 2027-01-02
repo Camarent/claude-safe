@@ -4,7 +4,8 @@
 1. What hides or changes the result of a `qrun.py` call: a pipe (except one last pipe into QRUN_PIPE_TAIL), `||`, `&`, a `{...}` or `(...)` group,
    a part that sets or reads the exit status (QRUN_STATUS_WORDS, `$?`), a part with a redirect or a substitution, and a `;` or newline after a run whose
    output goes to a file (then neither the output nor the exit status shows). Plain sequencing is fine (`;`, `&&`, newline): qrun prints
-   `FAIL exit N` itself. `sh -c '...'` / `bash -c "..."` bodies are checked too.
+   `FAIL exit N` itself. A run inside a loop, `if`, `case`, function or behind `!` is refused. The texts that `sh -c`, `eval` and `python -c` run are
+   checked too, and every rule reads the command behind nice, env, timeout, snip, cs-qrun, `uv run` and xargs (pipeline/command_wrap.py).
 2. An `env`, `VAR=value` or `export` before a test command (qrun.py, node --test, pytest, cargo test, npm test, ctest, make test ...; list = configuration TEST_RUNNERS or the setting `test_runners`), also behind `timeout N`:
    headless agents are denied anyway and qrun injects the test env itself.
 
@@ -48,6 +49,7 @@ try:
         sed_why,
         servectl_why,
     )
+    from pipeline.command_wrap import layers, run_head, run_texts, segment_layers
     from pipeline.configuration import (
         CLEANUP_WT_DIR,
         QRUN_PATTERN,
@@ -55,7 +57,7 @@ try:
         SERVE_HOST,
         TOOLS_DIR,
     )
-    from pipeline.qrun_chain import REDIRECT, SUBSTITUTION, is_qrun, pipe_tail_ok, plain_part, strip_prefix
+    from pipeline.qrun_chain import REDIRECT, SUBSTITUTION, command_head, inside_control, is_qrun, pipe_tail_ok, plain_part
     from pipeline.shellwords import join_continuations, quote_masked, split_commands, strip_heredocs
 except ImportError as err:  # fail closed: the guard cannot split commands, so it denies them all with a clear reason
     IMPORT_FAILURE = f"cmd_guard: cannot import the pipeline package ({err}); every Bash command is denied until it imports again. Restore the tools directory."
@@ -78,10 +80,6 @@ except ImportError as err:  # fail closed: the guard cannot split commands, so i
     def pipe_tail_ok(head: str, text: str) -> bool:
         """Placeholder used only when pipeline.qrun_chain cannot be imported (verdict() denies first)."""
         return False
-
-    def strip_prefix(words: list[str]) -> tuple[list[str], bool]:
-        """Placeholder used only when pipeline.qrun_chain cannot be imported (verdict() denies first)."""
-        return words, False
 
     def split_commands(cmd, pipe=True, amp=True, newline=True) -> list[str]:
         """Minimal splitter used only when pipeline.shellwords cannot be imported (verdict() denies first)."""
@@ -165,7 +163,7 @@ STREAM_JOIN = re.compile(r"\s\d?>&\d\b")  # `2>&1`: the output of the run still 
 QRUN_MSG = (
     "Run `cs-qrun -- <command>` alone (a leading `cd dir &&` is fine): one qrun per Bash call. "
     f"This form hides the test result (a red or empty run looks green): no pipe except one last pipe into {', '.join(QRUN_PIPE_TAIL)}, no `||`, `&`, group or `$?`, "
-    "no redirect or `$(...)` in another part, no `;` after a run whose output goes to a file. "
+    "no redirect or `$(...)` in another part, no `;` after a run whose output goes to a file, no loop, `if`, `case`, function or `!` around it. "
     "To see the result, run the command bare and read the exit code; qrun already trims the output and prints `FAIL exit N`."
 )
 
@@ -177,8 +175,10 @@ def _in_group(segs, i):
 
 def _part_ok(seg):
     """-> True when SEG, a part after a qrun call, is another qrun call without a substitution or a plain_part."""
-    head = parse(seg)[1]
-    return not SUBSTITUTION.search(seg) if is_qrun(head) else plain_part(head, BENIGN_REDIRECT.sub(" ", seg))
+    head = run_head(parse(seg)[1])
+    if is_qrun(head):
+        return not SUBSTITUTION.search(seg)
+    return all(plain_part(" ".join(call), BENIGN_REDIRECT.sub(" ", seg)) for call in (*layers(head.split()), head.split()))
 
 
 def _chain_ok(segs, ops, i):
@@ -202,11 +202,12 @@ def _chain_ok(segs, ops, i):
 
 
 def qrun_why(text):
-    """-> deny reason when something after a qrun call hides or changes its result (_chain_ok), else ''."""
+    """-> deny reason when something after a qrun call hides or changes its result (_chain_ok) or the call stands in a control structure, else ''."""
     parts = OPERATORS.split(text)
     segs, ops = parts[0::2], parts[1::2]
+    controlled = [is_qrun(run_head(command_head(inner))) for inner in inside_control(segs)]
     for i, seg in enumerate(segs):
-        if is_qrun(parse(seg)[1]) and not _chain_ok(segs, ops, i):
+        if controlled[i] or (is_qrun(run_head(parse(seg)[1])) and not _chain_ok(segs, ops, i)):
             cd = next((s.split()[1] for s in segs[:i] if s.split()[:1] == ["cd"] and len(s.split()) > 1), "")
             if cd:
                 return (
@@ -421,7 +422,8 @@ def verdict_rule(cmd, agent=False):
     """-> (rule, deny reason) or ('', '') when allowed; the rule names the check that denied (denial log). AGENT: the call comes from an agent session (the hook payload has agent_type), so the cs-backlog rule applies."""
     if IMPORT_FAILURE:
         return "import", IMPORT_FAILURE
-    for body in shell_c_bodies(cmd):
+    texts = [text for seg in unquoted_segments(cmd) for call in segment_layers(seg) for text in run_texts(call)]
+    for body in dict.fromkeys([*shell_c_bodies(cmd), *texts]):
         rule, why = verdict_rule(body, agent)
         if why:
             return rule, why

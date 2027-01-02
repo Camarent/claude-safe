@@ -6,11 +6,12 @@ Active when the env var PIPELINE_REVIEW_DIR (pipeline.configuration.ENV_REVIEW_D
 Then
 1. Edit/Write/NotebookEdit are allowed only for real paths (symlinks and `..` resolved) under the job worktree, or a report file `.work/<stage>/reports/<file>`;
 2. a Bash command is denied when it visibly writes outside the job worktree (`mktemp` may create files under the scratch dir env TMPDIR,
-   `mkdir` and `cat` are not checked, `snip run <cmd>` is judged as <cmd>): a redirect, `tee`, `sed -i`, `rm`/`mv`/`cp`/`touch`/`ln`/`chmod`/`dd of=`,
+   `mkdir` and `cat` are not checked; the command behind nice, env, timeout, snip, cs-qrun or `uv run`, and the text of `sh -c`, `eval` or `python -c`,
+   is judged as if it stood alone): a redirect, `tee`, `sed -i`, `rm`/`mv`/`cp`/`touch`/`ln`/`chmod`/`dd of=`,
    `git checkout -- <paths>` and `git restore` (undo a mutation) only with the cwd or `-C` inside the job worktree, the read-only forms of `branch`, `tag`, `remote`, `stash`, `worktree`, `config`
    anywhere, and every other git command that changes the work tree, index or shared repo (commit, add, reset, clean, push, update-ref ...) never; `xargs` (unless it runs only ls/cat/head/tail/wc/grep/file/stat/test), `sudo`, `find -delete/-exec` and `--output=` are denied.
 3. a Bash test run through qrun starts in the job worktree: from another folder it would test other code than the mutated one.
-Known limits: no full shell parser. `$(...)`, variables in a path (denied when they are a write target), `python -c`/`node -e` writes and
+Known limits: no full shell parser. `$(...)`, variables in a path (denied when they are a write target), files that `python -c`/`node -e` text writes and
 scripts that write files are NOT detected; the brief and the agent file carry the rest of the rule.
 A malformed hook input (with the env var set) exits 2 with the reason on stderr (fail closed).
 
@@ -37,12 +38,13 @@ if __name__ == "__main__":  # before the pipeline imports: they can fail too
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cmd_guard
-import cmd_guard_rules
 import denial_log
 from pipeline import report_guard
 from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REVIEW_DIR, SNIP_WRAPPER
 
 try:
+    import cmd_guard_rules
+    from pipeline import command_wrap
     from pipeline.shellwords import plain_words, short_flag, split_commands
 
     PARSER_FAILURE = ""
@@ -53,15 +55,16 @@ except ImportError as err:  # fail closed: main() denies every call until the sh
         """Placeholder used only when pipeline.shellwords cannot be imported (main() denies first)."""
         return False
 
-    def plain_words(cmd) -> list[str] | None:
-        """Placeholder used only when pipeline.shellwords cannot be imported (main() denies first)."""
-        return None
-
     def split_commands(cmd, pipe=True, amp=True, newline=True) -> list[str]:
         """Placeholder used only when pipeline.shellwords cannot be imported (main() denies first)."""
         return [cmd]
 
+    def plain_words(cmd) -> list[str] | None:
+        """Placeholder used only when pipeline.shellwords cannot be imported (main() denies first)."""
+        return None
 
+
+from pipeline.qrun_chain import prefix_folders, strip_prefix
 from review_guard_rules import (
     CONFIG_SCOPE_OPTS,
     DENIED_HEADS,
@@ -214,11 +217,15 @@ def write_ok(tok, cwd, root):
     return target_ok(tok, cwd, root)
 
 
-def snip_verdict(args, cwd, root, exported):
-    """-> (deny reason or '', cwd) for `snip run <cmd>`: judged as <cmd>, so it is allowed only when <cmd> is; None for other forms."""
-    if args[:1] != ["run"]:
-        return None
-    return chain_verdict(shlex.join(args[1:]), cwd, root, exported) if len(args) > 1 else ("", cwd)
+def wrapped_verdict(h, cwd, root, exported):
+    """-> deny reason for what the call H starts: the command behind snip, cs-qrun or `uv run`, and each text a shell, eval or python runs, judged as if it
+    stood alone; the log file a run writes counts as a write. Else ''."""
+    inner = command_wrap.started(h)
+    if inner is None:
+        return next(filter(None, (chain_verdict(text, cwd, root, exported)[0] for text in command_wrap.run_texts(h))), "")
+    if inner.log and not write_ok(inner.log, cwd, root):
+        return outside(f"the log file `{inner.log}`", root)
+    return chain_verdict(shlex.join(inner.words), resolve(inner.folder, cwd) if inner.folder else cwd, root, exported)[0]
 
 
 def xargs_denied(args):
@@ -294,19 +301,19 @@ def denied_form(cmd):
 
 
 def head_words(seg):
-    """Command words of SEG without leading shell keywords; [] when none or unparsable."""
-    _env, head, _assigns = cmd_guard_rules.parse(seg)
+    """-> (command words of SEG without leading shell keywords, assignments and wrappers such as nice, the folders `env -C` names); no words when none or
+    unparsable."""
     try:
-        h = shlex.split(head)
+        words = shlex.split(command_wrap.bare_command(seg))  # `do rm x`, `(rm x)`: the command is what follows
     except ValueError:
-        return []
-    while h and h[0] in SHELL_KEYWORDS:  # `do rm x`, `then rm x`: the command is what follows
-        h = h[1:]
-    return h
+        return [], []
+    while words and words[0] in SHELL_KEYWORDS:
+        words = words[1:]
+    return strip_prefix(words)[0], prefix_folders(words)
 
 
-def segment_verdict(seg, cwd, root, exported=False):
-    """-> (deny reason or '', new cwd)."""
+def segment_verdict(seg, cwd, root, exported=False, text=""):
+    """-> (deny reason or '', new cwd). TEXT: SEG with the quoted separators that SEG shows as `_`, for the code of a `python -c`."""
     words = seg_words(seg)
     if words is None:
         return (
@@ -316,32 +323,31 @@ def segment_verdict(seg, cwd, root, exported=False):
     why = redirect_verdict(words, cwd, root)
     if why:
         return why, cwd
-    h = head_words(seg)
+    h, folders = head_words(text or seg)
     if not h:
         return "", cwd
-    return _head_verdict(h, words, cwd, root, exported)
+    place = cwd
+    for folder in folders:
+        place = cd_target([folder], place)
+    why = _head_verdict(h, place, root, exported or any(GIT_ENV.match(w) for w in words))
+    move = next((call for call in command_wrap.layers(h) if os.path.basename(call[0]) == "cd"), None)
+    return why, cd_target(move[1:], cwd) if move else cwd
 
 
-def _head_verdict(h, words, cwd, root, exported):
-    """-> (deny reason or '', new cwd) for the command words H of one segment (WORDS: the segment's words, quotes kept)."""
+def _head_verdict(h, cwd, root, exported):
+    """-> deny reason or '' for the command words H of one segment that runs in CWD (EXPORTED: a GIT_ variable is set for it)."""
     cmd, args = os.path.basename(h[0]), h[1:]
     if head_denied(cmd, args):
-        return denied_form(cmd), cwd
-    if cmd == "cd":
-        return "", cd_target(args, cwd)
-    if cmd == SNIP_WRAPPER and (judged := snip_verdict(args, cwd, root, exported)) is not None:
-        return judged
+        return denied_form(cmd)
     if any(os.path.basename(x) in TOOLS_DENIED for x in h[:3]):
-        return "Reviewer sessions may not run commit.py or wt.py: the driver commits and resets.", cwd
-    if why := test_run_why(h, cwd, root):
-        return why, cwd
+        return "Reviewer sessions may not run commit.py or wt.py: the driver commits and resets."
+    if why := test_run_why(h, cwd, root) or wrapped_verdict(h, cwd, root, exported):
+        return why
     if cmd == "git":
-        why = git_verdict(args, cwd, root, exported or any(GIT_ENV.match(w) for w in words))
-    elif cmd == "mktemp":
-        why = mktemp_verdict(args, cwd, root)
-    else:
-        why = writer_verdict(cmd, args, cwd, root)
-    return why, cwd
+        return git_verdict(args, cwd, root, exported)
+    if cmd == "mktemp":
+        return mktemp_verdict(args, cwd, root)
+    return writer_verdict(cmd, args, cwd, root)
 
 
 def chain_verdict(cmd, cwd, root, exported=False):
@@ -351,8 +357,9 @@ def chain_verdict(cmd, cwd, root, exported=False):
         if why:
             return why, cwd
     exported = exported or bool(GIT_EXPORT.search(cmd))  # `export GIT_DIR=..;` on an earlier segment moves every later git
-    for seg in split_commands(cmd_guard.strip_quotes(cmd)):
-        why, cwd = segment_verdict(seg, cwd, root, exported)
+    masked, whole = split_commands(cmd_guard.strip_quotes(cmd)), cmd_guard.unquoted_segments(cmd)
+    for seg, text in zip(masked, whole if len(whole) == len(masked) else masked, strict=True):
+        why, cwd = segment_verdict(seg, cwd, root, exported, text)
         if why:
             return why, cwd
     return "", cwd

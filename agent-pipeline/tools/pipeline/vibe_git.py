@@ -1,14 +1,27 @@
 """vibe_git: the git and shell-word rules of a Mistral Vibe job session.
 
 - git_reason(argv): the deny text for a git push, commit, alias config or git env config, '' to allow.
-- split_words, argv_of and shell_c_body split a shell command into the words the shell runs; segments_of (shellwords) cuts it into segments; vibe_confine uses them too.
+- split_words, argv_of and shell_c_body split a shell command into the words the shell runs; segments_of (shellwords) cuts it into segments.
+  vibe_confine uses them too.
 """
 
 import os
 import re
 import shlex
 
+from .command_wrap import started
 from .configuration import GIT_ALIAS_VALUE_WORDS, tool_cmd
+from .configuration.wrappers import (
+    ENV_SPLIT_OPTS,
+    ENV_SPLIT_PREFIXES,
+    EVAL_WORD,
+    SHELL_VALUE_OPTS,
+    SHELL_WORDS,
+    WRAPPER_POSITIONAL,
+    WRAPPER_VALUE_OPTS,
+    WRAPPER_WORDS,
+)
+from .qrun_chain import REDIRECT_OP_ALONE_RE, REDIRECT_WORD_RE
 from .shellwords import segments_of
 from .vibe_deny import retryable
 
@@ -36,29 +49,10 @@ GIT_CONFIG_WRITE_SUBS = ("set", "add", "unset", "unset-all", "replace-all", "ren
 GIT_CONFIG_FILE_OPTS = ("-f", "--file", "--blob")  # `git config` options that take the next word as value
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_]\w*=")
 ASSIGN_WORD_RE = re.compile(r"^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=")  # a leading assignment word: `name=`, `name+=`, `name[i]=`
-REDIRECT_WORD_RE = re.compile(
-    r"^(?:\d*|&)[<>]"
-)  # a leading redirect word: `>o`, `2>/dev/null`, `<docs`, `&>o`; its target is the next word when the operator stands alone
-REDIRECT_OP_ALONE_RE = re.compile(r"^(?:\d*|&)(?:[<>]{1,2}&?|[<>]\|)$")  # a redirect operator with its target in the next word: `>`, `2>`, `>>`, `>&`, `&>`
 CASE_PATTERN_RE = re.compile(r"^[^$(`]*\)$")  # a case arm pattern: `a)`, `*)`, `a|b)`; a `$(` substitution is not one
 GROUP_OPENERS = ("{", "(")  # a brace group or subshell opener: argv_of drops it, the command word follows it (`{ $x f; }`, `( $x f )`)
 
-SHELL_WORDS = ("bash", "sh", "zsh", "dash")  # shells whose `-c` string is a command line of its own
-EVAL_WORD = "eval"  # the shell builtin whose words form a command line of their own
 SHELL_C_RE = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")  # `-c`, `-lc`, `-ec`
-WRAPPER_WORDS = (
-    "env",
-    "command",
-    "exec",
-    "nohup",
-    "timeout",
-    "nice",
-    "ionice",
-    "stdbuf",
-    "xargs",
-    "sudo",
-    "time",
-)  # words that run the next word as the command
 SHELL_KEYWORDS = (
     "if",
     "then",
@@ -70,20 +64,6 @@ SHELL_KEYWORDS = (
     "!",
     "coproc",
 )  # shell reserved words that run the next word; `time` is a wrapper word instead (its -p option is skipped)
-WRAPPER_POSITIONAL = {"timeout": 1}  # wrapper words that take N positional words before the command (timeout DURATION)
-WRAPPER_VALUE_OPTS = {  # per wrapper: the options that take the next token as their value
-    "env": ("-u", "--unset", "-C", "--chdir"),
-    "exec": ("-a",),
-    "timeout": ("-s", "--signal", "-k", "--kill-after"),
-    "nice": ("-n", "--adjustment"),
-    "ionice": ("-c", "-n", "-p", "-P", "-u"),
-    "stdbuf": ("-i", "-o", "-e"),
-    "xargs": ("-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s"),
-    "sudo": ("-u", "-g", "-C", "-h", "-p", "-r", "-U"),
-    "time": ("-f", "-o"),
-}
-ENV_SPLIT_OPTS = ("-S", "--split-string")  # `env -S 'cmd args'`: the value is a command line of its own
-ENV_SPLIT_PREFIXES = ("-S", "--split-string=")  # the same option with the value attached
 
 
 def split_words(seg) -> list[str]:
@@ -95,7 +75,8 @@ def split_words(seg) -> list[str]:
 
 
 def _after_shell_word(argv):
-    """-> ARGV without the shell word it starts with (an assignment, a shell keyword, a group opener, a case arm pattern, a redirect with its target, or a `case WORD in` header), None when it starts with none of them."""
+    """-> ARGV without the shell word it starts with, None when it starts with none: an assignment, a shell keyword, a group opener,
+    a case arm pattern, a redirect with its target, or a `case WORD in` header."""
     raw = argv[0]
     if ASSIGN_WORD_RE.match(raw) or raw in SHELL_KEYWORDS or raw in GROUP_OPENERS or CASE_PATTERN_RE.match(raw):
         return argv[1:]
@@ -147,11 +128,11 @@ def shell_c_body(argv):
         return " ".join(argv[1:]) if len(argv) > 1 else None
     if not argv or argv[0] not in SHELL_WORDS:
         return None
-    for i in range(1, len(argv)):
+    i = 1
+    while i < len(argv) and argv[i].startswith(("-", "+")):
         if SHELL_C_RE.match(argv[i]):
             return " ".join(argv[i + 1 :])
-        if not argv[i].startswith("-"):
-            break
+        i += 2 if argv[i] in SHELL_VALUE_OPTS else 1
     return None
 
 
@@ -213,6 +194,8 @@ def is_git_call(cmd) -> bool:
     """True when some segment of CMD is a git call: argv[0] is git, or a shell `-c` body of a segment contains one (checked recursively, so `sh -c 'git ...'` counts)."""
     for seg in segments_of(cmd):
         argv = argv_of(seg)
+        while inner := started(argv):
+            argv = argv_of(shlex.join(inner.words))
         if argv and argv[0] == "git":
             return True
         body = shell_c_body(argv)

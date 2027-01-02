@@ -49,9 +49,6 @@ QRUN_PIPE_TAIL: tuple[str, ...] = (
 QRUN_STATUS_WORDS = frozenset(
     {"true", "false", ":", "exit", "return", "exec", "trap", "kill", "set", "eval", "then", "else", "elif", "fi", "do", "done", "esac"}
 )  # shell words that may not follow a qrun call (qrun_chain.py plain_part): they set the status, end the shell, run unread text or are part of a compound
-QRUN_HEAD_WRAPPERS = frozenset(
-    {"env", "nohup", "time", "exec", "command", "nice", "builtin"}
-)  # words dropped before the command head (pipeline/qrun_chain.py strip_prefix); `timeout DURATION` is handled apart
 RUN_FOLDER_OPTS = ("-C", "--prefix", "--directory", "--test-dir")  # options with which a build or test tool works in a named folder (pipeline/run_place.py)
 TIMEOUT_VALUE_FLAGS = frozenset({"-k", "--kill-after", "-s", "--signal"})  # `timeout` flags whose value is the next word
 DENIED_CMD_MAX = 600  # chars of each denied command kept in metrics.jsonl `denied`
