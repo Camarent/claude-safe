@@ -72,8 +72,17 @@ STEP_COMMAND_LIMITS = {
 UX_RUN_SCRIPT = "ux_run.py"  # the step that builds and serves the app before its long command
 UX_BUILD_TIMEOUT_S = 900.0  # its build command (env ORCH_SCRIPT_TIMEOUT overrides)
 AGENT_CAP_NAME = "fixed cap of a command outside a driver run"  # GATE_TIMEOUT_S; no setting raises it: the agent tool kills a command soon after
-# env a driver step adds to its commands; a test run drops it (ptest.py, tests/conftest.py): tests assert the agent-side defaults
-DRIVER_STEP_ENV = (ENV_DRIVER_RUN, ENV_AGENT_SESSION, ENV_SLOW_LOG, ENV_SLOW_STEP, *(TOOL_ENV_PREFIX + name for name in LIMIT_SETTINGS))
+# env a driver step adds to its commands or sessions; a test run drops it (ptest.py, tests/conftest.py): tests assert the defaults. Without this the report
+# files of a fixer session once turned a test red, and the fixer then ran each test behind `env -u`, a form that the guard refuses.
+DRIVER_STEP_ENV = (
+    ENV_DRIVER_RUN,
+    ENV_AGENT_SESSION,
+    ENV_SLOW_LOG,
+    ENV_SLOW_STEP,
+    ENV_REPORT_FILE,
+    ENV_REPORT_FILES,
+    *(TOOL_ENV_PREFIX + name for name in LIMIT_SETTINGS),
+)
 GATE_STEP_CEILINGS = 8  # their step limit, in script ceilings: each command has its own ceiling, so the step limit must hold several of them
 ENV_NO_INDEX = "ORCH_NO_INDEX"  # set: skip the post-merge index refresh
 ENV_ACCEPT_ROOT = (

@@ -17,14 +17,14 @@ Resolve the repo root from the script path (`cd "$(dirname "${BASH_SOURCE[0]}")/
 ## Commands
 - Run a script as `bash scripts/<x>.sh` or `scripts/<x>.sh` (the headless allowlist covers both); do not wrap it in `sh -c`.
 - Test one function: source the script behind a `[[ "${BASH_SOURCE[0]}" == "$0" ]]` main guard.
-- One qrun call per Bash call. After qrun only `&& <another cs-qrun call>` or `&& <read-only command>` (ls, echo, wc, cat, head, tail, test), e.g. `cs-qrun -- pytest && ls out`; `;`, `|`, `||` or a newline after it are denied. Do not put `env` or `VAR=value` before a test command.
+- One qrun call per Bash call. After qrun only `&& <another cs-qrun call>` or `&& <read-only command>` (ls, echo, wc, cat, head, tail, test), e.g. `cs-qrun -- pytest && ls out`; `|`, `||`, `&` and any other command after it are denied. Do not put `env` or `VAR=value` before a test command.
 
 ## Denied command forms
 The hook denies these; use the allowed form:
 - cwd is the job worktree; run plain `git <args>`, never `cd` before git.
 - `cs-qrun -- <cmd>` alone in one Bash call: no pipe, no `;`, no `cd`. For another folder: `cs-qrun --cwd <folder> -- <cmd>` (a reviewer runs `cd <job worktree> && cs-qrun -- <cmd>`, the form its guard takes).
 - `git diff` and `git show` may print only a summary: `git diff -p`, `git show -p` give the patch.
-- `env -C <dir>`, a shell loop, a group in parentheses and a heredoc are denied in most sessions: one plain command per call, or a script file in the scratch dir.
+- `env -C <dir>`, a shell loop, a group in parentheses and a heredoc are denied in most sessions: one plain command per call, or, when your brief gives that form, a script file in the scratch dir.
 - `cs-backlog --help` and `cs-report --help` are denied: the brief and the agent file give the form.
 - Tests take env only through the documented flag, never a `VAR=x` prefix.
 - Read a range with the Read tool (offset/limit); `sed -n 'A,Bp' file` is one range per call.

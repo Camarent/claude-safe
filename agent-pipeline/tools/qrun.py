@@ -38,6 +38,7 @@ from pipeline.configuration import (
     QRUN_LOG_MAX_AGE_S,
     QRUN_LOG_MAX_COUNT,
     QRUN_LOG_MIN_KEEP,
+    QRUN_MIN_LINES,
     QRUN_NO_MUTANT_MSG,
     QRUN_TMP_BASE,
     QRUN_TMP_MAX_PATH,
@@ -380,13 +381,26 @@ def _folder_fault(folder):
     return ""
 
 
-def _main(argv):
-    ap = argparse.ArgumentParser(prog="qrun")
+def _line_count(text):
+    """-> the value of --max-lines; argparse reports a ValueError and a smaller value than QRUN_MIN_LINES, which would hide the verdict."""
+    count = int(text)
+    if count < QRUN_MIN_LINES:
+        raise argparse.ArgumentTypeError(f"{text} lines cannot show the result: give {QRUN_MIN_LINES} or more")
+    return count
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The options of cs-qrun, each spelled in full: the command guards read them (QRUN_VALUE_OPTS)."""
+    ap = argparse.ArgumentParser(prog="qrun", allow_abbrev=False)
     ap.add_argument("--log")
     ap.add_argument("--cwd", default="", metavar="DIR", help="run the command in DIR (default: the current folder); no `cd` is needed")
-    ap.add_argument("--max-lines", type=int, default=40)
+    ap.add_argument("--max-lines", type=_line_count, default=40, help=f"lines of the short result, {QRUN_MIN_LINES} or more")
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
-    a = ap.parse_args(argv)
+    return ap
+
+
+def _main(argv):
+    a = build_parser().parse_args(argv)
     cmd = a.cmd[1:] if a.cmd[:1] == ["--"] else a.cmd
     if not cmd:
         print("qrun: no command", file=sys.stderr)
@@ -437,7 +451,7 @@ def _run_command(cmd, log, max_lines):
         _record_run(cwd, cmd_argv, code, tree, secs=round(seconds, 3), level=level, kind=os.environ.get(ENV_GATE_KIND), env=env_setting)
     if rc == 0 and clean_tree:
         out.insert(0, QRUN_NO_MUTANT_MSG.format(tree=clean_tree))
-    print("\n".join(out[:max_lines]))
+    print("\n".join(out[: max(max_lines, QRUN_MIN_LINES)]))
     return code
 
 

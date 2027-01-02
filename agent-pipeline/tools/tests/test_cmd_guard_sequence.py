@@ -32,6 +32,8 @@ HIDES = (  # what follows the run, or stands around it
     "{run}; command true",
     "{run}; rc=$?",
     "{run}; echo $?",
+    "{run}; git status --short",
+    "{run} && git diff --stat",
     "{run}; test $? -lt 9",
     '{run}; echo "${{PIPESTATUS[0]}}"',
     "{run} > /dev/null; echo ok",
@@ -52,16 +54,16 @@ HIDES = (  # what follows the run, or stands around it
     "{run}; {run} | grep ok",
 )
 SEQUENCES = (
-    "{run}; git status --short",
-    "{run} && git status --short",
-    "{run}\ngit status --short",
-    "{run}; git log --oneline -1; git diff --stat",
+    "{run}; ls -l",
+    "{run} && wc -l a.py",
+    "{run}\nls -l",
+    "{run}; tail -3 a.log; cat b.txt",
     "{run}; {run}",
     "{run}; wc -l a.py",
     "{run}; echo ---; {run}",
     "git status --short; {run}",
     "cd d && {run}; ls",
-    "{run} 2>&1; git status --short",
+    "{run} 2>&1; ls d",
     "{run}; ls d 2>/dev/null",
     "{run} > out.txt",
     "{run} | tail -5",
@@ -90,10 +92,10 @@ class SequenceTest(unittest.TestCase):
                 with self.subTest(cmd):
                     self.assertEqual(cmd_guard.verdict(cmd), "")
 
-    def test_another_rule_still_judges_what_follows_the_run(self):
-        self.assertEqual(cmd_guard.verdict_rule(f"{RUN}; cd /w/x && git status")[0], "cd_git")
-        self.assertEqual(cmd_guard.verdict_rule(f"{RUN}; sed -n '1w x' f")[0], "sed")
-        self.assertIn("env", cmd_guard.verdict(f"{RUN}; X=1 pytest"))
+    def test_another_rule_still_judges_what_stands_before_the_run(self):
+        self.assertEqual(cmd_guard.verdict_rule(f"cd /w/x && git status; {RUN}")[0], "cd_git")
+        self.assertEqual(cmd_guard.verdict_rule(f"sed -n '1w x' f; {RUN}")[0], "sed")
+        self.assertIn("env", cmd_guard.verdict(f"X=1 pytest; {RUN}"))
 
     def test_the_text_still_says_alone_and_names_what_is_refused(self):
         why = cmd_guard.verdict(f"{RUN} | grep ok")

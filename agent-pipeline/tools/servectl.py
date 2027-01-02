@@ -268,10 +268,10 @@ def cmd_supervise(ttl, command):
 
 
 def build_parser():
-    ap = argparse.ArgumentParser(description="start, list and stop TTL-bound dev servers")
+    ap = argparse.ArgumentParser(description="start, list and stop TTL-bound dev servers", allow_abbrev=False)
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("start", "list", "stop"):
-        p = sub.add_parser(name)
+        p = sub.add_parser(name, allow_abbrev=False)
         p.add_argument("--state-dir", default=None, help=f"state dir (default env {SERVE_DIR_ENV}, else <cwd>/{WORK_DIR}/{SERVE_DIR_NAME})")
         if name == "start":
             p.add_argument(

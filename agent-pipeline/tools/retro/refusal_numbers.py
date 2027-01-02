@@ -55,9 +55,17 @@ KINDS = {  # outcome -> (kind, pattern of the start of the result), the first ma
         ("unknown git revision", r"unknown revision|bad revision|unable to resolve revision|not a git repository"),
         ("no permission on a path", r"EACCES|[Pp]ermission denied"),
     ),
-    CUT: (("output cut", r"<persisted-output>|Output too large|\.\.\. (?:\d+ )?more \w+|\[full output: "),),
+    CUT: (  # the mark of the tool that cut, where it puts it: a result may quote one
+        (
+            "output cut",
+            (
+                r"\A\s*(?:<persisted-output>|Output too large)|^\.\.\. \d+ more lines in \S+$"
+                r"|^\.\.\. (?:\d+ )?more \w+\s*\Z|^\[full output: [^\n]*\s*\Z"
+            ),
+        ),
+    ),
 }
-PATTERNS = {outcome: [(kind, re.compile(text)) for kind, text in rows] for outcome, rows in KINDS.items()}
+PATTERNS = {outcome: [(kind, re.compile(text, re.M)) for kind, text in rows] for outcome, rows in KINDS.items()}
 
 
 class StageRecords(Protocol):

@@ -23,9 +23,8 @@ E501	agent-pipeline/tools/audit/taskgates.py	no_change	1
 E501	agent-pipeline/tools/brieflint.py	_anchor_problem	1
 E501	agent-pipeline/tools/brieflint.py	_missing_jq_key	1
 E501	agent-pipeline/tools/brieflint.py	_research_rows_problems	2
-E501	agent-pipeline/tools/cmd_guard.py	<module>	3
+E501	agent-pipeline/tools/cmd_guard.py	<module>	2
 E501	agent-pipeline/tools/cmd_guard.py	cwd_dependent	1
-E501	agent-pipeline/tools/cmd_guard.py	qrun_why	1
 E501	agent-pipeline/tools/cmd_guard.py	serve_why	1
 E501	agent-pipeline/tools/cmd_guard.py	strip_quotes	1
 E501	agent-pipeline/tools/cmd_guard.py	unquoted_segments	1

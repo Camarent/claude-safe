@@ -2,11 +2,12 @@
 moved unchanged. cmd_guard.py imports every name defined here, so the hook entry and its tests keep their imports. This module never imports cmd_guard.
 """
 
+import functools
 import os
 import re
 import shlex
 
-from pipeline.command_wrap import bare_command, layers, segment_layers
+from pipeline.command_wrap import bare_command, is_snip, layers, segment_layers
 from pipeline.configuration import (
     BACKLOG_AGENT_SUBCOMMANDS,
     BACKLOG_EXPANSIONS,
@@ -53,13 +54,12 @@ from pipeline.configuration import (
     SERVE_SCRIPT,
     SERVE_SUBCOMMANDS,
     SERVE_WRAPPER,
-    SNIP_WRAPPER,
     SOURCE_RUNNERS,
     SOURCE_SCRIPTS,
-    SOURCE_TOOL_REFUSED_OPTS,
     SOURCE_TOOLS,
+    TOOLS_DIR,
 )
-from pipeline.qrun_chain import strip_prefix
+from pipeline.qrun_chain import read_head
 from pipeline.serve_rule import start_refusal
 from sed_forms import sed_call, sed_is_print
 
@@ -79,11 +79,12 @@ BUSY_LOOP_HEAD_WAIT = re.compile(r"(?:^|[;&|(!\n])\s*(?:\w+=\S*\s+)*(?:" + "|".j
 
 def parse(seg):
     """-> (env_prefix, command head, assigns) for one command segment."""
-    words, env = strip_prefix(seg.lstrip("({ ").split())
+    head, env = read_head(seg)
+    words = head.split()
     if not words:
         return env, "", env
     assigns = words[0] in ASSIGN_WORDS and any("=" in w for w in words[1:])
-    return env, " ".join(words), assigns
+    return env, head, assigns
 
 
 def sed_why(segs):
@@ -175,10 +176,9 @@ def _runs_program(key, words):
 
 def _unwrap_wrappers(words):
     """-> WORDS past a leading `snip`, `snip run [--]` or `cs-qrun --` wrapper; WORDS unchanged when none."""
-    if words[:2] == ["snip", "run"]:
-        return words[3:] if words[2:3] == ["--"] else words[2:]
-    if words[:1] == ["snip"]:
-        return words[1:]
+    if words and is_snip(words[0]):
+        rest = words[2:] if words[1:2] == ["run"] else words[1:]
+        return rest[1:] if words[1:3] == ["run", "--"] else rest
     if words[:2] == [QRUN_WRAPPER, "--"]:
         return words[2:]
     return words
@@ -277,6 +277,7 @@ def _words_are_data(seg):
     return len(words) >= _DATA_MIN_WORDS and _command_is_data(words, _shell_text(seg))
 
 
+@functools.cache  # each part of a command asks it of all parts
 def _runs_shell(seg):
     """-> True when the command word of SEG, after wrappers, is a BACKLOG_SHELL_RUNNERS word (a shell or xargs) or an interpreter that reads its code from the
     input (`_runs_its_input`): it runs the text a reader prints. Unbalanced quotes give False (`_words_are_data` already judges such a segment as a command)."""
@@ -285,8 +286,6 @@ def _runs_shell(seg):
 
 def _unwrap_runner(words):
     """-> WORDS past a leading `snip run --` (the wrapper by its full path too), `cs-qrun --` and a SOURCE_RUNNERS call with harmless options only."""
-    if words and os.path.basename(words[0]) == SNIP_WRAPPER:
-        words = [SNIP_WRAPPER, *words[1:]]
     words = _unwrap_wrappers(words)
     sub, harmless = SOURCE_RUNNERS.get(words[0] if words else "", ("", ()))
     if not sub or words[1:2] != [sub]:
@@ -297,15 +296,23 @@ def _unwrap_runner(words):
     return words[at:]
 
 
-def _checks_source(words):
-    """-> True when WORDS call a program of SOURCE_TOOLS with one of its subcommands, or `python3 [-I]` with a script of SOURCE_SCRIPTS: it reads or formats
-    the python files among its arguments and runs none of them."""
+def _option_known(word, options):
+    """-> True when the option WORD is one of OPTIONS, in full: `--name`, `--name=value`, `-C`, `-C15`. A shortened or clustered option is none."""
+    return word.partition("=")[0] in options or (word[:2] in options and not word.startswith("--") and word[2:].isdigit())
+
+
+def _checks_source(words, segs):
+    """-> True when WORDS, a command of SEGS, call a program of SOURCE_TOOLS with one of its subcommands and only its harmless options, or `python3 [-I]` with
+    one of our SOURCE_SCRIPTS: it reads or formats the python files among its arguments, runs none of them and writes no other file. A program with a path
+    counts only when no part of the command changes the folder."""
     match words:
-        case ["python3", "-I", script, *_] | ["python3", script, *_] if script.endswith(tuple(f"/{path}" for path in SOURCE_SCRIPTS)):
-            return True
+        case ["python3", "-I", script, *_] | ["python3", script, *_] if not script.startswith("-"):
+            return os.path.realpath(script) in {os.path.realpath(os.path.join(TOOLS_DIR, path)) for path in SOURCE_SCRIPTS}
         case [program, *args] if program in SOURCE_TOOLS:
-            subs = SOURCE_TOOLS[program]
-            return (not subs or args[:1] in [[sub] for sub in subs]) and not any(w.startswith(SOURCE_TOOL_REFUSED_OPTS) for w in args)
+            subs, options = SOURCE_TOOLS[program]
+            if "/" in program and _folders(segs) != [os.getcwd()]:
+                return False
+            return (not subs or args[:1] in [[sub] for sub in subs]) and all(_option_known(w, options) for w in args if w.startswith("-"))
     return False
 
 
@@ -324,7 +331,7 @@ def _only_names(seg, segs):
         words = _unwrap_runner(shlex.split(seg))
     except ValueError:
         return False
-    return _checks_source(words) or (len(words) >= _DATA_MIN_WORDS and _command_is_data(words, bare))
+    return _checks_source(words, segs) or (len(words) >= _DATA_MIN_WORDS and _command_is_data(words, bare))
 
 
 INTERPRETER_VERSION = re.compile(r"[\d.]+$")

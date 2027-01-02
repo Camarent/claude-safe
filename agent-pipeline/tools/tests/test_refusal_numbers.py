@@ -60,6 +60,12 @@ class OutcomeTest(unittest.TestCase):
             ("Exit code 1\nthis text says: requires approval", ERROR, None),  # a command that ran was not refused
             ("Exit code 1\n3 problems", ERROR, None),
             ("<persisted-output>\nOutput too large (80KB)", OK, ("cut", "output cut")),
+            ("FAIL exit 1 (log: /a.log)\n... 12 more lines in /a.log\n1 failed", OK, ("cut", "output cut")),
+            ("a\n... more matches", OK, ("cut", "output cut")),
+            ("a\n[full output: /b.log]\n", OK, ("cut", "output cut")),
+            ("t.py:41: '... 12 more lines'\nb", OK, None),
+            ("... 12 more lines of text\nb", OK, None),
+            ("a.py: <persisted-output> is the mark\n", OK, None),
             ("the file says: No such file or directory", OK, None),
         ):
             with self.subTest(text):

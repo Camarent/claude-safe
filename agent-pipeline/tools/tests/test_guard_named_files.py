@@ -15,6 +15,7 @@ SNIP = '"/usr/local/bin/snip" run -- '
 LOOP = f"tools/{BACKLOG_LOOP_SCRIPT}"
 OLD_LOOP = f"tools/{BACKLOG_LOOP_FORWARDER}"
 SERVE = f"tools/{SERVE_SCRIPT}"
+AFFECTED = os.path.join(os.path.dirname(os.path.abspath(cmd_guard.__file__)), "pipeline", "affected.py")
 
 
 def _runs(script, wrapper, action):
@@ -85,7 +86,7 @@ class LoopNameTest(unittest.TestCase):
                 f"cs-qrun -- ruff format --check {name}",
                 f"uv run --frozen --no-sync ruff check {name}",
                 f"cd tools; lizard -l python -C 15 -w pipeline {name} retro",
-                f"python3 -I /opt/tools/pipeline/affected.py --root tools {name} tools/pipeline/backlog_wake.py",
+                f"python3 -I {AFFECTED} --root tools {name} tools/pipeline/backlog_wake.py",
                 f"grep -n def {name} | head -20",
                 f"cat {name}",
                 f"{SNIP}cat {name}",
@@ -116,7 +117,7 @@ class ServeNameTest(unittest.TestCase):
             f"sed -n 14,68p {SERVE}",
             f"git -C /w/repo diff -U4 a..b -- tools/cmd_guard.py {SERVE}",
             f"uv run --frozen --no-sync ruff check tools/docs_links.py {SERVE}",
-            f"python3 -I /opt/tools/pipeline/affected.py --root tools {SERVE}",
+            f"python3 -I {AFFECTED} --root tools {SERVE}",
             f"scripts/dev.sh fmt {SERVE}",
             f"{SNIP}cat {SERVE}",
             f"{SERVE_WRAPPER} list",

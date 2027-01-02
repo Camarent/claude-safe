@@ -11,6 +11,7 @@ from .serve import SERVE_HOST, SERVE_SUBCOMMANDS, SERVE_WRAPPER
 GUARD_WRAPPERS = frozenset(
     {"cs-cmd-guard", "cs-review-guard", "cs-model-guard"}
 )  # hook wrappers settings.json runs; agents never run them, so BASH_ALLOW leaves them out
+SNIP_PATH = "/usr/local/bin/snip"  # where it is installed
 SNIP_WRAPPER = "snip"  # output-trimming wrapper; `snip run <cmd>` is judged as <cmd> by review_guard.py
 SCRATCH_ENV = "TMPDIR"  # env var naming the agent scratch dir: mkdir/mktemp may write under it (review_guard.py)
 MODE_CHANGE_TO_EXEC = "mode change 100644 => 100755"  # the `git diff --summary` line a dev's exec-bit flip prints (repair_mode_changes)
@@ -46,9 +47,9 @@ QRUN_PIPE_TAIL: tuple[str, ...] = (
     "tail",
     "wc",
 )  # the only command that may end a pipe after qrun (`cs-qrun -- x | tail -5`): it only trims or counts the output (pipeline/qrun_chain.py pipe_tail_ok)
-QRUN_STATUS_WORDS = frozenset(
-    {"true", "false", ":", "exit", "return", "exec", "trap", "kill", "set", "eval", "then", "else", "elif", "fi", "do", "done", "esac"}
-)  # shell words that may not follow a qrun call (qrun_chain.py plain_part): they set the status, end the shell, run unread text or are part of a compound
+QRUN_SEQUENCE_READ_ONLY = tuple(w for w in QRUN_CHAIN_READ_ONLY if w != "test")  # those that may follow it behind `;` or a new line: `test` sets the status
+QRUN_SHELL_ENDERS = ("exec", "trap")  # shell words that may not stand before a qrun call: they take its output away or change how the shell ends
+QRUN_SHELL_TEXTS = ("eval", "source", ".")  # shell words that may do the same in a text no guard reads: then nothing follows the run behind `;`
 RUN_FOLDER_OPTS = ("-C", "--prefix", "--directory", "--test-dir")  # options with which a build or test tool works in a named folder (pipeline/run_place.py)
 TIMEOUT_VALUE_FLAGS = frozenset({"-k", "--kill-after", "-s", "--signal"})  # `timeout` flags whose value is the next word
 DENIED_CMD_MAX = 600  # chars of each denied command kept in metrics.jsonl `denied`
@@ -96,9 +97,9 @@ BASH_ALLOW = (  # `Bash(<pattern>)` entries of the headless allowlist; a compoun
     "ctest *",
     "make *",
     "snip *",
-    "/usr/local/bin/snip *",  # snip = the output-trimming wrapper agents put before commands
+    f"{SNIP_PATH} *",  # snip = the output-trimming wrapper agents put before commands
     '"snip" *',  # harmless: a live `claude -p` test (2026-11-09) shows a quoted head already matches the unquoted pattern, so these two entries fix nothing
-    '"/usr/local/bin/snip" *',
+    f'"{SNIP_PATH}" *',
     *(
         f"{n} *" for n in cs_names() if n not in GUARD_WRAPPERS and n not in (SERVE_WRAPPER, BACKLOG_WRAPPER, REPORT_WRITE_CMD.split()[0])
     ),  # every cs-* wrapper of paths.json except the guard hooks; a new tool needs no edit here

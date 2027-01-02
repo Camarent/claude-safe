@@ -171,9 +171,9 @@ def _task_text(raw: str, path: str, environ: Mapping[str, str]) -> str:
 
 
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None, cwd: Path | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="cs-report", description="Write a report file from checked fields.")
+    parser = argparse.ArgumentParser(prog="cs-report", description="Write a report file from checked fields.", allow_abbrev=False)
     write = parser.add_subparsers(dest="command", required=True).add_parser(
-        "write", help="read PATH.in (one JSON object with the fields, then the report text), write PATH"
+        "write", help="read PATH.in (one JSON object with the fields, then the report text), write PATH", allow_abbrev=False
     )
     write.add_argument("path", nargs="?", metavar="PATH", help="the report file, or its PATH.in (default: the session's own)")
     write.add_argument("--report", metavar="PATH", help="the same as an option")

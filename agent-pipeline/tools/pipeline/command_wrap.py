@@ -1,5 +1,10 @@
 """What a command starts: the command behind cs-qrun, snip, `uv run` and xargs, and the text a shell or python runs. Shared by the command guards, which judge
-a wrapped command by the rules of the command itself. nice, env, timeout and the like are dropped by qrun_chain.strip_prefix."""
+a wrapped command by the rules of the command itself. nice, env, timeout and the like are dropped by qrun_chain.strip_prefix.
+
+Known limits, forms no guard here sees through: options joined after the `c` of a shell (`bash -cx TEXT`), a text on the input of a shell (`bash <<EOF`,
+`echo TEXT | sh`), `env -vS TEXT`, a name imported under another name in a `python -c` text, a word that a program computes, a script file. cmd_guard and
+review_guard also do not read `$(...)`, backticks and `<(...)`; review_guard does not read a command held in a variable or an arm of `case` after the first;
+cmd_guard does not read `find -exec` or a pipe behind `sh -c '...'`."""
 
 import os
 import re
@@ -7,9 +12,12 @@ import shlex
 from collections.abc import Iterator, Sequence
 from typing import NamedTuple
 
-from .configuration import BACKLOG_INTERPRETER_VALUE_OPTS, SNIP_WRAPPER
+from .configuration import BACKLOG_INTERPRETER_VALUE_OPTS, SNIP_PATH, SNIP_WRAPPER
 from .configuration.wrappers import (
     EVAL_WORD,
+    GUARD_MAX_CHARS,
+    GUARD_MAX_LAYERS,
+    GUARD_MAX_PARTS,
     QRUN_VALUE_OPTS,
     SHELL_VALUE_OPTS,
     SHELL_WORDS,
@@ -21,13 +29,15 @@ from .configuration.wrappers import (
     WRAPPER_VALUE_OPTS,
 )
 from .python_calls import started_commands
-from .qrun_chain import drop_controls, is_qrun, strip_prefix
-from .shellwords import WORD_RE, unquoted_text
+from .qrun_chain import drop_controls, is_qrun, option_value, strip_prefix, unquoted
+from .run_place import QRUN_FOLDER_OPT, command_folders
+from .shellwords import WORD_RE, join_continuations, split_commands, strip_heredocs, unquoted_text
 
 PYTHON_WORD = re.compile(r"python[\d.]*")
 CODE_CLUSTER = re.compile(r"-[A-Za-z]*c")  # `-c`, `-lc`, `-Ic`: the next word is the code
 SCRIPT_ARGUMENT = re.compile(r"\$(?:[@*\d]|\{[@*\d])")  # a shell text that runs or passes on its own arguments
 XARGS = "xargs"
+LIMIT_ASK = "Split it: one plain command per Bash call, a long text or a loop in a script file."
 
 
 class Started(NamedTuple):
@@ -39,22 +49,36 @@ class Started(NamedTuple):
 
 
 def _options(words: Sequence[str], value_opts: Sequence[str]) -> tuple[list[tuple[str, str]], list[str]]:
-    """-> ((option, value) pairs, the words after them) of the leading options of WORDS; VALUE_OPTS take the next word. A `--` ends them and is dropped."""
-    pairs, rest = [], list(words)
-    while rest and rest[0].startswith("-") and rest[0] != "--":
-        name, eq, value = rest.pop(0).partition("=")
-        if not eq and name in value_opts and rest:
-            value = rest.pop(0)
-        pairs.append((name, value))
-    return pairs, rest[1:] if rest[:1] == ["--"] else rest
+    """-> ((option, value) pairs, the words after them) of the leading options of WORDS; VALUE_OPTS take a value. A `--` ends them and is dropped."""
+    pairs, at = [], 0
+    while at < len(words) and words[at].startswith("-") and words[at] != "--":
+        option, value, count = option_value(words[at : at + 2], value_opts)
+        pairs.append((option or words[at], value))
+        at += count
+    return pairs, list(words[at + 1 :] if words[at : at + 1] == ["--"] else words[at:])
+
+
+def run_call(words: Sequence[str]) -> tuple[list[tuple[str, str]], list[str]]:
+    """-> ((option, value) pairs of cs-qrun, the command it runs) of the qrun call WORDS. A shortened option counts as the whole one."""
+    at = next(i for i, _ in enumerate(words) if is_qrun(" ".join(words[: i + 1]))) + 1
+    return _options(words[at:], QRUN_VALUE_OPTS)
+
+
+def named_folders(words: Sequence[str]) -> list[str]:
+    """-> each folder that the qrun call WORDS names as the place of the run: with the option of qrun and with a folder option of its command."""
+    pairs, command = run_call(words)
+    return [*(value for name, value in pairs if name == QRUN_FOLDER_OPT), *command_folders(command)]
 
 
 def _qrun_started(words: Sequence[str]) -> Started:
-    at = next(i for i, w in enumerate(words) if is_qrun(" ".join(words[: i + 1]))) + 1
-    short = [opt[:n] for opt in QRUN_VALUE_OPTS for n in range(len("--x"), len(opt) + 1)]  # argparse takes `--lo` for `--log`
-    pairs, command = _options(words[at:], short)
-    found = {opt: value for name, value in pairs for opt in QRUN_VALUE_OPTS if opt.startswith(name)}
+    pairs, command = run_call(words)
+    found = dict(pairs)
     return Started(command, found.get("--cwd", ""), found.get("--log", ""))
+
+
+def is_snip(word: str) -> bool:
+    """-> True when the command word WORD is snip itself: its plain name or the path it is installed at, no other file of that name."""
+    return word in (SNIP_WRAPPER, SNIP_PATH)
 
 
 def started(words: Sequence[str]) -> Started | None:
@@ -119,6 +143,11 @@ def _python_texts(words: Sequence[str]) -> list[str]:
     return []
 
 
+def is_python(words: Sequence[str]) -> bool:
+    """-> True when the call WORDS starts a python interpreter."""
+    return bool(words) and PYTHON_WORD.fullmatch(os.path.basename(words[0])) is not None
+
+
 def run_texts(words: Sequence[str]) -> list[str]:
     """-> the command lines the call WORDS runs from a text among its arguments: `sh -c TEXT`, `eval TEXT`, and the commands a `python -c TEXT` starts."""
     if not words:
@@ -128,13 +157,16 @@ def run_texts(words: Sequence[str]) -> list[str]:
         return [" ".join(words[1:])]
     if name in SHELL_WORDS:
         return _shell_texts(words)
-    return _python_texts(words) if PYTHON_WORD.fullmatch(name) else []
+    return _python_texts(words) if is_python(words) else []
 
 
 def layers(words: Sequence[str]) -> Iterator[list[str]]:
-    """-> WORDS from the command word on, then the command each runner in them starts: `nice cs-qrun -- timeout 5 git log` gives the run and `git log`."""
+    """-> WORDS from the command word on, then the command each runner in them starts: `nice cs-qrun -- timeout 5 git log` gives the run and `git log`.
+    At most one more than GUARD_MAX_LAYERS: limit_why refuses such a command."""
     call = strip_prefix(list(words))[0]
-    while call:
+    for _ in range(GUARD_MAX_LAYERS + 1):
+        if not call:
+            return
         yield call
         inner = started(call)
         call = strip_prefix(list(inner.words))[0] if inner else []
@@ -144,9 +176,16 @@ def bare_command(segment: str) -> str:
     """-> SEGMENT without the brackets and shell words around its command: `then (git log)` gives `git log`."""
     text = drop_controls(segment).rstrip()
     mask = unquoted_text(text)
-    while mask.endswith(")") and mask.count(")") > mask.count("("):
+    while _closes_more(mask):
         text, mask = text[:-1].rstrip(), mask[:-1].rstrip()
     return text
+
+
+def _closes_more(mask: str) -> bool:
+    """-> True when the last bracket of MASK (unquoted_text of a command) closes what was opened before the command: `a b)`, `a b) }`."""
+    if mask.endswith("}"):
+        return mask[:-1].rstrip().endswith(")")
+    return mask.endswith(")") and mask.count(")") > mask.count("(")
 
 
 def segment_layers(segment: str) -> list[list[str]]:
@@ -157,9 +196,42 @@ def segment_layers(segment: str) -> list[list[str]]:
         return []
 
 
+def segments(cmd: str) -> list[str]:
+    """-> the commands of the line CMD, quotes kept: cut at each separator outside quotes; a heredoc body is none."""
+    return split_commands(join_continuations(strip_heredocs(cmd)))
+
+
+def _too_deep(cmd: str, room: int) -> bool:
+    """-> True when a command in CMD starts another one, that one the next, and so on, more than ROOM times."""
+    for segment in segments(cmd):
+        for depth, call in enumerate(segment_layers(segment), start=1):
+            if depth > room or any(_too_deep(text, room - depth) for text in run_texts(call)):
+                return True
+    return False
+
+
+def limit_why(cmd: str) -> str:
+    """-> why a guard refuses CMD unread: too long, too many parts or commands nested too deep; "" when it is none of these. Each guard asks this first, so
+    its own reading of CMD stays short."""
+    if len(cmd) > GUARD_MAX_CHARS:
+        return f"The command has more than {GUARD_MAX_CHARS} characters; the guard does not read it. {LIMIT_ASK}"
+    if len(segments(cmd)) > GUARD_MAX_PARTS:
+        return f"The command has more than {GUARD_MAX_PARTS} parts; the guard does not read it. {LIMIT_ASK}"
+    if _too_deep(cmd, GUARD_MAX_LAYERS):
+        return f"More than {GUARD_MAX_LAYERS} commands are nested in each other here; the guard does not read them. {LIMIT_ASK}"
+    return ""
+
+
 def run_head(head: str) -> str:
     """-> the command text HEAD from its qrun call on when snip or `uv run` starts that call; HEAD itself otherwise."""
-    return next((text for call in layers(head.split()) if is_qrun(text := " ".join(call))), head)
+    calls = layers([unquoted(w) for w in head.split()])
+    return next((text for call in calls if is_qrun(text := " ".join(call))), head)
+
+
+def past_snip(head: str) -> str:
+    """-> the command text HEAD without a snip (is_snip) in front of it."""
+    calls = list(layers([unquoted(w) for w in head.split()]))
+    return " ".join(calls[1]) if len(calls) > 1 and is_snip(calls[0][0]) else head
 
 
 def source_text(segment: str, words: Sequence[str]) -> str:

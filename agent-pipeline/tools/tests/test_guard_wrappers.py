@@ -174,7 +174,7 @@ class RunAlone(unittest.TestCase):
         for head in self.HEADS:
             self.assertEqual(cmd_guard.verdict(head), "", head)
             self.assertEqual(cmd_guard.verdict(f"{head} | tail -5"), "", head)
-            self.assertEqual(cmd_guard.verdict(f"{head}; git status --short"), "", head)
+            self.assertEqual(cmd_guard.verdict(f"{head}; ls -l"), "", head)
             for tail in (" | grep ok", " || true", "; echo $?", " &", " > out.txt; ls"):
                 with self.subTest(head + tail):
                     self.assertTrue(cmd_guard.verdict(head + tail))

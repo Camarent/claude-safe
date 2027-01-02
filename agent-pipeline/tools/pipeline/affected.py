@@ -203,7 +203,7 @@ def _project_list(repo, key, default) -> tuple:
 
 def main(argv, run=None) -> int:
     """CLI: prints the affected test files of the planned paths as one comma-separated line; only the files the project's runner discovers (flat tests dir when its affected_test_cmd runs ptest). ARGV is `--root SOURCE_ROOT PATH...`; the tests dir is SOURCE_ROOT/tests. RUN is the git runner (see tracked_tests)."""
-    p = argparse.ArgumentParser(description="Affected tests of the planned paths: the test files that import their modules.")
+    p = argparse.ArgumentParser(description="Affected tests of the planned paths: the test files that import their modules.", allow_abbrev=False)
     p.add_argument("--root", required=True, help="the source root: the folder whose tests dir is scanned and whose modules the paths name")
     p.add_argument("paths", nargs="*", help="planned paths, relative to the current folder")
     args = p.parse_args(argv)

@@ -84,6 +84,6 @@ Root cause: a cleared block is not a fixed cause. Each text of yours that names 
 - new: `cs-backlog add --kind bug --problem "<cause>: <sentence>" --done "<checkable sentence>" --src <report path>` (rules: `~/.claude/practices/backlog-entry.md`)
 - pipeline project: `--pipeline` on each command, evidence in `--detail` (only on `add`), no `--src`, no project name, path or data (may be public)
 
-Commands: one plain command per Bash call. Never `cd`: `git -C <dir> <args>`. No loop, shell variable or heredoc: write a script file to the scratchpad with the Write tool. The report (`PATH.in`, then `cs-report write`) is written from the folder your session starts in, never from inside a job worktree.
+Commands: one plain command per Bash call. Never `cd`: `git -C <dir> <args>`. No loop, shell variable or heredoc: separate calls, or `python3 -I -c '<code>'`. A script file in the scratchpad is refused. The report (`PATH.in`, then `cs-report write`) is written from the folder your session starts in, never from inside a job worktree.
 
 Tests: run every test or check command as `cs-qrun -- <command>`, alone in its call; in a job worktree `cs-qrun --cwd <worktree> -- <command>`. Never pipe a test run into `head` or `tail`. Locating code: use `lp nav def|refs|outline FILE SYMBOL` or `lp find "question"` before grep.

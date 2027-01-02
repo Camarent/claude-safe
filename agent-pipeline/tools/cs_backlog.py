@@ -122,11 +122,11 @@ def _resume(_args: argparse.Namespace, repo: Path, _environ: Mapping[str, str]) 
 
 
 def _parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(description="Add, list, close and block backlog.md entries; pause or resume the backlog.md loop.")
+    ap = argparse.ArgumentParser(description="Add, list, close and block backlog.md entries; pause or resume the backlog.md loop.", allow_abbrev=False)
     subs = ap.add_subparsers(dest="command", required=True)
 
     def command(name: str, handler, help_text: str) -> argparse.ArgumentParser:
-        sub = subs.add_parser(name, help=help_text)
+        sub = subs.add_parser(name, help=help_text, allow_abbrev=False)
         where = sub.add_mutually_exclusive_group()
         where.add_argument("--pipeline", action="store_true", help="use the project the pipeline is built in")
         where.add_argument(

@@ -53,9 +53,34 @@ BACKLOG_READERS = (
 )  # commands whose arguments may name a backlog.md tool: cmd_guard reads the names as data (`sed` and `find` only without their run forms: BACKLOG_FIND_RUN, sed -n print scripts)
 # commands that check or format the python files they name and run none of them: program -> the subcommands that do so, () = the program has none. Only the
 # rules on the loop and on servectl read this; cs-backlog's own rule keeps BACKLOG_READERS.
-SOURCE_TOOLS = {"lizard": (), "ruff": ("check", "format"), "scripts/dev.sh": ("ccn", "fix", "fmt")}
-SOURCE_TOOL_REFUSED_OPTS = ("-E", "--extension")  # lizard options that load a module
-SOURCE_SCRIPTS = ("tools/pipeline/affected.py",)  # our scripts, by the end of their path, that read the python files they name
+# Each has the list of the options it may have: none that loads a module (`lizard -E`), writes another file (`-o`) or names a folder.
+SOURCE_TOOLS = {
+    "lizard": (
+        (),
+        ("-l", "--languages", "-C", "--CCN", "-L", "--length", "-a", "--arguments", "-T", "--Threshold", "-w", "--warnings_only", "-m", "--modified"),
+    ),
+    "ruff": (
+        ("check", "format"),
+        (
+            "--check",
+            "--diff",
+            "--fix",
+            "--unsafe-fixes",
+            "--select",
+            "--extend-select",
+            "--ignore",
+            "--line-length",
+            "--output-format",
+            "--statistics",
+            "--no-cache",
+            "--preview",
+            "-q",
+            "--quiet",
+        ),
+    ),
+    "scripts/dev.sh": (("ccn", "fix", "fmt"), ()),
+}
+SOURCE_SCRIPTS = ("pipeline/affected.py",)  # our scripts, by their path in the tools folder, that read the python files they name
 SOURCE_RUNNERS = {"uv": ("run", ("--frozen", "--no-sync", "--locked", "-q", "--quiet"))}  # runner -> its subcommand and the options that change no program
 BACKLOG_GIT_READERS = ("add", "blame", "checkout", "commit", "diff", "grep", "log", "restore", "show", "status")  # the git subcommands read the same way
 BACKLOG_GIT_DIR_OPT = "-C"  # a git global option that takes a path before the subcommand: cmd_guard skips it and the path

@@ -9,6 +9,8 @@ SHELL_CALLS = ("system", "popen", "run", "call", "check_call", "check_output", "
 MORE_SHELL_CALLS = ("getoutput", "getstatusoutput", "spawn", "create_subprocess_shell")  # further ones, of subprocess, pty and asyncio
 ARGV_CALLS = ("exec", "spawn", "posix_spawn", "create_subprocess_exec")  # names that start so take the program first, then its words
 
+NAMED_CALLS = ("execl", "spawnl")  # those of them that take each word as an argument
+
 
 def parse_code(code: str) -> ast.Module:
     """-> the tree of the python text CODE, without the warnings the parser prints (an invalid escape): a guard keeps its stderr for its reason.
@@ -68,7 +70,9 @@ def _call_commands(call: ast.Call, bound: dict[str, list[ast.expr]]) -> list[str
     if not name.startswith(ARGV_CALLS):
         return []
     lists = [node for node in call.args if isinstance(node, (ast.List, ast.Tuple, ast.Name))]
-    return [*(text for node in lists for text in _commands(node, bound)), shlex.join(word for node in call.args for word in strings(node, bound))]
+    words = [word for node in call.args for word in strings(node, bound)]
+    unnamed = [words[:1] + words[2:]] if name.startswith(NAMED_CALLS) else []  # os.execl(path, arg0, ...): arg0 is the name the program sees
+    return [*(text for node in lists for text in _commands(node, bound)), *map(shlex.join, (words, *unnamed))]
 
 
 def started_commands(code: str) -> list[str]:

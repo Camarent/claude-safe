@@ -21,6 +21,7 @@ except 2 for malformed input and for any error of the hook itself (fail closed).
 
 import json
 import os
+import re
 import shlex
 import sys
 
@@ -40,11 +41,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cmd_guard
 import denial_log
 from pipeline import report_guard
-from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REVIEW_DIR, SNIP_WRAPPER
+from pipeline.configuration import ENV_AGENT_KIND, ENV_REPORT_FILE, ENV_REVIEW_DIR
 
 try:
     import cmd_guard_rules
-    from pipeline import command_wrap
+    from pipeline import command_wrap, guard_deadline
     from pipeline.shellwords import plain_words, short_flag, split_commands
 
     PARSER_FAILURE = ""
@@ -64,7 +65,7 @@ except ImportError as err:  # fail closed: main() denies every call until the sh
         return None
 
 
-from pipeline.qrun_chain import prefix_folders, strip_prefix
+from pipeline.qrun_chain import is_qrun, prefix_folders, strip_prefix
 from review_guard_rules import (
     CONFIG_SCOPE_OPTS,
     DENIED_HEADS,
@@ -217,12 +218,19 @@ def write_ok(tok, cwd, root):
     return target_ok(tok, cwd, root)
 
 
+PROOF_ASK = (
+    " This command stands in a `python3 -c` text. For a proof in a repository of its own, write the code to a script file in the stage scratch dir and run it "
+    "by its path: `python3 -I <scratch dir>/proof.py`."
+)
+
+
 def wrapped_verdict(h, cwd, root, exported):
     """-> deny reason for what the call H starts: the command behind snip, cs-qrun or `uv run`, and each text a shell, eval or python runs, judged as if it
     stood alone; the log file a run writes counts as a write. Else ''."""
     inner = command_wrap.started(h)
     if inner is None:
-        return next(filter(None, (chain_verdict(text, cwd, root, exported)[0] for text in command_wrap.run_texts(h))), "")
+        why = next(filter(None, (chain_verdict(text, cwd, root, exported)[0] for text in command_wrap.run_texts(h))), "")
+        return f"{why}{PROOF_ASK}" if why and command_wrap.is_python(h) else why
     if inner.log and not write_ok(inner.log, cwd, root):
         return outside(f"the log file `{inner.log}`", root)
     return chain_verdict(shlex.join(inner.words), resolve(inner.folder, cwd) if inner.folder else cwd, root, exported)[0]
@@ -291,7 +299,7 @@ def search_words(seg):
         return None
     if not words or not plain or cmd_guard_rules.parse(seg)[0]:
         return None
-    if os.path.basename(plain[0]) == SNIP_WRAPPER and plain[1:2] == ["run"]:
+    if command_wrap.is_snip(plain[0]) and plain[1:2] == ["run"]:
         plain = plain[3:] if plain[2:3] == ["--"] else plain[2:]
     return words if plain[:1] == ["grep"] or _plain_git_grep(plain) else None
 
@@ -334,6 +342,18 @@ def segment_verdict(seg, cwd, root, exported=False, text=""):
     return why, cd_target(move[1:], cwd) if move else cwd
 
 
+def run_folder_why(h, cwd, root):
+    """-> deny reason when the command words H are a qrun call in CWD that names a folder outside the job worktree ROOT as its place, for the run
+    (`--cwd`) or for its command (`npm --prefix`, `make -C`): it would test other code than the mutated one. '' for a session with no worktree."""
+    words = strip_prefix(list(h))[0]
+    if not os.path.isdir(root) or not is_qrun(" ".join(words)):
+        return ""
+    bad = next((f for f in command_wrap.named_folders(words) if re.search(r"[$`*?]", f) or not under(resolve(f, cwd), root)), None)
+    if bad is None:
+        return ""
+    return f"Run tests in the job worktree: this run names the folder {bad}, outside it, and would test other code than the one you mutated. Use {root}."
+
+
 def _head_verdict(h, cwd, root, exported):
     """-> deny reason or '' for the command words H of one segment that runs in CWD (EXPORTED: a GIT_ variable is set for it)."""
     cmd, args = os.path.basename(h[0]), h[1:]
@@ -341,7 +361,7 @@ def _head_verdict(h, cwd, root, exported):
         return denied_form(cmd)
     if any(os.path.basename(x) in TOOLS_DENIED for x in h[:3]):
         return "Reviewer sessions may not run commit.py or wt.py: the driver commits and resets."
-    if why := test_run_why(h, cwd, root) or wrapped_verdict(h, cwd, root, exported):
+    if why := run_folder_why(h, cwd, root) or test_run_why(h, cwd, root) or wrapped_verdict(h, cwd, root, exported):
         return why
     if cmd == "git":
         return git_verdict(args, cwd, root, exported)
@@ -353,7 +373,7 @@ def _head_verdict(h, cwd, root, exported):
 def chain_verdict(cmd, cwd, root, exported=False):
     """-> (deny reason or '', cwd after CMD). Each `sh -c` body is judged on its own; each segment moves the cwd for the next."""
     for body in cmd_guard.shell_c_bodies(cmd):
-        why = bash_verdict(body, cwd, root)
+        why = chain_verdict(body, cwd, root)[0]
         if why:
             return why, cwd
     exported = exported or bool(GIT_EXPORT.search(cmd))  # `export GIT_DIR=..;` on an earlier segment moves every later git
@@ -366,7 +386,8 @@ def chain_verdict(cmd, cwd, root, exported=False):
 
 
 def bash_verdict(cmd, cwd, root):
-    return chain_verdict(cmd, cwd, root)[0]
+    """-> deny reason or '' for the command line CMD that starts in CWD."""
+    return command_wrap.limit_why(cmd) or chain_verdict(cmd, cwd, root)[0]
 
 
 def verdict(data, root):
@@ -458,4 +479,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if not PARSER_FAILURE:
+        guard_deadline.arm("review_guard")
     sys.exit(main())

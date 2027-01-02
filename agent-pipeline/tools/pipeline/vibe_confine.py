@@ -14,7 +14,7 @@ import sys
 from dataclasses import replace
 
 from . import report_guard, vibe_side_hooks
-from .command_wrap import run_texts, source_text, started
+from .command_wrap import limit_why, source_text, started
 from .configuration import (
     AGENT_TOOL_TIMEOUT_S,
     HOOK_MIN_ARGS,
@@ -27,7 +27,7 @@ from .configuration.vibe_guard import SANDBOX_ARG
 from .gate_record import QRUN_NAMES
 from .qrun_chain import is_qrun
 from .shellwords import segments_of, substitution_bodies
-from .vibe_behaviour import behaviour_reason, command_words_reason
+from .vibe_behaviour import behaviour_reason, command_words_reason, python_text_reason
 from .vibe_brace import (
     BRACE_LIST_RE,
     GLOB_CHARS_RE,
@@ -327,10 +327,7 @@ def _seg_bash_reason(seg, cwd, write_cwd, ctx: GuardContext) -> str:
     checked as commands of their own."""
     argv = xargs_argv(seg) or argv_of(seg)
     body = shell_c_body(argv)
-    if body is not None:
-        why = _bash_reason(body, ctx.worktree, ctx.scratch, ctx.read, ctx.report, ctx.wrapped)
-    else:  # of a python text only the literals are known: the path rules cannot judge them
-        why = next(filter(None, (behaviour_reason(text, True) for text in run_texts(argv))), "")
+    why = python_text_reason(argv) if body is None else _bash_reason(body, ctx.worktree, ctx.scratch, ctx.read, ctx.report, ctx.wrapped)
     if why:
         return why
     why = (
@@ -365,6 +362,17 @@ def _path_key_reason(tool, args, worktree) -> str:
     return ""
 
 
+def _unreadable_reason(cmd) -> str:
+    """-> the deny reason for a bash call whose command CMD is no text or is too big to judge (limit_why), '' for any other."""
+    if not isinstance(cmd, str):
+        return retryable(
+            "bash call has no usable command string; the call is denied. Pass the command as a string.",
+            "`command` set to a string such as `ls DIR`.",
+        )
+    why = limit_why(cmd)
+    return retryable(why, "`ls DIR`, one plain command.") if why else ""
+
+
 def check(data, worktree, scratch, report="", read="", outputs=(), agent="", sandboxed=False) -> str:
     """-> '' to allow the Vibe pre_tool call DATA ({tool_name, tool_input}, the payload of Vibe's hooks), or the deny reason.
     REPORT: the one report path the brief names (or '').
@@ -383,11 +391,8 @@ def check(data, worktree, scratch, report="", read="", outputs=(), agent="", san
         return _write_reason(p, worktree, scratch, report, outputs)
     if tool in BASH_TOOLS:
         cmd = args.get("command")
-        if not isinstance(cmd, str):
-            return retryable(
-                "bash call has no usable command string; the call is denied. Pass the command as a string.",
-                "`command` set to a string such as `ls DIR`.",
-            )
+        if why := _unreadable_reason(cmd):
+            return why
         return behaviour_reason(cmd) if sandboxed else _bash_reason(cmd, worktree, scratch, read, report)
     return ""
 
@@ -470,7 +475,7 @@ def hook_main(argv) -> int:
         named = (_report_arg(argv), _read_arg(argv), outputs_arg(argv), _agent_arg(argv), SANDBOX_ARG in argv[4:])
         why = check(data, os.path.abspath(worktree), os.path.abspath(scratch), *named)
         record_call(data, state)
-    except (ValueError, OSError) as err:
+    except (ValueError, OSError, RecursionError) as err:
         why = f"hook input cannot be checked ({err}); the call is denied."
     if why:
         again = refused_before(state, why)

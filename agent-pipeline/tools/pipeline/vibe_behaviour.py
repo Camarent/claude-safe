@@ -6,7 +6,7 @@ Inside the sandbox they are the only bash rules: the mounts bound every read and
 
 import shlex
 
-from .command_wrap import run_texts, started
+from .command_wrap import is_python, run_texts, started
 from .configuration.vibe_guard import SANDBOX_FIND_RUNS
 from .qrun_chain import is_qrun
 from .shellwords import segments_of, substitution_bodies
@@ -34,6 +34,19 @@ def _find_commands(argv) -> list[list[str]]:
     return [argv[i + 1 :] for i, word in enumerate(argv) if word in SANDBOX_FIND_RUNS]
 
 
+PROOF_ASK = (
+    " This command stands in a python `-c` text. For a proof in a repository of its own, write the code to a script file in the scratch folder and run "
+    "that file."
+)
+
+
+def python_text_reason(argv) -> str:
+    """-> '' when the commands that the python `-c` text of ARGV starts keep the behaviour rules, else the deny text. Only the literals of the text are
+    known, so the path rules do not judge them."""
+    why = next(filter(None, (behaviour_reason(text, True) for text in run_texts(argv))), "") if is_python(argv) else ""
+    return f"{why}{PROOF_ASK}" if why else ""
+
+
 def _argv_reason(argv, wrapped=False) -> str:
     """-> '' when the command ARGV keeps the rules, else the deny text. A shell `-c` body, the commands of a `find` or of a python text and the command that
     cs-qrun, snip or `uv run` starts are checked as commands of their own. WRAPPED: cs-qrun runs it, so a test run may stand bare."""
@@ -44,8 +57,7 @@ def _argv_reason(argv, wrapped=False) -> str:
         return why
     if inner:
         return _argv_reason(argv_of(shlex.join(inner.words)), wrapped or is_qrun(" ".join(argv)))
-    texts = (behaviour_reason(text, True) for text in run_texts(argv))
-    return next(filter(None, (*texts, *(_argv_reason(found, wrapped) for found in _find_commands(argv)))), "")
+    return python_text_reason(argv) or next(filter(None, (_argv_reason(found, wrapped) for found in _find_commands(argv))), "")
 
 
 def behaviour_reason(cmd, wrapped=False) -> str:

@@ -44,7 +44,7 @@ BASH_NOTE = (  # every role: the Bash rules that cmd_guard denies when broken
     f" One `{QRUN_WRAPPER}` call per Bash call: after it only `&& <another {QRUN_WRAPPER} call>` or"
     f" `&& <read-only command>` ({', '.join(QRUN_CHAIN_READ_ONLY)}), "
     f"e.g. `{QRUN_WRAPPER} -- pytest && ls out`."
-    " No `;`, `&&`, `|` chains outside the qrun form: a pipe goes into a script in the scratchpad."
+    " No `;`, `&&`, `|` chains outside the qrun form: separate calls."
     " `git diff` and `git show` may print only a summary: add `-p` for the patch."
     " Read files with the Read tool, several calls in one turn, never a chain of `cat` or `sed -n`; change them with the Edit tool, never `sed -i`."
     " No shell loop, no shell variable, no heredoc, no `env -C`."

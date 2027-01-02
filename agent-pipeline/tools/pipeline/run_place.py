@@ -6,6 +6,7 @@ import re
 from .configuration import BACKLOG_SHELL_RUNNERS, RUN_FOLDER_OPTS
 
 QRUN_FOLDER_OPT = "--cwd"  # the option of qrun.py itself
+FOLDER_LETTER = "-C"  # the short one of RUN_FOLDER_OPTS: its value may be attached
 REDIRECT_WORD = re.compile(r"(?:\d*|&)[<>]")
 PYTHON_WORD = re.compile(r"python[\d.]*$")
 PYTHON_ISOLATED = ("-I", "-P")  # python then leaves the current folder out of its import path
@@ -22,6 +23,14 @@ def _folders(words: list[str], names: tuple[str, ...]) -> list[str]:
     """-> the value of each folder option of WORDS (`--prefix DIR`, `--prefix=DIR`), NAMES being the options."""
     after = [words[i + 1] if i + 1 < len(words) else "" for i, w in enumerate(words) if w in names]
     return after + [w.partition("=")[2] for w in words if w.startswith("--") and w.partition("=")[0] in names and "=" in w]
+
+
+def command_folders(command: list[str]) -> list[str]:
+    """-> each folder that the words COMMAND name as their place with a folder option (RUN_FOLDER_OPTS, `-CDIR` too). Git is left out: it reads the
+    folder, it tests nothing there."""
+    if not command or os.path.basename(command[0]) == "git":
+        return []
+    return [*_folders(command, RUN_FOLDER_OPTS), *(w[2:] for w in command if w.startswith(FOLDER_LETTER) and w != FOLDER_LETTER)]
 
 
 def _leads_out(word: str, root: str) -> bool:

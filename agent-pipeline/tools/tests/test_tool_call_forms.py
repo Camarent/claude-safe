@@ -13,8 +13,20 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cs_report
-from pipeline import vibe_journal, vibe_log
-from pipeline.configuration import ENV_AGENT_KIND, ENV_QRUN_NO_RECORD, ENV_REPORT_FILE, ENV_REVIEW_DIR, ENV_SCRATCH_DIR, report_input_path
+import qrun
+from pipeline import gate_record, vibe_journal, vibe_log
+from pipeline.configuration import (
+    DRIVER_STEP_ENV,
+    ENV_AGENT_KIND,
+    ENV_QRUN_NO_RECORD,
+    ENV_REPORT_FILE,
+    ENV_REPORT_FILES,
+    ENV_REVIEW_DIR,
+    ENV_SCRATCH_DIR,
+    QRUN_MIN_LINES,
+    report_input_path,
+)
+from pipeline.configuration.wrappers import QRUN_VALUE_OPTS
 
 QRUN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "qrun.py")
 
@@ -69,6 +81,40 @@ class QrunFolder(_Folder):
         self.assertEqual((done.returncode, self.made()), (2, []))
         self.assertIn("outside the worktree under review", done.stderr)
         self.assertEqual(self.run_q("--cwd", str(self.root / "there")).returncode, 0)
+
+    def test_a_link_out_of_the_worktree_under_review_is_no_place(self):
+        os.environ[ENV_REVIEW_DIR] = str(self.root / "there")
+        (self.root / "there" / "link").symlink_to(self.root / "here")
+        self.assertEqual(self.run_q("--cwd", str(self.root / "there" / "link")).returncode, 2)
+        self.assertEqual(self.made(), [])
+
+    def test_a_shortened_option_runs_nothing(self):
+        for option in ("--cw", "--cwd=x --cw", "--lo"):
+            with self.subTest(option):
+                self.assertEqual(self.run_q(*option.split(), str(self.root / "there")).returncode, 2)
+                self.assertEqual(self.made(), [])
+
+    def test_the_verdict_shows_for_each_line_count(self):
+        red = [sys.executable, "-c", "print('a\\n' * 9); raise SystemExit(4)"]
+        for count in ("0", "-3", "1", "x"):
+            with self.subTest(count):
+                self.assertEqual(self.run_q("--max-lines", count).returncode, 2)
+                self.assertEqual(self.made(), [])
+        command = [sys.executable, "-I", QRUN, "--max-lines", str(QRUN_MIN_LINES), "--", *red]
+        done = subprocess.run(command, cwd=self.root / "here", capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 4)
+        self.assertIn("FAIL exit 4", done.stdout)
+
+    def test_the_guards_and_the_record_know_each_option_with_a_value(self):
+        found = sorted(opt for action in qrun.build_parser()._actions if action.nargs is None for opt in action.option_strings)
+        self.assertEqual(found, sorted(QRUN_VALUE_OPTS))
+        for option in QRUN_VALUE_OPTS:
+            for words in ([option, "x"], [f"{option}=x"]):
+                argv = ["cs-qrun", *words, "--", "make", "check"]
+                self.assertEqual(gate_record.related_command_key(argv), gate_record.related_command_key(["make", "check"]), argv)
+
+    def test_a_test_run_of_a_session_does_not_see_its_reports(self):
+        self.assertLessEqual({ENV_REPORT_FILE, ENV_REPORT_FILES}, set(DRIVER_STEP_ENV))
 
     def test_the_log_of_a_session_is_in_its_scratch_folder(self):
         self.run_q()

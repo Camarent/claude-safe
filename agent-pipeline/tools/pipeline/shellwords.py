@@ -188,9 +188,9 @@ def _escaped(cmd, i) -> bool:
 
 def _comment_start(cmd, i, stack: list[tuple[str | None, str]]) -> bool:
     """-> True when the `#` at I of CMD, outside quotes, starts a comment: it opens a word, so the character before it is a word break (space, tab, newline, `;`, `&`, `|`, `(`) that is not escaped, and no `${` or `[[` body is open (a `#` inside one is a word character)."""
-    if any(closer in ("}", "]]") for _, closer in stack):
+    if cmd[i] != "#" or any(closer in ("}", "]]") for _, closer in stack):
         return False
-    return cmd[i] == "#" and (i == 0 or (cmd[i - 1] in COMMENT_WORD_BREAK and not _escaped(cmd, i - 1)))
+    return i == 0 or (cmd[i - 1] in COMMENT_WORD_BREAK and not _escaped(cmd, i - 1))
 
 
 def _step(cmd, i, quote, stack: list[tuple[str | None, str]]) -> tuple[int, str | None, tuple[int, int] | None, bool]:
