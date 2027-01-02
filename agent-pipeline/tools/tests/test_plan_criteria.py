@@ -117,6 +117,7 @@ class RoundTest(unittest.TestCase):
         self.assertEqual(self.plan_run(REWRITTEN), 0)
         self.assertEqual(len(self.prompts), 1)
         self.assertIn("A gap may add a criterion", self.prompts[0])
+        self.assertIn("no clause of it is removed or reversed. When one is wrong, leave it as it is and name it in your report as a gap", self.prompts[0])
         self.assertIn(REWRITTEN, self.task.read_text(encoding="utf-8"))
         brief = self.brief()
         self.assertRegex(brief, r"`task-4/C2` held: .*no transcript and no cap_hit gives false")
@@ -180,6 +181,7 @@ class RoundTest(unittest.TestCase):
             self.assertEqual(feature_review.review(a, plan, "task"), [])
         self.assertEqual(len(self.prompts), 1)
         self.assertIn("A gap may add a criterion", self.prompts[0])
+        self.assertIn("no clause of it is removed or reversed. When one is wrong, leave it as it is and name it in your report as a gap", self.prompts[0])
         self.assertRegex(self.brief(), r"`task-4/C2` held: .*gives false")
         self.assertFalse((phase / PLAN_REVIEW_GAPS_FILE).exists())
 

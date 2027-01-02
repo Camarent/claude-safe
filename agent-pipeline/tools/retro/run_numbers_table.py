@@ -38,6 +38,12 @@ def _money(groups: dict[str, dict]) -> dict[str, str]:
     return {k: f"${g['usd']:.2f}, {_count(g['sessions'], 'session')}" for k, g in groups.items()}
 
 
+def _audit_text(r: dict) -> str:
+    """The findings of one audit role by severity, and its steps."""
+    text = ", ".join(f"{r[k]} {k}" for k in SEVERITIES) + f" in {_count(r['steps'], 'step')}"
+    return text + (f", {r['steps_without_counts']} without counts" if r["steps_without_counts"] else "")
+
+
 def _session_cells(r: dict) -> dict[str, str]:
     """A row for which no session has a value is left out."""
     out = {}
@@ -82,16 +88,13 @@ def cells(n: Numbers) -> dict[str, dict[str, str]]:
             "late findings": str(reviews[EVENT_LATE_KEY]),
             **{f"round {k}, failed": f"{r['failed']} of {r['all']}, {_count(r[EVENT_LATE_KEY], 'late finding')}" for k, r in reviews["by_round"].items()},
         },
+        "Plan review": {"criteria changed by fix rounds": "no fix round recorded" if n["criteria_changed"] is None else str(n["criteria_changed"])},
         "Stops": {"all": str(stops["all"]), **{k: str(v) for k, v in stops["by_cause"].items()}},
         "Fixer sessions by cause": {ROUTING_FAULT.get(k, k): text for k, text in _money(n["fixer_by_cause"]).items()} or {"none": "0 sessions"},
         "Escalations": {"all": f"${escalations['usd']:.2f}, {_count(escalations['all'], 'session')}", **_money(escalations["by_role"])},
-        "Audit findings, all rounds": {
-            role: ", ".join(f"{r[k]} {k}" for k in SEVERITIES)
-            + f" in {_count(r['steps'], 'step')}"
-            + (f", {r['steps_without_counts']} without counts" if r["steps_without_counts"] else "")
-            for role, r in n["audits"]["by_role"].items()
-        },
+        "Audit findings, all rounds": {role: _audit_text(r) for role, r in n["audits"]["by_role"].items()},
         "Examiner sessions": {"all looks": exam_session_numbers.line(n["examiners"])} if n["examiners"] else {},
+        "Examiner findings by cause": {cause: str(count) for cause, count in n["examiner_findings"].items()},
         "Sessions": {f"{role}: {label}": text for role, r in n["sessions"].items() for label, text in _session_cells(r).items()},
     }
 
