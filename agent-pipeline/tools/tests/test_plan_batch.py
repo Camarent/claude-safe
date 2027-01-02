@@ -27,6 +27,7 @@ SUBCOMMANDS = {
     "phase",
     "phase-done",
     "replan",
+    "rules",
     "next-phase",
     "stage-init",
     "task",

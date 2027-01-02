@@ -5,8 +5,10 @@ import os
 import re
 
 from . import task_text
-from .configuration import COMMAND_HEADS, SESSION_ALLOW, SESSION_CMD_PREFIX, project, repo_dir, test_runners
+from .configuration import AFFECTED_TEST_CMD_KEY, COMMAND_HEADS, SESSION_ALLOW, SESSION_CMD_PREFIX, project, repo_dir, test_runners
+from .configuration.plan_tool import TEST_FORM_EXAMPLES
 from .guidelines import lang_allow, lang_allow_hint
+from .plan_task_fields import with_qrun
 from .qrun_chain import QRUN_HEAD, command_head, is_qrun
 from .shellwords import split_commands
 from .util import read_text
@@ -47,7 +49,7 @@ def _part_denied(part, allow, runners) -> bool:
 def _denied_parts(tid, where, text, allow, runners, hint) -> list[str]:
     """-> one `sessioncmd:` error per part of TEXT (split at `&&`, `||`, `;`, `|`, a lone `&`) that a dev session may not run; WHERE names the field (Test or Done), HINT(part) adds a reason."""
     return [
-        f"{SESSION_CMD_PREFIX} {tid}: {where} runs `{part.strip()}`, which a dev session may not run (not in its Bash allowlist, and not a test run inside cs-qrun --): wrap the test run as cs-qrun -- <test command>{hint(part.strip())}"
+        f"{SESSION_CMD_PREFIX} {tid}: {where} runs `{part.strip()}`, which a dev session may not run (not in its Bash allowlist, and not a test run inside cs-qrun --): wrap the test run as cs-qrun -- <test command>, one command per Test line{hint(part.strip())}"
         for part in split_commands(text, newline=False)
         if _part_denied(part, allow, runners)
     ]
@@ -69,6 +71,22 @@ def _project_allow(cfg) -> list[str]:
     """-> the patterns of the commands the project names in `tools`, which each session may run (claude.project_allow)."""
     allow = cfg.get("allow")
     return [m[1] for rule in allow if (m := BASH_RULE_RE.fullmatch(str(rule)))] if isinstance(allow, list) else []
+
+
+def is_test_form(cmd, cfg) -> bool:
+    """-> True when a dev session of a project with the settings CFG may run CMD as a Test line, by the rule of check_session_commands. The language tools
+    of a repo come on top there, so an accepted form stays accepted."""
+    allow, runners = (*SESSION_ALLOW, *_project_allow(cfg)), test_runners(cfg)
+    return not any(_part_denied(part, allow, runners) for part in split_commands(with_qrun(cmd), newline=False))
+
+
+def test_forms(cfg) -> tuple[list[str], list[str]]:
+    """-> (the accepted, the refused ones) of TEST_FORM_EXAMPLES for a project with the settings CFG, the accepted commands of its
+    `test_files` setting first."""
+    setting = cfg.get(AFFECTED_TEST_CMD_KEY)
+    own = {cmd.replace("{files}", pattern): None for pattern, cmd in setting.items()} if isinstance(setting, dict) else {}
+    accepted = [cmd for cmd in (*own, *TEST_FORM_EXAMPLES) if is_test_form(cmd, cfg)]
+    return accepted, [cmd for cmd in TEST_FORM_EXAMPLES if cmd not in accepted]
 
 
 def check_session_commands(d, tid, workspace) -> list[str]:

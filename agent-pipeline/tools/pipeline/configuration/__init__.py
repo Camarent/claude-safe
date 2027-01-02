@@ -60,6 +60,7 @@ _SUBMODULES = (
     "planning_scope",
     "planning_testcmd",
     "planning_wiring",
+    "plan_tool",
     "plan_chain",
     "project",
     "project_file",

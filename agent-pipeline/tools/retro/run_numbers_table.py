@@ -5,7 +5,7 @@ from typing import Any
 
 from pipeline.configuration.event_causes import EVENT_LATE_KEY
 
-from retro import exam_session_numbers
+from retro import exam_session_numbers, plan_numbers
 
 SEVERITIES = ("wrong", "risky", "nit")  # the counts an audit report carries, blocking ones first
 NOT_RECORDED = "-"
@@ -64,6 +64,7 @@ def cells(n: Numbers) -> dict[str, dict[str, str]]:
         "Cost": {"total": f"${cost['total_usd']:.2f}", "lead and its agents, not in the total": f"${cost['lead_usd_not_in_total']:.2f}"},
         "Cost by role": _money(cost["by_role"]),
         "Cost by model": _money(cost["by_model"]),
+        "Planning": plan_numbers.cells(n["planning"]),
         "Skipped at a usage limit": {provider: _count(k, "session") for provider, k in n["skipped_at_usage_limit"].items()},
         "Time": {
             "wall time": f"{time['wall_hours']:.1f} h",

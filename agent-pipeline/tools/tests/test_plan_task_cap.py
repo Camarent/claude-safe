@@ -1,5 +1,7 @@
-"""cs-plan task and batch refuse a task that would take the stage past max_tasks; below the cap the task is written."""
+"""max_tasks and the plan tool: a plan in the making may pass it (the check advises); a stage that runs takes no task past it."""
 
+import contextlib
+import io
 import json
 import os
 import sys
@@ -22,41 +24,36 @@ class TaskCap(unittest.TestCase):
             self.assertEqual(cli_plan.main(task_argv(i, d)), 0)
         return d, os.path.join(d, ".work", "S")
 
-    def test_task_past_the_cap_is_refused_and_writes_nothing(self):
+    def start(self, s):
+        with open(os.path.join(s, "orch.jsonl"), "w") as f:
+            f.write('{"ev": "dispatch", "task": "task-1", "id": "a1"}\n')
+
+    def test_a_plan_in_the_making_may_pass_the_cap(self):
         d, s = self.stage(30)
-        before = sorted(os.listdir(s))
-        with open(os.path.join(s, "TASKS.md"), "rb") as f:
-            tasks_before = f.read()
-        self.assertEqual(cli_plan.main(task_argv(31, d)), 2)
-        self.assertEqual(sorted(os.listdir(s)), before)
-        self.assertFalse(os.path.exists(os.path.join(s, "task-31.md")))
-        with open(os.path.join(s, "TASKS.md"), "rb") as f:
-            self.assertEqual(f.read(), tasks_before)
+        self.assertEqual(cli_plan.main(task_argv(31, d)), 0)
+        self.assertTrue(os.path.exists(os.path.join(s, "task-31.md")))
 
-    def test_refusal_message_says_to_merge_tasks(self):
-        import contextlib
-        import io
-
-        d, _ = self.stage(30)
+    def test_a_stage_that_runs_takes_no_task_past_the_cap(self):
+        d, s = self.stage(31)
+        self.start(s)
+        with open(os.path.join(s, "TASKS.md"), "rb") as f:
+            before = f.read()
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            cli_plan.main(task_argv(31, d))
-        self.assertIn("merge tasks", err.getvalue())
+            self.assertEqual(cli_plan.main(task_argv(32, d)), 2)
         self.assertIn("max_tasks", err.getvalue())
+        self.assertFalse(os.path.exists(os.path.join(s, "task-32.md")))
+        with open(os.path.join(s, "TASKS.md"), "rb") as f:
+            self.assertEqual(f.read(), before)
 
-    def test_task_below_the_cap_is_written(self):
-        d, s = self.stage(29)
-        self.assertEqual(cli_plan.main(task_argv(30, d)), 0)
-        self.assertTrue(os.path.exists(os.path.join(s, "task-30.md")))
-
-    def test_batch_past_the_cap_adds_none(self):
-        d, s = self.stage(29)
-        entries = [{"id": str(i), "title": f"t{i}", "paths": f"src/f{i}.py", "test": "true", "done": "ok"} for i in (30, 31)]
+    def test_a_batch_past_the_cap_of_a_running_stage_adds_none(self):
+        d, s = self.stage(30)
+        self.start(s)
+        entries = [{"id": str(i), "title": f"t{i}", "paths": f"src/f{i}.py", "test": "true", "done": "ok"} for i in (31, 32)]
         path = os.path.join(tracked_mkdtemp(), "tasks.json")
         with open(path, "w") as f:
             json.dump(entries, f)
         self.assertEqual(cli_plan.main(["batch", "--stage", "S", "--file", path, "--dir", d]), 2)
-        self.assertFalse(os.path.exists(os.path.join(s, "task-30.md")))
         self.assertFalse(os.path.exists(os.path.join(s, "task-31.md")))
 
 

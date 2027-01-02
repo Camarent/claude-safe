@@ -1,4 +1,4 @@
-"""cs-plan run --model: default Sonnet, opus starts the architect on Opus (tag plan-opus), no Sonnet pass."""
+"""cs-plan run --model: default Sonnet, opus starts with the decision session on Opus (tag plan-opus), then Sonnet plans."""
 
 import argparse
 import os
@@ -20,7 +20,7 @@ class PlanModelFlagTest(unittest.TestCase):
         with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
             self.parse("--model", "haiku")
 
-    def test_opus_runs_one_opus_session(self):
+    def test_opus_decides_once_and_sonnet_plans(self):
         d = tracked_mkdtemp()
         self.addCleanup(__import__("shutil").rmtree, d, ignore_errors=True)
         pf = os.path.join(d, "p")
@@ -38,7 +38,7 @@ class PlanModelFlagTest(unittest.TestCase):
         ):
             rc = plan_run.run(a)
         self.assertEqual(rc, 0)
-        self.assertEqual(seen, [("opus", "plan-opus")])
+        self.assertEqual(seen, [("opus", "plan-opus"), ("sonnet", "plan")])
 
 
 if __name__ == "__main__":

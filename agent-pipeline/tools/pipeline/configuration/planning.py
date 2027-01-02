@@ -11,7 +11,7 @@ from .pipeline_src import PIPELINE_SRC_DIR
 PLAN_ONLY_BLOCK = "blocked: no {tasks} in {dir}, only {plan}: run `{hint}`"  # cli_wave._run_guards: the stop line of a stage with a Plan.md and no TASKS.md
 NO_TASKS_HINT = "cs-wave feature --feature {stage}"  # `cs-wave run` on a stage that has Plan.md and no TASKS.md: the command that plans its phases instead
 STARTED_EVENTS = (EV_DISPATCH, EV_SKIP)  # orch.jsonl events that mark a task as started (plan.py task --before never renumbers or delays such a task)
-TASK_FILES_FAIL = 8  # above this plan_check fails: split the task by seam
+TASK_FILES_FAIL = 8  # above this plan_check advises to split the task by seam; the plan stands
 MAX_TEST_REF_FILES = 3  # the mentions rule (check_test_refs) skips a symbol found in more test files than this as generic; 0 turns that skip off
 # a dev brief tells the dev to run up to this many Affected tests in one cs-qrun call; a longer list runs its first N then, the rest at the gate; testrun.py
 # runs the same first N after the Test lines

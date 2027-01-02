@@ -221,13 +221,13 @@ def input_order_problems(d, ents, repo) -> list[str]:
 
 
 def drop_edges(d, tid, gone, repo) -> list[str]:
-    """`edit-task --drop-depends`: remove the edges of task TID to the tasks GONE from stage folder D. A PlanError, with nothing written, when there is no such
-    edge or a script sees a reason for it. TID and every task after it get an edge to each task they waited for only through a removed edge, when there
-    is a reason to wait for it or no script can judge it. -> one line per edge removed and added."""
+    """`edit-task --drop-depends`: remove the edges of task TID to the tasks GONE from stage folder D. An edge that is not there, or that a script sees a
+    reason for, is named and the others go; a PlanError, with nothing written, when none can go. TID and every task after it get an edge to each task they
+    waited for only through a removed edge, when there is a reason to wait for it or no script can judge it. -> one line per edge removed, kept and added."""
     edges = StageEdges(d, pf.read_entries(d), repo)
     ents = entries_to_write(d)
     by = {e["id"]: e for e in ents}
-    _check_drop(edges, by, tid, gone)
+    gone, left = _droppable(edges, by, tid, gone)
     before = depends_closure(ents)
     _set_depends(by[tid], [x for x in by[tid]["depends"] if x not in gone])
     notes = [f"{tid} no longer depends on {x}" for x in gone]
@@ -235,17 +235,21 @@ def drop_edges(d, tid, gone, repo) -> list[str]:
     for later in sorted(after, key=lambda t: len(before[t])):  # a task comes after everything it waits for
         notes += _keep_orders(edges, ents, by[later], before, gone if later == tid else ())
     pf.write_tasks(d, ents)
-    return notes
+    return [*notes, *(f"note: {line}" for line in left)]
 
 
-def _check_drop(edges, by, tid, gone) -> None:
-    """Raise a PlanError when task TID of BY (id -> entry) has no edge to one of GONE, or a script sees a reason for that edge."""
+def _droppable(edges, by, tid, gone) -> tuple[list[str], list[str]]:
+    """-> (the ids of GONE whose edge from task TID of BY (id -> entry) can go, one line per reason the others stay). A PlanError when none can go."""
     if tid not in by:
         raise PlanError(f"{tid} is no task of this stage")
-    if missing := [x for x in gone if x not in by[tid]["depends"]]:
-        raise PlanError(f"{tid} does not depend on {', '.join(missing)}: nothing removed")
-    if kept := [x for x in gone if edges.is_judged(x, tid) and edges.has_reason(x, tid)]:
-        raise PlanError(f"{tid} has a reason to wait for {', '.join(kept)} (a file or name of it is in the task or in its code): nothing removed")
+    missing = [x for x in gone if x not in by[tid]["depends"]]
+    kept = [x for x in gone if x not in missing and edges.is_judged(x, tid) and edges.has_reason(x, tid)]
+    left = [f"{tid} does not depend on {', '.join(missing)}"] if missing else []
+    left += [f"{tid} has a reason to wait for {', '.join(kept)} (a file or name of it is in the task or in its code): that edge stays"] if kept else []
+    go = [x for x in gone if x not in (*missing, *kept)]
+    if not go:
+        raise PlanError("; ".join(left) + ": nothing removed")
+    return go, left
 
 
 def _keep_orders(edges, ents, entry, before, gone) -> list[str]:

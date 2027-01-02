@@ -307,11 +307,20 @@ class ResolveTest(StageCase):
         self.assertEqual(self.depends()[4], [1])
         self.assertEqual(self.needless(), [])
 
-    def test_a_refused_removal_writes_nothing(self):
+    def test_a_removal_takes_what_can_go_and_names_the_rest(self):
+        for n, name in enumerate("abcd", 1):
+            self.task(n, f"src/{name}.py", [1, 2] if n == 4 else [], inputs="src/a.py" if n == 4 else "")
+        rc, out = self.cs_plan("edit-task", "--id", "4", "--drop-depends", "1,2,3")
+        self.assertEqual(rc, 0, out)
+        for line in ("task-4 no longer depends on task-2", "note: task-4 does not depend on task-3", "note: task-4 has a reason to wait for task-1"):
+            self.assertIn(line, out)
+        self.assertEqual(self.depends()[4], [1])
+
+    def test_a_removal_of_which_nothing_can_go_writes_nothing(self):
         self.task(1, "src/a.py")
         self.task(2, "src/b.py")
         self.task(3, "src/c.py", [1, 2], inputs="src/a.py")
-        for ids, why in (("1,2", "has a reason to wait for task-1"), ("9", "does not depend on task-9")):
+        for ids, why in (("1", "has a reason to wait for task-1"), ("9", "does not depend on task-9")):
             rc, out = self.cs_plan("edit-task", "--id", "3", "--drop-depends", ids)
             self.assertEqual(rc, 2)
             self.assertIn(why, out)
@@ -383,7 +392,7 @@ class InsertTest(StageCase):
         self.assertEqual(self.needless(), [])
 
     def test_a_red_plan_check_still_says_the_task_is_inserted(self):
-        rc, out = self.cs_plan("task", "--before", "2", "--paths", ", ".join(f"p/f{i}.py" for i in range(30)), *TASK_ARGS)
+        rc, out = self.cs_plan("task", "--before", "2", "--paths", "p/f.py", *TASK_ARGS, "--test", "bash -c 'a && b'")
         self.assertEqual(rc, 2)
         self.assertIn("inserted task-2", out)
 
@@ -449,7 +458,7 @@ class AskedTest(StageCase):
                 self.assertTrue(plan_edges.reasons_asked(self.planned))
             self.prompts.append(" ".join(args))
             if tasks:
-                tasks.parent.mkdir(parents=True)
+                tasks.parent.mkdir(parents=True, exist_ok=True)
                 tasks.write_text("", encoding="utf-8")
             return result
 

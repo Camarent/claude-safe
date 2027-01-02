@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import graph, graph_merge_steps, steps, steps_dispatch, steps_phase, worktree, worktree_base, worktree_marks
+from pipeline import graph, graph_merge_steps, graph_problems, steps, steps_dispatch, steps_phase, worktree, worktree_base, worktree_marks
 from pipeline.configuration import EXTRA_ROUND_WHY, SCOPE_WHY
 
 TASK = {"id": "task-1", "owner_sonnet": False, "review_sonnet": False}
@@ -419,9 +419,13 @@ class DecideTest(unittest.TestCase):
     def test_max_tasks_limit(self):
         self.tasks(extra="| task-2 | b | dev | 1 | task |")
         Path(self.d, "pipeline.local.json").write_text('{"worktrees": false, "max_tasks": 1}', encoding="utf-8")
+        self.assertEqual(graph.decide(self.a)["action"], "dispatch")  # within the margin the plan runs
+        margin = mock.patch.object(graph_problems, "PLAN_EXTRA_TASKS_ALLOWED", 0)
+        margin.start()
+        self.addCleanup(margin.stop)
         r = graph.decide(self.a)
         self.assertEqual(r["action"], "ask_main")
-        self.assertTrue(r["message"].startswith("TASKS.md has 2 tasks not yet started, the limit is 1 (setting max_tasks): split the stage"))
+        self.assertTrue(r["message"].startswith("TASKS.md has 2 tasks not yet started, the limit is 1 (setting max_tasks). The plan is kept"))
         # fix tasks of a fix round come on top: a fix-plan report lifts the limit
         self.log({"ev": "report", "task": "fix-plan-1", "role": "architect", "verdict": "DONE", "file": "f"})
         self.assertEqual(graph.decide(self.a)["action"], "dispatch")

@@ -1,6 +1,6 @@
-"""cs-plan drop-task: remove a task that a fix plan added and nobody started, so a plan that is written again can put several tasks into one. What the task
-answers moves into the task that stays, with its Done items and paths. A task that answers no finding of its round, such as one of small notes, goes
-without a word: nothing of it belongs into another task."""
+"""cs-plan drop-task: remove a task that nobody started, so a plan that is written again can put several tasks into one. Once a stage runs, only a task that a
+fix plan added can go. What the task answers moves into the task that stays, with its Done items and paths. A task that answers no finding of its round,
+such as one of small notes, goes without a word: nothing of it belongs into another task."""
 
 import os
 import re
@@ -18,17 +18,18 @@ _CRITERION_RE = re.compile(r"\bC(\d+):")
 
 
 def _fix_task(d: str, ents: list[dict], n: str) -> str:
-    """-> the id of task N of stage folder D. PlanError for a task that is unknown, started, or not from a fix plan: a running fix plan wrote the tasks
-    that its dispatch did not know (their Origin header comes with its report)."""
+    """-> the id of task N of stage folder D. PlanError for a task that is unknown or started, and in a stage that runs for one that is not from a fix plan:
+    a running fix plan wrote the tasks that its dispatch did not know (their Origin header comes with its report)."""
     tid = f"task-{int(n)}"
     if tid not in [e["id"] for e in ents]:
         raise pf.PlanError(f"unknown task {tid} in {d}")
-    if tid in pf.started_tasks(d):
+    began = pf.started_tasks(d)
+    if tid in began:
         raise pf.PlanError(f"{tid} already started: the lead skips a started task, it is not dropped")
     log = os.path.join(d, ORCH_LOG)
     known = fix_plan_known(read_jsonl(log) if os.path.isfile(log) else [], d)
-    if tid in known and not has_fix_origin(read_text(os.path.join(d, tid + ".md"))):
-        raise pf.PlanError(f"{tid} is no task of a fix plan: only a task that a fix plan added can be dropped")
+    if began and tid in known and not has_fix_origin(read_text(os.path.join(d, tid + ".md"))):
+        raise pf.PlanError(f"{tid} is no task of a fix plan: the stage runs, so only a task that a fix plan added can be dropped")
     return tid
 
 

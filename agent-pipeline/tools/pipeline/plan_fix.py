@@ -16,7 +16,7 @@ from .plan_check_task import check_test_refs
 from .plan_edges import task_conflict, test_commands
 from .plan_finding_fmt import MENTIONS_RE
 from .plan_phases import PlanError
-from .plan_pins import pinning_tests
+from .plan_pins import pinning_tests, with_pins
 from .plan_rows import entries_to_write
 from .plan_rules_gates import predicted_weight, transitive_deps
 from .stagedir import workspace_of
@@ -68,10 +68,13 @@ def fix_stage_report(d, repo) -> tuple[list[str], list[str]]:
         if not re.match(TASK_FILE_RE, name):
             continue
         tid = name[: -len(".md")]
+        path = os.path.join(d, name)
+        if (pinned := with_pins(old := read_text(path), tid, repo)) != old:
+            write_text(path, pinned)
+            notes.append(f"pins: {tid} now lists the tests that pin its data or setting files")
         paths = _task_findings(d, tid, repo)
         if not paths:
             continue
-        path = os.path.join(d, name)
         grown = _with_paths(read_text(path), paths)
         weight = predicted_weight(grown, pinning_tests(grown, repo))
         if weight > TASK_FILES_FAIL:

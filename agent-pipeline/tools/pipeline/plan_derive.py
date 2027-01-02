@@ -11,6 +11,7 @@ from . import plan_files as pf
 from .configuration import is_ui_path
 from .plan_check_repo import tracked_files
 from .plan_covers import covers_text
+from .plan_refusal import refuse, told
 from .task_text import done_block
 
 PUNCT = "`'\"()[],;:"  # wrapped around a file name in prose and in a command
@@ -27,34 +28,54 @@ def _tracked(repo) -> list[str]:
     return [path for _, path in tracked_files(repo) or []]
 
 
-def _resolve(words, tracked, repo) -> list[str]:
-    """-> the paths WORDS name, in order: a tracked path, the one tracked file with a basename, or an untracked path with a slash and an extension that git does not ignore. A basename of two tracked files is a PlanError."""
-    found, untracked = [], []
+def _by_name(name, tracked, written) -> tuple[list[str], list[str]]:
+    """-> (the TRACKED files with the basename NAME, of several the ones in WRITTEN; the problem when that leaves it open)."""
+    hits = [p for p in tracked if os.path.basename(p) == name]
+    if len(hits) <= 1:
+        return hits, []
+    if known := [p for p in hits if p in written]:
+        return known, []
+    return [], [told(f"{name} names {len(hits)} tracked files ({', '.join(hits)}): write the path", "ambiguous-name")]
+
+
+def _resolve(words, tracked, repo, written) -> tuple[list[str], list[str]]:
+    """-> (the paths WORDS name, in order; one problem per word that names several). A path is a tracked path, the one tracked file with a basename, or an
+    untracked path with a slash and an extension that git does not ignore. Of several files with one basename the ones in WRITTEN count: the task writes
+    their path somewhere else."""
+    found, untracked, problems = [], [], []
     for w in words:
         if not w or w.startswith(("/", f"{pf.WORK_DIR}/")) or "://" in w:
             continue  # absolute paths, URL routes and work-folder paths never count
         if w in tracked:
             found.append(w)
         elif "/" not in w:
-            hits = [p for p in tracked if os.path.basename(p) == w]
-            if len(hits) > 1:
-                raise pf.PlanError(f"{w} names {len(hits)} tracked files ({', '.join(hits)}): write the path")
-            found.extend(hits)
+            hits, problem = _by_name(w, tracked, written)
+            found += hits
+            problems += problem
         elif EXT_RE.search(w):
             untracked.append(w)
     ignored = set(gitx.ignored(repo, untracked))
-    return found + [w for w in untracked if w not in ignored]
+    return found + [w for w in untracked if w not in ignored], problems
+
+
+def _named_paths(done, tests, given, repo) -> list[str]:
+    """-> the files the text DONE names, then the test files the text TESTS names. One PlanError names every file name that is not clear; a name whose path
+    stands in GIVEN, DONE or TESTS is clear."""
+    tracked = _tracked(repo)
+    done_words, test_words = _words(done), _words(tests)
+    written = {plan_marks.split_mark(p)[0] for p in given} | (set(tracked) & {*done_words, *test_words})
+    named, problems = _resolve(done_words, tracked, repo, written)
+    run, more = _resolve(test_words, tracked, repo, written)
+    refuse([*problems, *more])
+    return named + [p for p in run if os.path.basename(p).startswith(TEST_PREFIX)]
 
 
 def task_paths(a, repo) -> list[str]:
     """-> the Predicted paths of task A in repo REPO: --paths, --also, --outputs, then the files --done and --test name, each once. A PlanError when there are none."""
-    tracked = _tracked(repo)
     given = [*pf.csv(a.paths), *pf.csv(a.also), *pf.csv(a.outputs)]
-    named = _resolve(_words(a.done), tracked, repo)
-    named += [p for p in _resolve(_words(a.test), tracked, repo) if os.path.basename(p).startswith(TEST_PREFIX)]
-    out = plan_marks.dedup_marked([*given, *named])
+    out = plan_marks.dedup_marked([*given, *_named_paths(a.done, a.test, given, repo)])
     if not out:
-        raise pf.PlanError("the task names no file: give --paths or --also, or name a file in --done or --test")
+        raise pf.PlanError(told("the task names no file: give --paths or --also, or name a file in --done or --test", "no-file"))
     return out
 
 
@@ -65,12 +86,9 @@ def _field_values(txt, head) -> list[str]:
 
 def text_paths(txt, repo) -> list[str]:
     """-> the paths the task file text TXT names: its Also and Outputs lines, the files its Done block names (every line of it) and the test files of its Test lines, each once (the same rule as task_paths)."""
-    tracked = _tracked(repo)
     given = [p for line in (*_field_values(txt, "Also: "), *_field_values(txt, "Outputs: ")) for p in pf.csv(line)]
-    named = _resolve(_words("\n".join(done_block(txt.split("## ADDENDUM")[0]))), tracked, repo)
-    for line in _field_values(txt, "Test: "):
-        named += [p for p in _resolve(_words(line), tracked, repo) if os.path.basename(p).startswith(TEST_PREFIX)]
-    return plan_marks.dedup_marked([*given, *named])
+    done = "\n".join(done_block(txt.split("## ADDENDUM")[0]))
+    return plan_marks.dedup_marked([*given, *_named_paths(done, "\n".join(_field_values(txt, "Test: ")), [*given, *pf.predicted_items(txt)], repo)])
 
 
 def recomputed_paths(old, new, repo) -> list[str]:
@@ -81,7 +99,7 @@ def recomputed_paths(old, new, repo) -> list[str]:
     kept = [m for m in pf.predicted_items(old) if plan_marks.split_mark(m)[0] in new_set or plan_marks.split_mark(m)[0] not in named_old]
     out = plan_marks.dedup_marked([*named_new, *kept])
     if not out:
-        raise pf.PlanError("the task names no file: name a file in --done or --test, or give --field paths")
+        raise pf.PlanError(told("the task names no file: name a file in --done or --test, or give --field paths", "no-file"))
     return out
 
 
@@ -99,10 +117,14 @@ def affected_value(a, paths) -> str:
     return plan_affected_set.with_computed(a.affected, a.dir, paths)
 
 
+def _test_lines(test) -> str:
+    """-> one Test line per line of TEST that holds a command."""
+    return "".join(f"Test: {pf.with_qrun(cmd)}\n" for cmd in [x for x in test.splitlines() if x.strip()] or [test])
+
+
 def render_task(e, a, paths, cfg=None) -> str:
     """-> the text of task-N.md: the header lines, the Predicted paths (PATHS, derived), the Affected tests line, and the reply line written by script.
     No Wave line: a task's order is its depends."""
-    cmd = pf.with_qrun(a.test)
     ui = "yes" if any(is_ui_path(p, cfg) for p in paths) else "no"  # the UI line agrees with the Predicted paths (plan_check_publish.ui_flag_problems)
     pat = a.pattern or (paths[0] + ":1" if paths else "")
     aff = f"Affected tests: {a.affected}\n" if getattr(a, "affected", "") else ""
@@ -114,5 +136,5 @@ def render_task(e, a, paths, cfg=None) -> str:
     return (
         f"# {e['id']}: {e['title']}\nUI: {ui}\n{pf.depends_line(e.get('depends', []))}{kind}{outs}{ins}{modes}\n"  # no Goal line: it would repeat the title
         f"Predicted paths: {', '.join(paths)}\n{also}{covers_text(getattr(a, 'covers', ''))}Pattern: {pat}\n{aff}\n"
-        f"Test: {cmd}\nDone: {a.done}\nturns <= {a.turns}\nReply in 3 lines: files changed, test result, ESCALATE.\n"
+        f"{_test_lines(a.test)}Done: {a.done}\nturns <= {a.turns}\nReply in 3 lines: files changed, test result, ESCALATE.\n"
     )

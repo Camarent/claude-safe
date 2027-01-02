@@ -98,7 +98,7 @@ def overlaps(by, tid, modes, old, test_cmd) -> list[tuple[str, tuple[str, str]]]
     return out
 
 
-def _add_dep(e, dep):
+def add_dep(e, dep):
     """Add DEP to the depends of entry E, and to its written depends when the entry keeps them."""
     e["depends"] = [*e["depends"], dep]
     if "depends_written" in e:
@@ -118,9 +118,9 @@ def link_new(ents, new, modes, old, test_cmd, before=None, started=()) -> None:
         if not unordered(by, new["id"], o):  # an edge made above ordered them already
             continue
         if before is not None and int(o[5:]) >= before and o not in started:
-            _add_dep(by[o], new["id"])
+            add_dep(by[o], new["id"])
         else:
-            _add_dep(new, o)
+            add_dep(new, o)
 
 
 def _validate(a, ents, target):
@@ -149,7 +149,7 @@ def _plan(a, d, ents, before, paths):
             e["depends_written"] = [ren.get(x, x) for x in e["depends_written"]]
         e["id"] = ren.get(e["id"], e["id"])
     if target not in started:
-        _add_dep(tgt, new_id)
+        add_dep(tgt, new_id)
     new = {
         "id": new_id,
         "title": a.title,

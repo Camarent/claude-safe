@@ -1,4 +1,4 @@
-"""plan_run.run script repairs before a plan-fix session: a Test-line error is autofixed, an oversize stage is converted to phases; each case spends one architect session (fake claude session, temp dir)."""
+"""plan_run.run script repairs before a plan-fix session: a Test-line error is autofixed, a plan over a shape limit is kept; each case spends one architect session (fake claude session, temp dir)."""
 
 import argparse
 import os
@@ -10,7 +10,8 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import claude, plan_run, plan_run_repair
 from pipeline import session as session_mod
-from pipeline.configuration import PHASES_DIR, PLAN_FILE, PLAN_REVIEW_REPORT_FILE, TASKS_FILE, WORK_DIR
+from pipeline.configuration import PHASES_DIR, PLAN_REVIEW_REPORT_FILE, WORK_DIR
+from pipeline.configuration.plan_tool import PLAN_OVER_EVENT
 from pipeline.ctx import Ctx
 from pipeline.run import Run
 from pipeline.util import read_jsonl
@@ -18,28 +19,7 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 ARCHITECT_IDS = ("plan", "plan-opus", "plan-fix")  # the session ids of an architect round (plan_run.session tags)
 TEST_LINE_ERROR = "test-line: task-1: runner .venv/bin/python is missing at HEAD"
-PHASE_SIZE_ERROR = "phase-size: 22 tasks not yet started in a stage outside phases/"
-
-
-def task_text(n, wave, depends=()):
-    lines = [
-        f"# task-{n}: work {n}",
-        f"Wave: W{wave}",
-        f"Predicted paths: pkg/t{n}.py",
-        "Test: scripts/dev.sh test test_work.py",
-        f"Done: work {n} is done",
-    ]
-    if depends:
-        lines.append(f"Depends: {', '.join(depends)}")
-    return "\n".join(lines) + "\n"
-
-
-def tasks_md(specs):
-    bullets = []
-    for n, _wave, depends in specs:
-        dep = f" - depends: {', '.join(depends)}" if depends else ""
-        bullets.append(f"- task-{n} work {n} - review: task{dep}")
-    return "Graph: depends\n\n# Tasks\n\n## Tasks\n" + "\n".join(bullets) + "\n\n## Graph\n"
+PHASE_SIZE = "phase-size: 22 tasks not yet started in a stage outside phases/"
 
 
 class PlanRunHardeningTest(unittest.TestCase):
@@ -93,36 +73,19 @@ class PlanRunHardeningTest(unittest.TestCase):
         self.assertEqual(self.architect_sessions(), ["plan"])
         self.assertEqual(self.printed[-1], "OK 3 tasks (plan-fix rounds: 0)")
 
-    def test_oversize_stage_is_converted_with_one_session_and_keeps_every_task(self):
-        specs: list[tuple[int, int, list[str]]] = [(n, 1, []) for n in range(1, 13)] + [(n, 2, ["task-12"] if n == 13 else []) for n in range(13, 23)]
-        with open(os.path.join(self.folder, TASKS_FILE), "w", encoding="utf-8") as f:
-            f.write(tasks_md(specs))
-        for n, wave, depends in specs:
-            with open(os.path.join(self.folder, f"task-{n}.md"), "w", encoding="utf-8") as f:
-                f.write(task_text(n, wave, depends))
-
-        def task_files():
-            found = []
-            for _root, _dirs, files in os.walk(self.folder):
-                found += [f for f in files if f.startswith("task-") and f.endswith(".md")]
-            return sorted(found)
-
-        before = task_files()
-        self.assertEqual(len(before), 22)
-
-        def check_now(a, goal=""):
-            # the stage is over phase_size until it is converted: Plan.md appears, then the plan is valid
-            if os.path.exists(os.path.join(self.folder, PLAN_FILE)):
-                return (22, [])
-            return (22, [PHASE_SIZE_ERROR])
-
-        code = self.run_plan(check_now)
+    def test_a_plan_over_a_shape_limit_is_kept_and_recorded(self):
+        code = self.run_plan(lambda a, goal="": (22, [PHASE_SIZE, "size: task-1: big"]))
         self.assertEqual(code, 0)
-        self.assertTrue(os.path.isdir(os.path.join(self.folder, PHASES_DIR)))
-        self.assertFalse(os.path.exists(os.path.join(self.folder, TASKS_FILE)))
-        self.assertEqual(task_files(), before)
         self.assertEqual(self.architect_sessions(), ["plan"])
-        self.assertTrue(self.printed[-1].startswith("OK 22 tasks (plan-fix rounds: 0)"))
+        self.assertFalse(os.path.isdir(os.path.join(self.folder, PHASES_DIR)))
+        self.assertEqual(self.printed[-1], f"{PHASE_SIZE}\nsize: task-1: big\nOK 22 tasks (plan-fix rounds: 0)")
+        over = [e["findings"] for e in read_jsonl(self.metrics) if e["ev"] == PLAN_OVER_EVENT]
+        self.assertEqual(over, [[PHASE_SIZE]])
+
+    def test_the_plan_reviewer_has_its_metrics_row(self):
+        self.run_plan(lambda a, goal="": (3, []))
+        rows = [(e["id"], e["agent"], e["verdict"]) for e in read_jsonl(self.metrics) if e["ev"] == "session"]
+        self.assertEqual(rows, [("plan", "architect", "DONE"), ("plan-review", "plan-reviewer", "DONE")])
 
 
 if __name__ == "__main__":

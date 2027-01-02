@@ -1,4 +1,5 @@
-"""plan.py run: a fresh headless architect session (Sonnet first, Opus only on its ESCALATE) that writes the plan only through plan.py; check and rerun."""
+"""plan.py run: a fresh headless architect session (Sonnet; on its ESCALATE Opus settles the design questions and Sonnet goes on) that writes the
+plan only through plan.py; check and rerun."""
 
 import os
 import re
@@ -6,15 +7,13 @@ import shlex
 import sys
 from contextlib import contextmanager
 
-from . import claude, metrics, plan_criteria, plan_fix_guard, plan_gap_keys, plan_review
+from . import claude, metrics, plan_criteria, plan_decision, plan_fix_guard, plan_gap_keys, plan_pack, plan_review, plan_shape
 from . import session as session_mod
 from .briefs_text import report_ask
 from .configuration import (
     ARCHITECT,
     ENV_NO_CONTEXT,
-    ESCALATE_DRAFT_CHARS,
     EXIT_LIMIT,
-    FEATURE_HANDOFF_FILE,
     GAPS_FILE,
     MODEL_OPUS,
     MODEL_SONNET,
@@ -24,7 +23,6 @@ from .configuration import (
     PLAN_REVIEW_REPORT_FILE,
     PLAN_REVIEW_SKIPPED_NOTICE,
     REQUEST_FILE,
-    TASKS_FILE,
     VIBE_PATH_RULE,
     project,
     repo_dir,
@@ -33,6 +31,7 @@ from .configuration import (
 from .configuration.entry_flow import CRITERIA_RULE
 from .configuration.limits_run import PLAN_GAP_FIX_KEY
 from .configuration.publish import publish_words
+from .configuration.verdicts import PLAN_REVIEWER
 from .ctx import Ctx
 from .feature_entries import stage_entries
 from .phase_context import brief_digest
@@ -58,6 +57,7 @@ from .verdicts import stricter_verdict, verdict
 
 PLAN = tool_cmd("plan.py")
 PLAN_FIX = "plan-fix"  # plan-step name and session tag of one plan-fix architect round; the summary counts them
+PLAN_REVIEW = "plan-review"  # the plan step and the session id of a plan review
 LIVE_RUN_RULE = (  # the architect brief: the refusal is the plan run's job, not the architect's
     "Do not check whether a plan run is still going (no process listing): the plan run refuses to start while another one runs."
 )
@@ -85,7 +85,7 @@ def build_prompt(a, model, goal, extra="") -> str:
     usage = f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{a.usage}"  # a.usage: set by cli_plan.cmd_run
     small = (
         f"SMALL route (you expect the task count to fit the task limit in the rules below, and no gate below applies; one stage): "
-        f"`{PLAN} stage-init --stage {feature}`, then one `{PLAN} task --stage {feature}` per task; then "
+        f"`{PLAN} stage-init --stage {feature}`, then all tasks in one `{PLAN} batch --stage {feature} --file F` (it prints the check); after changes "
         f"`{PLAN} check --stage {feature}`."
     )
     big = (
@@ -103,10 +103,11 @@ def build_prompt(a, model, goal, extra="") -> str:
         f"Plan this request. Project dir: {os.path.abspath(a.dir)}; plan folder: .work/{feature}. Model: {model}.\n"
         f"Decide the size yourself, then take exactly ONE route. {small} {big}\n"
         f"Write the plan ONLY through plan.py commands; the verdict is one of {'|'.join(PLAN_VERDICTS)} "
-        f"(ESCALATE with a reason only on Sonnet, by the Escalation rule of your agent file: Opus then plans it). "
-        f"Before an ESCALATE write .work/{feature}/ESCALATE.md for Opus: why you escalate, "
-        f"the files and facts you found (path and one line each), the decisions you already made, what is still open. "
-        f"Opus will not repeat your exploration. "
+        "(ESCALATE with a reason only on Sonnet, by the Escalation rule of your agent file: Opus then decides the open design questions, and a session "
+        "like yours plans). "
+        f"Before an ESCALATE write .work/{feature}/ESCALATE.md for both: why you escalate, "
+        f"the files and facts you found (path and one line each), the decisions you already made, each open question with its options. "
+        f"Neither will repeat your exploration. "
         f"{VIBE_PATH_RULE}\n"
         f"{LIVE_RUN_RULE}\n"
         f"{BRIEF_CHECKLIST}{usage}{brief_rules(project(a.dir))}\n{extra}\n{ask}\nREQUEST:\n{goal}"
@@ -309,16 +310,16 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
     ui = parse_flags(tasks_path(d))["ui"]
 
     def review(review_model, prompt) -> str:
-        if os.path.exists(report_path):  # an old report must not read as this review's verdict
-            os.remove(report_path)
-        session_mod.session_of(a)(
-            claude.claude_args("plan-reviewer", review_model, None, prompt, a.dir),
+        _drop(report_path)  # an old report must not read as this review's verdict
+        u = session_mod.session_of(a)(
+            claude.claude_args(PLAN_REVIEWER, review_model, None, prompt, a.dir),
             a.dir,
             None,
-            role="plan-reviewer",
+            role=PLAN_REVIEWER,
             env_extra=reports_env([report_path]),
         )
         report = read_text(report_path)
+        metrics.session_line(c, PLAN_REVIEW, PLAN_REVIEWER, review_model, u, verdict=plan_review.parse_verdict(report))
         if plan_review.parse_verdict(report) != plan_review.VERDICT_EMPTY:  # a report with no verdict is no review
             plan_gap_keys.record_gaps(d, plan_review.parse_gaps(report))
         return report
@@ -334,43 +335,37 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
         review_fix(a, c, model, goal, plan_review.gap_fix_note(gaps))
         return review(review_model, plan_review.build_gap_prompt(a.feature, report_path, gaps))
 
-    step(c, "plan-review", "start", kind=kind)
+    step(c, PLAN_REVIEW, "start", kind=kind)
     res = plan_review.run_review(kind, dispatch, fix, n_tasks=n, close=close if project(a.dir).get(PLAN_GAP_FIX_KEY) else None)
-    step(c, "plan-review", "done", kind=kind, verdict=res.verdict, gaps=len(res.gaps), rounds=res.rounds, model=res.model)
+    step(c, PLAN_REVIEW, "done", kind=kind, verdict=res.verdict, gaps=len(res.gaps), rounds=res.rounds, model=res.model)
     if res.rounds:
         n, probs = check_now(a, goal)
     return n, probs, [f"plan-review: gap {g.removeprefix('GAP:').strip()}" for g in res.gaps]
 
 
-def escalation_note(a) -> str:
-    """Opus brief lines after a Sonnet ESCALATE: its reason (its report) and its draft
-    (Plan.md, TASKS.md, cut), with the rule to amend, not replan."""
-    fd = feature_dir(a)
-    reason = read_text(os.path.join(fd, PLAN_REPORT_FILE)).strip()
-    draft = "".join(f"--- {name}\n{read_text(os.path.join(fd, name))[:ESCALATE_DRAFT_CHARS]}\n" for name in (PLAN_FILE, TASKS_FILE))
-    return (
-        f"Sonnet escalated this request to you. Its report, with the reason: {reason}\n"
-        f"Its draft, cut at {ESCALATE_DRAFT_CHARS} chars per file:\n{draft}"
-        "Amend that draft to fix the reason above; do not replan from scratch.\n"
-    )
+def _decide(a, c, goal, extra, reason="") -> str:
+    """The one session of the strong model in a plan run: it answers the design questions in a record and writes no plan (plan_decision). REASON: the report
+    of the planner that escalated. -> its verdict."""
+    report = os.path.abspath(os.path.join(feature_dir(a), PLAN_REPORT_FILE))
+    brief = plan_decision.prompt(a, goal, extra, PLAN_VERDICTS, report, reason)
+    return plan_decision.settle(a, lambda: session(a, c, MODEL_OPUS, brief, "plan-opus"), report)
 
 
-def _architect_session(a, c, model, goal, extra):
-    """Run the architect; a Sonnet ESCALATE reruns it once on Opus with the handoff. -> (model used, verdict)."""
-    v = session(a, c, model, build_prompt(a, model, goal, extra), "plan-opus" if model == MODEL_OPUS else "plan")
-    if v == "ESCALATE" and model == MODEL_SONNET:
-        model = MODEL_OPUS
-        hand = os.path.join(feature_dir(a), FEATURE_HANDOFF_FILE)
-        if os.path.exists(hand):
-            extra += (
-                f"Sonnet escalated this request to you and left a handoff: read .work/{a.feature}/{FEATURE_HANDOFF_FILE} first, "
-                "trust its facts, and do not repeat its exploration.\n"
-            )
-        extra += escalation_note(a)
-        v = session(a, c, model, build_prompt(a, model, goal, extra), "plan-opus")
+def _architect_session(a, c, model, goal, extra) -> str:
+    """Run the architect on Sonnet; after its ESCALATE, or first with --model opus, Opus settles the design questions once and Sonnet plans from the record.
+    Every later session of the plan stays on Sonnet. -> the verdict."""
+    if model == MODEL_SONNET:
+        v = session(a, c, MODEL_SONNET, build_prompt(a, MODEL_SONNET, goal, extra), "plan")
+        decided = v == "ESCALATE"
+        if decided:
+            v = _decide(a, c, goal, extra, read_text(os.path.join(feature_dir(a), PLAN_REPORT_FILE)).strip())
+    else:
+        decided, v = True, _decide(a, c, goal, extra)
+    if decided and v != "BLOCKED":
+        v = session(a, c, MODEL_SONNET, build_prompt(a, MODEL_SONNET, goal, extra + plan_decision.write_note(a)), "plan")
     if v == "DONE":
         record_asked(feature_dir(a))
-    return model, v
+    return v
 
 
 @contextmanager
@@ -416,11 +411,12 @@ def _plan_problems_out(probs) -> int:
 
 
 def run(a) -> int:
-    """-> exit code: 0 plan valid, 2 blocked or still invalid after one rerun, EXIT_LIMIT (3) plan valid but plan-review gaps remain after the fix rounds."""
+    """Plan the request. -> exit code: 0 plan valid, 2 blocked or still invalid after one rerun, EXIT_LIMIT (3) plan valid but plan-review
+    gaps remain after the fix rounds."""
     goal = read_text(a.prompt_file)
-    model = getattr(a, "model", MODEL_SONNET) or MODEL_SONNET  # --model opus: known ahead to need Opus, skip the Sonnet pass
+    model = getattr(a, "model", MODEL_SONNET) or MODEL_SONNET  # --model opus: known ahead to need a design decision, skip the first Sonnet pass
     if a.dry_run:
-        prompt = build_prompt(a, model, goal, "")
+        prompt = build_prompt(a, model, goal, "") if model == MODEL_SONNET else plan_decision.prompt(a, goal, "", PLAN_VERDICTS, PLAN_REPORT_FILE)
         cmd = ["claude", *claude.claude_args("architect", model, EFFORT[model], prompt, a.dir)]
         print(f"model: {model}\n" + prompt + "\n\n" + " ".join(shlex.quote(x) for x in cmd[:-1]) + " <prompt>")
         return 0
@@ -430,9 +426,10 @@ def run(a) -> int:
     plan_gap_keys.clear_history(feature_dir(a))  # a new run is a new review cycle: an earlier run's repeat must not fail this one
     c = Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
     step(c, "startup", "start")
-    extra = code_context(a, goal)
+    extra = plan_pack.write(a, goal, a.feature) + code_context(a, goal)
     step(c, "startup", "done")
-    model, v = _architect_session(a, c, model, goal, extra)
+    v = _architect_session(a, c, model, goal, extra)
+    model = MODEL_SONNET  # every plan fix from here repairs the plan Sonnet wrote
     if v == "BLOCKED":
         print(blocked_report(a))
         return 2
@@ -452,6 +449,7 @@ def run(a) -> int:
     if errors_of(probs):
         print("\n".join(probs))
         return 2
+    plan_shape.record_over(c, probs)
     rounds = sum(1 for s in c.sess if s["id"] == PLAN_FIX)
     print("\n".join([*probs, f"OK {n} tasks (plan-fix rounds: {rounds})"]))
     return _gaps_block(a, gaps) if gaps else _clear_gaps(a)

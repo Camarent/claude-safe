@@ -206,10 +206,12 @@ class PlanTest(unittest.TestCase):
         ] else self.assertIn(f"{tid(1)} New", Path(f"{self.d}/.work/s/TASKS.md").read_text(encoding="utf-8"))
         self.assertEqual(self.p("edit-task", "--stage", "s", "--id", "1", "--field", "bogus", "--value", "x")[0], 2)
         self.assertEqual(self.p("edit-task", "--stage", "s", "--id", "9", "--field", "done", "--value", "x")[0], 2)
-        self.assertEqual(self.p("edit-task", "--stage", "s", "--id", "1", "--field", "paths", "--value", "b/y.js")[0], 2)
+        self.assertEqual(self.p("edit-task", "--stage", "s", "--id", "1", "--field", "paths", "--value", "b/y.js")[0], 0)
+        self.assertIn(" - depends: task-1", Path(f"{self.d}/.work/s/TASKS.md").read_text(encoding="utf-8"))  # the later task waits for the edited one
         self.scope(1, "c/z.js")
         self.scope(2, "b/y.js")
-        self.assertEqual(self.p("check", "--stage", "s")[1].strip(), "OK 2 tasks")
+        rc, out, _ = self.p("check", "--stage", "s")
+        self.assertEqual(rc, 0, out)
 
     def test_edit_task_two_test_values_write_two_test_lines(self):
         self.stage()
@@ -405,18 +407,19 @@ class PlanTest(unittest.TestCase):
         _, out, _ = self.sized(("gate: owner step or real-data run - handle the version field parser", 5), ("g2", 20))
         self.assertNotIn("plans a version bump", out)
 
-    def test_size_one_phase_is_a_stage(self):
+    def test_size_one_phase_is_advice(self):
         rc, out, _ = self.sized(("only", 20))
-        self.assertEqual(rc, 2)
-        self.assertIn("use stage-init", out)
+        self.assertEqual(rc, 0)
+        self.assertIn("[advisory] phase-shape:", out)
 
-    def test_size_small_phase_needs_gate(self):
+    def test_size_small_phase_without_a_gate_is_advice(self):
         rc, out, _ = self.sized(("gate: owner step or real-data run - x", 5), ("g2", 20))
         self.assertEqual((rc, "estimate" in out), (0, False))
         rc, out, _ = self.sized(("gate: a later phase follows", 5), ("g2", 20))
-        self.assertEqual(rc, 2)
-        self.assertIn("01-p0: estimate 5", out)
-        self.assertEqual(self.sized(("g1", 0), ("g2", 3))[0], 2)  # unknown estimate is skipped, 3 is flagged
+        self.assertEqual(rc, 0)
+        self.assertIn("[advisory] phase-shape: 01-p0: estimate 5", out)
+        out = self.sized(("g1", 0), ("g2", 3))[1]  # unknown estimate is skipped, 3 is flagged
+        self.assertEqual(("01-p0: estimate" in out, "02-p1: estimate 3" in out), (False, True))
 
     def test_size_combine_is_a_warning_only(self):
         rc, out, _ = self.sized(("g1", 12), ("g2", 12))
@@ -494,7 +497,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual((rc, seq["n"]), (0, 1))
         self.assertIn("OK 1 tasks", out)
 
-    def test_run_escalate_reruns_on_opus(self):
+    def test_run_escalate_decides_on_opus_and_plans_on_sonnet(self):
         models = []
 
         def a(n, args):
@@ -505,7 +508,7 @@ class PlanTest(unittest.TestCase):
             return "VERDICT: DONE"
 
         (rc, _, _), _seq = self.run_flow(a)
-        self.assertEqual((rc, models), (0, ["sonnet", "opus"]))
+        self.assertEqual((rc, models), (0, ["sonnet", "opus", "sonnet"]))
 
     def test_run_escalate_handoff_reaches_opus(self):
         prompts = []
@@ -521,8 +524,8 @@ class PlanTest(unittest.TestCase):
 
         self.run_flow(a)
         self.assertIn("write .work/s/ESCALATE.md", prompts[0])
-        self.assertIn("read .work/s/ESCALATE.md first", prompts[1])
-        self.assertNotIn("read .work/s/ESCALATE.md first", prompts[0])
+        self.assertIn("Its handoff is .work/s/ESCALATE.md", prompts[1])
+        self.assertNotIn("Its handoff is", prompts[0])
 
     def test_run_invalid_plan_rerun(self):
         prompts = []

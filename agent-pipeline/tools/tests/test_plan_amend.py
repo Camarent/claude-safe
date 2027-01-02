@@ -111,13 +111,14 @@ class PlanAmendTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual([e["id"] for e in self.entries("01-core")], ["task-1", "task-2"])  # the amend changed no task
 
-    def test_amend_fails_loudly_when_a_task_file_left_the_graph(self):
+    def test_amend_names_an_older_error_and_is_done(self):
         # the planner rewrote TASKS.md with only the flagged task: the other task file stayed on disk but left the graph
         self.stage_tasks("01-core", (1, 2))
         d = os.path.join(self.d, ".work", "f", "phases", "01-core")
         pf.write_tasks(d, [e for e in pf.read_entries(d) if e["id"] == "task-1"])
         rc, out, _ = self.p("amend", "--feature", "f", "--phase", "core", "--note", "n")
-        self.assertEqual(rc, 2)
+        self.assertEqual(rc, 0)
+        self.assertIn("phase core is amended; the errors above were there before this change", out)
         self.assertIn("orphan-task", out)
         self.assertIn("task-2", out)
 

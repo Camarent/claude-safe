@@ -11,15 +11,16 @@ from tests.support.tmpdirs import tracked_mkdtemp
 
 
 class PinnedBehaviourTest(unittest.TestCase):
-    def test_phase_size_one_phase_is_an_error_and_small_phase_needs_gate(self):
+    def test_phase_size_advises_on_one_phase_and_on_a_small_phase_with_no_gate(self):
         probs = plan_check_feature.phase_size_problems([{"dir": "p1", "tasks": 3, "goal": "build it"}])
         self.assertEqual(
             probs,
             [
-                "Plan.md has one phase: this should be a stage, use stage-init",
-                "p1: estimate 3 tasks (< 10) and the goal has no valid `gate: <reason>` line (uncertainty gate | owner step or real-data run | separate repo | 30-task cap)",
+                "phase-shape: Plan.md has one phase: this should be a stage, use stage-init",
+                "phase-shape: p1: estimate 3 tasks (< 10) and the goal has no valid `gate: <reason>` line (uncertainty gate | owner step or real-data run | separate repo | 30-task cap)",
             ],
         )
+        self.assertEqual(plan_check.errors_of(probs), [])
 
     def test_phase_size_gated_phase_has_no_problem(self):
         phases = [
@@ -55,7 +56,7 @@ class PinnedBehaviourTest(unittest.TestCase):
         self.assertEqual(plan_check_notes.limit_problem(stage, 2), "")
         self.assertEqual(
             plan_check_notes.limit_problem(stage, 3),
-            "3 tasks not yet started in one stage, the limit is 2 (max_tasks): merge tasks, or split the work into phases (Plan.md) or two stages; a stage outside phases/ may plan at most 20 tasks not yet started (phase_size); a phase may plan at most 2 (max_tasks)",
+            "task-limit: 3 tasks not yet started in one stage, the limit is 2 (max_tasks); a stage outside phases/ may plan at most 20 tasks not yet started (phase_size); a phase may plan at most 2 (max_tasks). A finished plan is kept: nothing to change for the number alone",
         )
 
     def test_errors_of_keeps_unknown_kind_and_drops_warning_kinds(self):
