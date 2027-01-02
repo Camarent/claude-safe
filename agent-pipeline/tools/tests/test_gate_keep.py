@@ -481,6 +481,8 @@ class PlanTest(Case):
             ("the rerun of the second one was killed", [(UNIT, 1), (FULL, 0), (UNIT, 0)], [(UNIT, 0), (FULL, 137)]),
             ("the same, and the caller did not see it", [(UNIT, 1), (FULL, 0), (UNIT, 0)], both),
             ("partial", [(UNIT, 0)], [(UNIT, 0)]),
+            ("the step saw a red that the log does not show", both, [(UNIT, 0), (FULL, 1)]),
+            ("the step has no result of one", both, [(UNIT, 0)]),
             ("no record of one", [(UNIT, 0)], both),
             ("the last record of one is red", [*both, (FULL, 1)], both),
             ("nothing ran", [], []),
