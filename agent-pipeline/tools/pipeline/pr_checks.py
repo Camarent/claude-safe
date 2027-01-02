@@ -1,5 +1,6 @@
 """CI, check-run and PR-alert gates of a stage PR before its merge: poll the checks, read the alerts, refuse a squash the repo forbids."""
 
+import contextlib
 import functools
 import json
 import os
@@ -8,12 +9,14 @@ from typing import Any, NamedTuple
 
 from audit.gate_tail import gate_tail
 
-from . import ci_clean, gate_record, pr_base, pr_checkruns, pr_findings, worktree_base
+from . import ci_clean, gate_keep, gate_record, pr_base, pr_checkruns, pr_findings, worktree_base
 from .ci_drift import ci_commands, ignore_hint
 from .configuration import (
     CHECKS_REQUIRED_KEY,
     CHECKS_TIMEOUT_S,
     CI_RUNS_LIMIT,
+    GATE_CONTAINED_LINE,
+    GATE_KIND_FULL,
     GH_CHECKS_PENDING_RC,
     GIT_SAFE_ENV,
     MASTER_MERGED_STEP,
@@ -22,6 +25,7 @@ from .configuration import (
     QRUN_TMP_BASE,
     SCRATCH_ENV,
     TEST_ENV_KEY,
+    TEST_TIMEOUT_EXIT,
     all_gates_of,
     ci_gate_env,
     final_gates_of,
@@ -269,45 +273,88 @@ def _red_ci_line(c, r) -> str:
     return f'`{c}` -> add `ci.only` entry "{ignore_hint(c)}"'
 
 
-def _passed_gate(repo, c, tree, env=None):
-    """The green record of project gate command C on TREE under the test_env setting ENV (skip it), or None: no tree or a record error runs the gate as before. The key is the argv final-test records (`audit/final_check.py`): `sh -c` of C without its qrun prefix."""
-    if tree is None:
-        return None
+def _gate_plan(repo, cfg, gates) -> gate_keep.Plan:
+    """What of GATES to run now (gate_keep.plan); an error in the look-up runs them. A pass from any checkout counts, the worktree of a task included."""
     try:
-        return gate_record.find_passed(repo, gate_record.shell_argv(c), tree, env=env)
+        return gate_keep.plan(cfg, gates, repo)
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
-        return None
+        return gate_keep.without_contained(cfg, gates)
 
 
-def gates_gate(repo, cfg, br, runner=None, everything=False) -> str:
-    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO; where CI judges the final gates (ci_judges), `gates_final` and those lines are left to it unless EVERYTHING; a gate with a green record for the identical tree is skipped and named. A red gate runs once more: green on the retry is a flake and counts green; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `pr_base.run`."""
-    run_cmd = runner or pr_base.run
+def _recording_reds(run_cmd, repo, cfg):
+    """-> the runner RUN_CMD that also writes each red run, a timed-out one too, to the gate-run record: these commands run without cs-qrun, and a red one must
+    take back an earlier pass on the same files. The files are those of the start: a command may leave new ones."""
+    tree = None
+    with contextlib.suppress(OSError, ValueError, TypeError, subprocess.SubprocessError):
+        tree = gate_record.tree_hash(repo)
+
+    def note(args, rc) -> None:
+        with contextlib.suppress(OSError, ValueError, TypeError, subprocess.SubprocessError):
+            gate_record.record(repo, args, rc, tree=tree, kind=GATE_KIND_FULL, env=cfg.get(TEST_ENV_KEY) or {})
+
+    def run(args, cwd, timeout, **kw):
+        try:
+            result = run_cmd(args, cwd, timeout, **kw)
+        except BlockedError as e:
+            if isinstance(e.__cause__, subprocess.TimeoutExpired):
+                note(args, TEST_TIMEOUT_EXIT)
+            raise
+        if result.returncode:
+            note(args, result.returncode)
+        return result
+
+    return run
+
+
+def _count_line(plan, ran) -> str:
+    """-> how many commands RAN green here, and how many of the gate_keep.Plan PLAN did not run, with what stands for them."""
+    if plan.kept and not ran:
+        return f"{PR_GATES_STEP}: {plan.kept_line()}"
+    parts = [f"{ran} ran green"]
+    if plan.kept:
+        parts.append(f"{len(plan.kept)} kept from {gate_record.passed_at(next(iter(plan.kept.values())))}")
+    inside = list(plan.contained.values())
+    parts += [f"{inside.count(by)} contained in {by}" for by in dict.fromkeys(inside)]
+    return f"{PR_GATES_STEP}: {', '.join(parts)}"
+
+
+def _skipped_lines(repo, plan) -> list[str]:
+    """-> one line for each gate of the gate_keep.Plan PLAN that did not run."""
+    contained = [GATE_CONTAINED_LINE.format(name=plan.names[c], by=by) for c, by in plan.contained.items()]
+    return contained + [CACHED_GREEN_NOTE.format(c=c, how=gate_record.skip_note(repo, rec)) for c, rec in plan.kept.items()]
+
+
+def _log_not_run(log, plan) -> None:
+    """Write the gate records of the checks that did not run to the metrics file LOG."""
+    from audit import final_check  # it loads the test runner, which this module does not need to read CI
+
+    final_check.log_not_run(log, GATE_KIND_FULL, plan)
+
+
+def gates_gate(repo, cfg, br, runner=None, everything=False, log="") -> str:
+    """Runs every project gate (`all_gates_of`) and each CI run line no gate covers, in REPO; where CI judges the final gates (ci_judges), `gates_final` and those lines are left to it unless EVERYTHING; the gates are skipped, named and logged in the metrics file LOG when one earlier gate run passed them all on the identical tree, and so is a gate that another one here contains. A red gate runs once more: green on the retry is a flake and counts green; a gate red twice raises Blocked naming it with the last `pr_gate_tail_lines` lines of both runs. `runner(args, cwd, timeout)` -> returncode holder, default `pr_base.run`."""
+    run_cmd = _recording_reds(runner or pr_base.run, repo, cfg)
     on_ci = not everything and ci_judges(repo, cfg)
     gates = [*gates_of(cfg), *merge_gates_of(cfg)] if on_ci else all_gates_of(cfg)
     ci = [] if on_ci else ci_commands(repo, cfg)
     left = left_to_ci(repo, cfg) if on_ci else ""
     before = ci_clean.snapshot(repo)
     tail_n = cfg.get(PR_GATE_TAIL_LINES_KEY, PR_GATE_TAIL_LINES_DEFAULT)
-    red, skipped = [], []
+    plan = _gate_plan(repo, cfg, gates)
+    entry = {g["cmd"]: g for g in gates}
     try:
-        for g in gates:
-            # re-hash per gate: an earlier gate may have written files, so the tree is the one this gate would run on.
-            hit = _passed_gate(repo, g["cmd"], gate_record.tree_hash(repo), cfg.get(TEST_ENV_KEY) or {})
-            if hit is not None:
-                skipped.append(CACHED_GREEN_NOTE.format(c=g["cmd"], how=gate_record.skip_note(repo, hit)))
-                continue
-            entry = _red_gate(repo, cfg, g, run_cmd, tail_n)
-            if entry is not None:
-                red.append(entry)
+        red = [text for c in plan.run if (text := _red_gate(repo, cfg, entry[c], run_cmd, tail_n)) is not None]
         for c in ci:
             r = _run_gate(run_cmd, c, repo, cfg)
             if r.returncode:
                 red.append(_red_ci_line(c, r))
     finally:
         ci_clean.remove_new(repo, before)
+    if log:
+        _log_not_run(log, plan)
     if red:
         raise BlockedError(f"{PR_GATES_RED_MARK}{br}: {'; '.join(red)}; fix them, then run pr-ready again")
-    return "\n".join([f"{PR_GATES_STEP}: {len(gates) + len(ci)} command(s) green", *skipped, *([left] if left else [])])
+    return "\n".join([_count_line(plan, len(plan.run) + len(ci)), *_skipped_lines(repo, plan), *([left] if left else [])])
 
 
 CI_OFF_NOTE = "CI unavailable by setting: merged on green local gates"

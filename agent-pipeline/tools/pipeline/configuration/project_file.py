@@ -49,15 +49,19 @@ _COMMANDS = _Kind(_is_text_map, "a map of file pattern to command")
 _VARIABLES = _Kind(lambda v: isinstance(v, dict) and all(isinstance(x, str) for x in v.values()), "a map of name to text")
 _FLAG = _Kind(lambda v: isinstance(v, bool), "true or false")
 _SECONDS = _Kind(lambda v: isinstance(v, int | float) and not isinstance(v, bool) and 0 < v < math.inf, "a number of seconds above 0")
-_CHECK_FIELDS = ("name", "cmd", "parallel")
+_CHECK_TEXTS = ("name", "cmd", "parallel")
+_CHECK_LISTS = ("contains",)
 
 
 def _is_check(entry) -> bool:
-    return isinstance(entry, dict) and not set(entry) - set(_CHECK_FIELDS) and all(isinstance(v, str) for v in entry.values())
+    if not isinstance(entry, dict) or set(entry) - {*_CHECK_TEXTS, *_CHECK_LISTS}:
+        return False
+    return all(_is_texts(v) if k in _CHECK_LISTS else isinstance(v, str) for k, v in entry.items())
 
 
 _CHECKS = _Kind(
-    lambda v: isinstance(v, list) and all(_is_check(e) for e in v), "a list of {name, cmd, parallel} objects: no other field, and each value a text"
+    lambda v: isinstance(v, list) and all(_is_check(e) for e in v),
+    "a list of {name, cmd, parallel, contains} objects: no other field, `contains` a list of check names and each other value a text",
 )
 _TOOLS = _Kind(lambda v: _is_texts(v) and all(_TOOL_RE.fullmatch(t) for t in v), "a list of first words of commands, without brackets or `*`")
 

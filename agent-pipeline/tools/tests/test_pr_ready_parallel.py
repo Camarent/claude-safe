@@ -36,7 +36,7 @@ class ReadyFlowCase(unittest.TestCase):
     def fake_gates(self, outcome=None):
         """A gates fake: records its order, waits for the CI wait to start (a serial run times out), then returns or raises OUTCOME."""
 
-        def gates(repo, cfg, br, runner=None):
+        def gates(repo, cfg, br, runner=None, log=""):
             self.order.append("gates")
             self.gates_started.set()
             self.gates_overlap_ok = self.ci_started.wait(WAIT_S)
@@ -143,7 +143,7 @@ class PrReadyStep(unittest.TestCase):
     def test_push_runs_before_the_first_gate(self):
         self.enter(mock.patch.object(pr_ops, "_no_push_note", return_value=""))
         self.enter(mock.patch.object(pr_ops, "_pushed", side_effect=lambda repo, br: self.order.append("push")))
-        self.enter(mock.patch.object(pr_ready, "gates_gate", side_effect=lambda *a: self.order.append("gates") or "gates green"))
+        self.enter(mock.patch.object(pr_ready, "gates_gate", side_effect=lambda *a, **k: self.order.append("gates") or "gates green"))
         self.enter(mock.patch.object(pr_ops, "_open_and_note", side_effect=lambda *a: self.order.append("open") or "opened"))
         self.enter(mock.patch.object(pr_ops, "_ready", side_effect=lambda *a, **k: self.order.append("ready") or "marked ready"))
         self.enter(mock.patch.object(pr_ready, "pr_checks", return_value=GREEN))

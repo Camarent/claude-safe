@@ -34,6 +34,16 @@ def _red_text(row: dict[str, int]) -> str:
     return text + (f", {rest} green on the task tree" if rest else "") + (f"; {row['not_run']} could not start" if row["not_run"] else "")
 
 
+def _not_run_cells(row: Numbers) -> dict[str, str]:
+    """The checks that did not run because of an earlier pass on the same tree, with the time saved, and those that another check contains."""
+    kinds = ", ".join(f"{k} {n}" for k, n in row["kept_by_kind"].items())
+    unknown = f", time of {row['without_seconds']} not recorded" if row["without_seconds"] else ""
+    return {
+        "passed on the same tree before": f"{_count(row['kept'], 'check run')}{f' ({kinds})' if kinds else ''}, {row['seconds'] / 60:.0f} min saved{unknown}",
+        "contained in another check": _count(row["contained"], "check run"),
+    }
+
+
 def _money(groups: dict[str, dict]) -> dict[str, str]:
     return {k: f"${g['usd']:.2f}, {_count(g['sessions'], 'session')}" for k, g in groups.items()}
 
@@ -76,6 +86,7 @@ def cells(n: Numbers) -> dict[str, dict[str, str]]:
             "gate commands": f"{merges['gate_minutes']} min",
             "the rest: reruns of Test lines, git": f"{merges['test_line_minutes']} min ({_pct(merges['test_line_share'])})",
         },
+        "Checks not run": _not_run_cells(n["checks_not_run"]),
         "Red checks": {f"{part}: {gate}": _red_text(row) for part, rows in n["red_checks"].items() for gate, row in sorted(rows.items())} or {"none": "0 red"},
         "Tasks": {
             "planned -> final": f"{_num(tasks['planned'])} -> {tasks['final']}",

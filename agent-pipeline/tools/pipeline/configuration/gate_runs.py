@@ -36,6 +36,13 @@ MERGE_SLOT_WAIT_MAX_S = GATE_SLOT_WAIT_MAX_S / 2  # the same for each of the two
 GATE_SLOT_POLL_S = 0.2  # seconds a gate waits between two tries for a free slot (gate_slots.py)
 # the pool of test workers that all test runs of one user share (worker_pool.py)
 GATE_RECORD_LINE_MAX = 256 * 1024  # most bytes of one line of the gate-run log; a longer one is no record (gate_record.py)
+# oldest green run a later gate may take for its own, in seconds: what the record cannot see (packages, services, tools) changes with time
+GATE_KEPT_MAX_AGE_S = 24 * 3600
+NOT_RUN_KEPT = "kept"  # why a gate command did not run, in its `gate_cmd` record: it passed on this tree already
+NOT_RUN_CONTAINED = "contained"  # ... another check of the same run contains it
+GATE_CONTAINED_LINE = "gate {name}: not run on its own, `{by}` contains it"
+GATE_ALL_KEPT_LINE = "all {n} checks kept from the gate run at {at}; none ran now"
+GATE_KEPT_COUNT_LINE = "{n} of {all} checks did not run on their own: {names}"
 WORKER_POOL_DIR = "cs-test-workers"  # its folder of worker files, with the user id behind it
 TEST_WORKER_MB = 512  # free memory one test worker needs before it may start, in MB; 0 = no shared pool
 WORKER_WAIT_MAX_S = 120.0  # most seconds a test run waits for enough workers before it starts with fewer; the time limit of a qrun covers this wait too

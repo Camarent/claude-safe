@@ -82,6 +82,7 @@ ENV_ACCEPT_ROOT = (
 ENV_QRUN_NO_RECORD = "QRUN_NO_RECORD"  # set: qrun writes no gate-run record (pipeline/gate_record.py)
 ENV_GATED = "ORCH_GATED"  # comma list of agents the lead may only start after approval
 ENV_GATE_KIND = "PIPELINE_GATE_KIND"  # set for the reviewer session only: GATE_KIND_MUTATION; qrun then uses MUTATION_GATE_TIMEOUT_S
+ENV_GATE_RUN = "PIPELINE_GATE_RUN"  # the id of one gate run of a driver step (gate_keep.step_env); the gate-run record keeps it
 GATE_KIND_MUTATION = "mutation"  # ENV_GATE_KIND value of a reviewer mutation check
 ENV_AGENTS_DIR = "ORCH_AGENTS_DIR"
 ENV_MAX_DISPATCH = "ORCH_MAX_DISPATCH"

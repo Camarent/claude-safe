@@ -71,7 +71,7 @@ class PrReadyGatesTest(unittest.TestCase):
             ["scripts/dev.sh check", "scripts/dev.sh ccn", "scripts/dev.sh test", "scripts/dev.sh sec", "scripts/dev.sh extra-ci"],
         )
         self.assertTrue(all(d == self.tmp.name and t == PR_GATE_TIMEOUT_S for _c, d, t in fake.seen))
-        self.assertIn("5 command(s) green", note)
+        self.assertIn("5 ran green", note)
 
     def test_red_gate_blocks_and_names_it(self):
         with self.assertRaises(pr_base.BlockedError) as cm:
@@ -126,7 +126,7 @@ class PrReadyGatesTest(unittest.TestCase):
             git(empty, "init", "-q")
             note = pr_checks.gates_gate(empty, {}, "stage/x", runner=fake)
         self.assertEqual(fake.seen, [])
-        self.assertIn("0 command(s) green", note)
+        self.assertIn("0 ran green", note)
 
     def _ci_file_runner(self, red=()):
         """FakeRunner that makes the CI line `scripts/dev.sh extra-ci` write requirements-ci.txt (the stray file of sample-repo)."""
@@ -146,7 +146,7 @@ class PrReadyGatesTest(unittest.TestCase):
         note = pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=self._ci_file_runner())
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "requirements-ci.txt")))
         self.assertTrue(os.path.exists(os.path.join(self.tmp.name, "keep.txt")))
-        self.assertIn("5 command(s) green", note)
+        self.assertIn("5 ran green", note)
 
     def test_red_result_is_kept_and_ci_files_are_still_removed(self):
         runner = self._ci_file_runner(red={"scripts/dev.sh extra-ci"})
@@ -159,7 +159,7 @@ class PrReadyGatesTest(unittest.TestCase):
         fake = ScriptRunner({"scripts/dev.sh ccn": [(1, "flaky"), (0, "")]})
         note = pr_checks.gates_gate(self.tmp.name, CFG, "stage/x", runner=fake)
         self.assertEqual(fake.seen.count("scripts/dev.sh ccn"), 2)
-        self.assertIn("5 command(s) green", note)
+        self.assertIn("5 ran green", note)
 
     def test_gate_red_twice_names_tail_of_both_runs(self):
         cfg = {**CFG, "pr_gate_tail_lines": 2}
