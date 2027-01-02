@@ -374,6 +374,14 @@ class PlanTest(Case):
         self.green(UNIT, run="c")
         self.assertEqual(self.kept(), [UNIT, FULL], "the run `b` passed both, a newer run of one check does not hide it")
 
+    def test_of_two_passes_in_one_run_the_last_one_is_named(self):
+        now = time.time()
+        for ago in (60, 30):  # a check after a flaky one runs again in the same gate run
+            self.green(UNIT, now=now - ago)
+            self.green(FULL, now=now - ago)
+        plan = gate_keep.plan(self.cfg, self.cfg["gates"], self.repo)
+        self.assertEqual([rec["ts"] for rec in plan.kept.values()], [now - 30] * 2)
+
     def test_a_command_listed_twice_runs(self):
         self.green()
         self.assertEqual(self.kept({"gates": [check("one", UNIT), check("two", UNIT)]}), [])

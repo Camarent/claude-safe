@@ -187,7 +187,9 @@ def _in_tree(cwd, top):
 def red_verdict(cwd, c, p):
     """-> (BLOCKED or FAIL, note) of a Test line C that exited non-zero in process P: a missing third-party module or command is BLOCKED; a repo module missing from the import (in the job tree, or imported by the change), or a red test, is FAIL."""
     full = (p.stdout + p.stderr).strip()
-    out = "\n".join(full.splitlines()[-TAIL_LINES:])
+    from audit.gate_tail import gate_tail  # here: affected.py imports this module and also runs in a tree with no audit folder
+
+    out = gate_tail(full, TAIL_LINES)  # the failing tests stay when the output is longer than the tail
     missing = re.search(r"No module named '?([\w.]+)", full)
     top = missing.group(1).split(".")[0] if missing else ""
     if missing and not (_in_tree(cwd, top) or _imported_by_changes(cwd, top)):

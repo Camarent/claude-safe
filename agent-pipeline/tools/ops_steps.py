@@ -67,16 +67,20 @@ def first_line(path):
 
 
 def cleanup(d, stage):
-    """-> (ok, lines). Job worktrees (when `worktrees` is on), finished task/plan files, passing reports and leads/ of the stage; TASKS.md, orch.jsonl and the rest stay."""
+    """-> (ok, lines). Job worktrees (when `worktrees` is on), finished task/plan files, passing reports, the files beside any report (earlier reports,
+    origin records, input files) and leads/ of the stage; TASKS.md, orch.jsonl and the rest stay."""
     lines, root = [], stage_dir(d, stage)
     if project(d).get("worktrees"):
         worktree_merge.clean(d, stage)
     victims = (
         glob.glob(os.path.join(root, "task-*.md")) + glob.glob(os.path.join(root, "reports", "report-a*.md")) + glob.glob(os.path.join(root, "report-a*.md"))
     )
+    beside = (
+        glob.glob(os.path.join(root, "reports", "report-a*.md.*")) + glob.glob(os.path.join(root, "red-checks-*")) + glob.glob(os.path.join(root, "red-stop-*"))
+    )
     gone, failed = 0, []
-    for f in sorted(set(victims)):
-        if os.path.basename(f).startswith("report-") and KEEP_REPORT_RE.match(first_line(f)):
+    for f in sorted({*victims, *beside}):
+        if f not in beside and os.path.basename(f).startswith("report-") and KEEP_REPORT_RE.match(first_line(f)):
             continue
         try:
             os.remove(f)

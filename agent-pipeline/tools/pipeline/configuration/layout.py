@@ -34,7 +34,7 @@ TASKGATES_SHA_NAME = (
 )  # the green marker of a task (taskgates-<task>.sha) in its stage folder: the sha of the worktree the last green run tested
 TASKGATES_FILE_RE = (
     "^" + TASKGATES_PREFIX + r".*\.(md|sha)$"
-)  # a task gate report (taskgates-all-<task>-<id>.md) or green marker (taskgates-<task>.sha) the driver writes: never a vibe output, even when listed
+)  # a gate file of an older run (taskgates-all-<task>-<id>.md) or green marker (taskgates-<task>.sha): never a vibe output, even when listed
 GATE_ARTIFACT_DIR = (
     "gate-artifacts"  # the folder below WORK_DIR/<stage> holding one run folder per red task gate run with its kept artifacts (gate_artifacts.py)
 )
@@ -137,7 +137,8 @@ MANUAL_ROW_MARK = "(manual step)"  # ends the BLOCKED.md row of a manual step th
 NO_FIX_ASK = "NO FIX, owner decision"  # in the ask message of a dev that no further try can help
 FIX_RUN_FAILED = "failed"  # run status of a fixer run that left no valid report for one ask (not a header word)
 FIX_STATUSES = (FIX_FIXED, FIX_PARTIAL, *FIX_LEFT_OPEN)  # the status words of a fix report header: what the fixer did with the ask
-FIX_CAUSES = ("plan", "code", "pipeline", "environment", "flaky", "reviewer", "other")  # the cause words of a fix report header
+FIX_CODE, FIX_PIPELINE = "code", "pipeline"  # the two causes cs-numbers tells apart: work of a dev, and a fault of the pipeline
+FIX_CAUSES = ("plan", FIX_CODE, FIX_PIPELINE, "environment", "flaky", "reviewer", "other")  # the cause words of a fix report header
 FIX_FILES_KEY = "files"  # optional fix report header line after the five fields: the paths the fixer changed
 FIX_FILES_SEP = ","  # separates the paths of a fix report files line and of an uncommitted note
 FIX_DECISION_KEY = "decision"  # optional fix report line after the header and files lines: a decision the fixer took, or the question it leaves to the owner

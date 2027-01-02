@@ -4,6 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import prices
+from pipeline.configuration.provider_literals import MISTRAL_FLASH, MISTRAL_LARGE, MISTRAL_NANO
 
 
 def _field(model, field):
@@ -26,6 +27,12 @@ class PricesTest(unittest.TestCase):
         for model, usd in (("claude-opus-5-6", 4 + 20 + 0.2 + 5), ("claude-sonnet-5-6", 2 + 10 + 0.1 + 2.5), ("claude-sonnet-5-5", 2 + 10 + 0.1 + 2.5)):
             with self.subTest(model=model):
                 self.assertAlmostEqual(prices.cost(model, **tokens) or 0, usd)
+
+    def test_second_provider_models(self):
+        for model, usd in ((MISTRAL_LARGE, 0.70 + 0.07 + 2.10), (MISTRAL_FLASH, 0.21 + 0.025 + 0.60), (MISTRAL_NANO, 0.105 + 0.0125 + 0.30)):
+            with self.subTest(model=model):
+                usage = {"input_tokens": 2_000_000, "cached_input_tokens": 1_000_000, "output_tokens": 1_000_000}
+                self.assertAlmostEqual(prices.vibe_cost(model, usage), usd)
 
     def test_unknown(self):
         self.assertIsNone(prices.lookup("gpt-x"))

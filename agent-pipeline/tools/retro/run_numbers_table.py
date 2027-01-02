@@ -9,6 +9,7 @@ from retro import exam_session_numbers
 
 SEVERITIES = ("wrong", "risky", "nit")  # the counts an audit report carries, blocking ones first
 NOT_RECORDED = "-"
+ROUTING_FAULT = {"code": "code (routing fault: work of a dev)"}  # label of a fixer cause that should not occur
 
 Numbers = dict[str, Any]
 
@@ -93,6 +94,7 @@ def cells(n: Numbers) -> dict[str, dict[str, str]]:
             **{f"round {k}, failed": f"{r['failed']} of {r['all']}, {_count(r[EVENT_LATE_KEY], 'late finding')}" for k, r in reviews["by_round"].items()},
         },
         "Stops": {"all": str(stops["all"]), **{k: str(v) for k, v in stops["by_cause"].items()}},
+        "Fixer sessions by cause": {ROUTING_FAULT.get(k, k): text for k, text in _money(n["fixer_by_cause"]).items()} or {"none": "0 sessions"},
         "Escalations": {"all": f"${escalations['usd']:.2f}, {_count(escalations['all'], 'session')}", **_money(escalations["by_role"])},
         "Audit findings, all rounds": {
             role: ", ".join(f"{r[k]} {k}" for k in SEVERITIES)

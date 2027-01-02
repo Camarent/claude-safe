@@ -18,7 +18,7 @@ from tests.support.gitrepo import fresh_repo, git
 from tests.support.tmpdirs import tracked_mkdtemp
 
 PARTIAL, OWN, FINAL, SCRATCH = "docs/modules/new.md", "docs/own.md", "docs/a.md", "notes.txt"
-ROUTE = {"role": "final-docs", "tier": None, "provider": "vibe", "model": "m", "max_turns": 60, "time_limit": 900}
+ROUTE = {"role": "final-docs", "tier": None, "provider": "vibe", "model": "m", "reasoning": "medium", "max_turns": 60, "time_limit": 900}
 
 
 class DocsLeftoverTest(unittest.TestCase):
@@ -48,7 +48,7 @@ class DocsLeftoverTest(unittest.TestCase):
         self.write(SCRATCH, "x\n")
         self.write(FINAL, "new\n")
         git(self.repo, "commit", "-qm", "docs(a): new", "--", FINAL)
-        return {**claude.usage({}), "result": "VERDICT: DONE\n", "fallback": "vibe-failed", "failed_provider": "vibe"}
+        return {**claude.usage({"num_turns": 3}), "result": "VERDICT: DONE\n", "fallback": "vibe-failed", "failed_provider": "vibe"}
 
     def run_step(self, agent):
         def orch(*_a, **_k):
@@ -91,7 +91,7 @@ class DocsLeftoverTest(unittest.TestCase):
 
         def merging(*_a, **_k):
             git(self.repo, "merge", "-q", "--squash", "job", check=False)
-            return {**claude.usage({}), "result": "VERDICT: DONE\n"}
+            return {**claude.usage({"num_turns": 3}), "result": "VERDICT: DONE\n"}
 
         self.c.session = merging
         err = self.run_step(DOCS_WRITER)
@@ -114,7 +114,7 @@ class DocsLeftoverTest(unittest.TestCase):
             self.write(PARTIAL, "half a page\n")
             return {**claude.usage({}), "provider": "vibe", "clean_failure": True, "error": f"{VIBE_TURN_CAP_MARK} (the turn cap of 60 turns)"}
 
-        done = {**claude.usage({}), "result": "VERDICT: DONE\n"}
+        done = {"num_turns": 3, "result": "VERDICT: DONE\n"}
         with (
             mock.patch.object(routed_session, "_route_row", return_value=ROUTE),
             mock.patch.object(provider_vibe, "run", side_effect=capped) as vibe,

@@ -56,7 +56,7 @@ class RouterTest(unittest.TestCase):
         row = providers.route("dev", 2)
         self.assertEqual(row["provider"], "vibe")
         self.assertEqual(row["model"], "mistral-large-4-0")
-        self.assertEqual(row["max_turns"], 60)
+        self.assertEqual(row["max_turns"], 120)
 
     def test_unknown_provider_in_routes_raises(self):
         rows = (("dev", 2, "no-such-provider", "m", "medium", 40, 0.5, 900),)

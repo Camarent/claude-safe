@@ -52,7 +52,8 @@ from .configuration import (
 )
 from .configuration.handoff import TASK_TEXT_MARK
 from .configuration.vibe_sign_in import SIGN_IN_ENV, SIGN_IN_FAILED_MARK, SIGN_IN_UNBOXED
-from .report_input import drop_inputs
+from .report_input import start_clean
+from .secret_mask import masked
 from .verdicts import has_bold_verdict_line
 from .vibe_journal import ERROR_MAX, with_journal
 from .vibe_prompt import work_dirs
@@ -144,6 +145,8 @@ def _run_once(cmd, route, prompt, cwd, timeout, env, grants, started=unboxed):
             outdir,
             "--model",
             route["model"],
+            "--thinking",
+            route["reasoning"],
             "--max-turns",
             str(route["max_turns"]),
             "--time-limit",
@@ -182,10 +185,14 @@ def _run_once(cmd, route, prompt, cwd, timeout, env, grants, started=unboxed):
 
 def _usage_limit(res) -> str:
     """-> the error of a run that ended because the usage of the plan is used up (VIBE_USAGE_LIMIT_RE), "" for any other. Vibe ends such a run with
-    a non-zero exit code and the text on stderr."""
+    a non-zero exit code and the text on stderr. Secrets are masked before the text is cut."""
     ended = res["rc"] not in (None, 0, TIME_LIMIT_EXIT) or (res["rc"] == 0 and not (res["export"] or {}).get("result"))
-    found = re.search(VIBE_USAGE_LIMIT_RE, res["err"], re.IGNORECASE) if ended else None
-    return f"{VIBE_USAGE_LIMIT_MARK} {res['err'][max(found.start() - ERROR_MAX // 2, 0) :][:ERROR_MAX].strip()}" if found else ""
+    if not ended or not re.search(VIBE_USAGE_LIMIT_RE, res["err"], re.IGNORECASE):
+        return ""
+    text = masked(res["err"])
+    found = re.search(VIBE_USAGE_LIMIT_RE, text, re.IGNORECASE)
+    start = max(found.start() - ERROR_MAX // 2, 0) if found else 0
+    return f"{VIBE_USAGE_LIMIT_MARK} {text[start:][:ERROR_MAX].strip()}"
 
 
 def _is_transient(res):
@@ -265,7 +272,7 @@ def _with_retries(attempt, retries, backoff, sleep, cap, clock):
 def _failed_run(route, res, retries, shape):
     """The clean-failure _result for a last attempt RES that produced no export (transient, crash, no export), else None."""
     seconds, rc, export = res["seconds"], res["rc"], res["export"]
-    err = res["err"][:ERROR_MAX]
+    err = masked(res["err"])[:ERROR_MAX]  # it goes into the log, and into the prompt of the session that follows
     if limit := _usage_limit(res):
         return _result(route, {}, seconds, limit, True, "", shape)
     if _is_transient(res):
@@ -319,15 +326,22 @@ def _no_verdict_reruns(out, spent, cap, plan_of, rerun_of, outcome_of):
     return out
 
 
-def _confine_for(cwd, home, env_extra, read_dirs, sandboxed=False, signed_in=False):
-    """The confine config of one run (vibe_guard.confine): the private Vibe home file of the job, scratch dir, report and output paths from env_extra."""
+def _confine_for(cwd, home, env_extra, read_dirs, sandboxed=False, signed_in=False, turns=0):
+    """The confine config of one run (vibe_guard.confine): the private Vibe home file of the job, scratch dir, report and output
+    paths from env_extra; TURNS: the turn cap it warns of."""
     return vibe_guard.confine(
         cwd,
         home,
         (env_extra or {}).get(ENV_SCRATCH_DIR),
         VIBE_MAX_DENIALS,
         VIBE_BLOCKED_MARK,
-        vibe_guard.OwnReport((env_extra or {}).get(ENV_REPORT_FILE, ""), (env_extra or {}).get(ENV_AGENT_KIND, ""), sandboxed, signed_in),
+        vibe_guard.OwnReport(
+            path=(env_extra or {}).get(ENV_REPORT_FILE, ""),
+            agent=(env_extra or {}).get(ENV_AGENT_KIND, ""),
+            sandboxed=sandboxed,
+            turns=turns,
+            signed_in=signed_in,
+        ),
         _work_root(read_dirs),
         output_files(env_extra),
     )
@@ -355,7 +369,7 @@ def _report_failure(route, res, export, report_path, shape):
     report = _report_text(report_path)
     if has_bold_verdict_line(report):
         return None
-    return _result(route, export, res["seconds"], f"vibe report has no VERDICT line: {report[:ERROR_MAX] or 'no report file'}", True, "", shape)
+    return _result(route, export, res["seconds"], f"vibe report has no VERDICT line: {masked(report)[:ERROR_MAX] or 'no report file'}", True, "", shape)
 
 
 def _outcome(route, res, retries, cwd, opts, report_path=None):
@@ -418,7 +432,7 @@ def _run_in(route, prompt, cwd, timeout, env_extra, agent_tools, opts):
         return _result(route, {}, 0.0, f"{SIGN_IN_FAILED_MARK} {SIGN_IN_UNBOXED}", True, "", shape)
     signed_in = signed_in and opts.sign_in is not None
     try:
-        config = _confine_for(cwd, home, env_extra, read_dirs, opts.sandbox is not None, signed_in)
+        config = _confine_for(cwd, home, env_extra, read_dirs, opts.sandbox is not None, signed_in, route["max_turns"])
     except (OSError, ValueError) as e:
         return _result(route, {}, 0.0, f"vibe config: {e}", True, "", shape)
     session_home = os.path.dirname(config)  # the private Vibe home of this run: config, hooks and the logs of the hooks
@@ -446,9 +460,10 @@ def _attempt_for(cmd, route, cwd, env, grants, started, env_extra, text):
     No token stays in the reports and the listed outputs it wrote; what the sandbox brings out is clean already (agent_sandbox)."""
 
     def attempt(seconds):
-        drop_inputs(env_extra)
+        start_clean(env_extra)
+        begun = time.time()
         try:
-            return _run_once(cmd, route, text, cwd, seconds, env=env, grants=grants, started=started)
+            return {**_run_once(cmd, route, text, cwd, seconds, env=env, grants=grants, started=started), "started": begun}
         finally:
             for path in (*report_files(env_extra), *output_files(env_extra)):
                 vibe_sign_in.redact_file(path)
@@ -464,7 +479,7 @@ def _session(route, prompt, cwd, cap, env_extra, opts, attempt_for):
         return _with_retries(attempt_for(text), VIBE_RETRIES, VIBE_BACKOFF_S, opts.sleep, rerun_cap, opts.clock)
 
     def outcome_of(res):
-        return _outcome(route, res, VIBE_RETRIES, cwd, opts, (env_extra or {}).get(ENV_REPORT_FILE, ""))
+        return {**_outcome(route, res, VIBE_RETRIES, cwd, opts, (env_extra or {}).get(ENV_REPORT_FILE, "")), "started": res["started"]}
 
     head_before = _head(cwd)
     res = rerun_of(prompt, cap)

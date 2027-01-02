@@ -23,7 +23,7 @@ from .configuration import (
     WEB_TESTER,
 )
 from .configuration.entry_flow import UNCHECKED_KEY
-from .configuration.event_causes import CODE_CHECK_ERROR, CODE_NO_REPORT, CODE_OTHER, CODE_STUB, CODE_UNANSWERED, CODE_UNPROVEN
+from .configuration.event_causes import CODE_CHECK_ERROR, CODE_NO_REPORT, CODE_NO_TURN, CODE_OTHER, CODE_STUB, CODE_UNANSWERED, CODE_UNPROVEN
 from .configuration.status_marks import (
     FINDING_SKIP_PATTERN,
     FINDINGS_BLOCK_REASON,
@@ -48,7 +48,6 @@ from .configuration.step_texts import (
     NO_VERDICT_REASON,
     SCRIPT_CRASH_REASON,
     STUB_REASON,
-    UNCLEAR_REASONS,
     UNPROVEN_NOTE,
 )
 from .configuration.verdicts import EXAMINER, PLAN_ERROR, SCRIPT, SPEC_CONFLICT, SUCCESS_VERDICTS, VERDICT_STRICTNESS
@@ -56,7 +55,7 @@ from .event_cause import code_of_reason
 from .findings import findings_counts, findings_error, has_blocking
 from .mark_shapes import mark_shape_ok
 
-__all__ = ["AUDITORS", "KILLED_RC", "UNCLEAR_REASONS"]  # re-exported for the other modules; the other imports above are used here
+__all__ = ["AUDITORS", "KILLED_RC"]  # re-exported for the other modules; the other imports above are used here
 
 TRACEBACK_HEADER = "Traceback (most recent call last):"  # the first line of an interpreter traceback
 CRASH_LINE_RE = re.compile(r"(?:[\w.]+(?:Error|Exception)\b|python3?: can't open file )")  # the last line of a crashed script
@@ -141,10 +140,13 @@ def missing_note(role, reason, commits=()) -> str:
         if role == DEV and commits:
             note += DEV_COMMITS_NOTE.format(commits="; ".join(commits))
         return note
-    if code == CODE_STUB:
-        return "the previous FAIL report had no finding: list each finding as file:line, scenario, severity"
-    if code == CODE_UNPROVEN:
-        return UNPROVEN_NOTE
+    fixed = {
+        CODE_NO_TURN: "",  # nothing ran, so there is nothing to tell the next run
+        CODE_STUB: "the previous FAIL report had no finding: list each finding as file:line, scenario, severity",
+        CODE_UNPROVEN: UNPROVEN_NOTE,
+    }
+    if code in fixed:
+        return fixed[code]
     if code == CODE_UNANSWERED:
         return (
             "the previous PASS left an earlier finding without an answer: answer each finding the brief lists, and write the report with the command it names"

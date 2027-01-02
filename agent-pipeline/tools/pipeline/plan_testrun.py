@@ -5,12 +5,13 @@ import glob
 import os
 import re
 import shlex
+import shutil
 import sys
 import tempfile
 import time
 from collections.abc import Iterator
 
-from . import gitx, task_text, worktree_setup
+from . import gitx, scratch, task_text, worktree_setup
 from .changed_select import has_test_name
 from .configuration import (
     ASSERTION_LINE_RE,
@@ -36,6 +37,7 @@ from .project_commands import check_commands
 from .util import read_text, strip_qrun_prefix
 
 TEST_FIELD = "Test"
+CHECKOUT_DIR = "wt"  # the throwaway worktree in its temp dir
 SETUP_STEP = "testrun"  # the name the worktree setup of the throwaway worktree is logged under
 SKIP_TYPES = ("webtest", "report")  # no dev worktree to test: the web-tester or the report reader checks them
 NO_MATCH_EXIT = 3  # the runner's "skipped or empty" exit: nothing ran
@@ -272,25 +274,39 @@ class CheckoutError(RuntimeError):
     """The throwaway checkout of a Test run could not be made or set up."""
 
 
+def _sweep_checkouts(source) -> None:
+    """Remove the throwaway checkouts of processes that were killed in the middle, and their worktree entries in the git repo SOURCE. One of another repo loses
+    its folder here; its entry goes when that repo makes its next checkout."""
+    for left in scratch.dead_owner_dirs(tempfile.gettempdir(), PLAN_TESTRUN_TMP_PREFIX):
+        gitx.try_run(source, "worktree", "remove", "--force", "--force", os.path.join(left, CHECKOUT_DIR))  # twice: also one that git still has locked
+        shutil.rmtree(left, ignore_errors=True)
+    gitx.try_run(source, "worktree", "prune")
+
+
 @contextlib.contextmanager
-def checkout(d, repo, ref="HEAD") -> Iterator[str]:
-    """A throwaway detached worktree of REPO at REF with the environment a job worktree of stage D gets; removed afterwards. CheckoutError when it cannot be
-    made."""
+def checkout(d, repo, ref="HEAD", source=None, within=None) -> Iterator[str]:
+    """A throwaway detached worktree of REPO at REF with the environment a job worktree of stage D gets; removed afterwards, one that a kill left behind
+    at the next call. CheckoutError when it cannot be made. SOURCE: the git repo, when the workspace REPO holds it in a subfolder. WITHIN: the seconds the
+    project's setup commands may take in all."""
+    source = source or repo
     stage = os.path.relpath(d, os.path.join(repo, WORK_DIR))
-    with tempfile.TemporaryDirectory(prefix=PLAN_TESTRUN_TMP_PREFIX) as tmp:
-        wt = os.path.join(tmp, "wt")
-        added = gitx.run(repo, "worktree", "add", "--detach", wt, ref)
+    _sweep_checkouts(source)
+    with tempfile.TemporaryDirectory(prefix=f"{PLAN_TESTRUN_TMP_PREFIX}{os.getpid()}-") as tmp:
+        wt, cfg = os.path.join(tmp, CHECKOUT_DIR), project(repo)
+        added = gitx.run(source, "worktree", "add", "--detach", wt, ref)
         if added.returncode:
             raise CheckoutError(f"git worktree add failed: {added.stderr.strip()}")
         try:
             try:  # KEEP: the finally below removes the worktree
-                worktree_setup.run_setup(repo, stage, SETUP_STEP, wt, project(repo), keep=True)
+                worktree_setup.seed_tree(source, wt, cfg)
+                worktree_setup.run_setup(repo, stage, SETUP_STEP, wt, cfg, keep=True, within=within)
+                worktree_setup.link_shared(source, wt)
             except RuntimeError as e:
                 raise CheckoutError(str(e)) from e
             yield wt
         finally:
-            gitx.run(repo, "worktree", "remove", "--force", wt)
-            gitx.run(repo, "worktree", "prune")
+            gitx.run(source, "worktree", "remove", "--force", wt)
+            gitx.run(source, "worktree", "prune")
 
 
 def run_lines(d, repo, wt, runner=run_timed, build=(), only=None) -> tuple[int, list[str]]:

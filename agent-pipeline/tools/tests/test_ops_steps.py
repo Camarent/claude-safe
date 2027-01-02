@@ -41,6 +41,17 @@ class OpsStepsTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(os.path.join(self.root, "reports"))), ["report-a2.md", "report-a3.md"])
         self.assertEqual(lines[0], "deleted 4 files")
 
+    def test_cleanup_deletes_the_files_beside_a_report_and_the_red_briefs(self):
+        """Also an earlier report that ends in BLOCKED: only the report itself is kept for its reason."""
+        self.put("reports/report-a2.md", "VERDICT: BLOCKED\nwhy\n")
+        for rel in ("reports/report-a2.md.earlier-1", "reports/report-a2.md.earlier-2", "reports/report-a2.md.origin.json"):
+            self.put(rel, "VERDICT: BLOCKED\nwhy\n")
+        for rel in ("red-checks-task-1-a3.md", "red-checks-task-1-a3.md.origin.json", "red-stop-task-1.md"):
+            self.put(rel)
+        self.assertTrue(ops_steps.cleanup(self.d, "s")[0])
+        self.assertEqual(os.listdir(os.path.join(self.root, "reports")), ["report-a2.md"])
+        self.assertEqual(os.listdir(self.root), ["reports"])
+
     def test_push_reports_local_only_and_pushed(self):
         git(self.d, "init", "-q", "-b", "master")
         git(self.d, "commit", "-q", "--allow-empty", "-m", "i")

@@ -7,14 +7,29 @@ composition root) pass `session` to the commands; nothing else imports this modu
 claude command only and cannot start a real vibe run."""
 
 import functools
+import os
 import sys
 from typing import Any
 
-from . import agent_sandbox, claude, provider_pause, provider_vibe, providers, sandbox_host, vibe_prompt
+from . import agent_sandbox, claude, gate_hide, gitx, provider_pause, provider_vibe, providers, sandbox_host, vibe_prompt
 from . import session as session_mod
-from .configuration import CLAUDE_PROVIDER, ENV_SCRATCH_DIR, ESCALATE, VERDICT_PREFIX, VIBE_BLOCKED_MARK, VIBE_REPORT_ONLY_NOTE, VIBE_TURN_CAP_MARK
+from .configuration import (
+    CLAUDE_PROVIDER,
+    ENV_REPORT_FILE,
+    ENV_SCRATCH_DIR,
+    ESCALATE,
+    VERDICT_PREFIX,
+    VIBE_BLOCKED_MARK,
+    VIBE_ERROR_KEEP,
+    VIBE_LEFT_FILES_MAX,
+    VIBE_LEFT_NOTE,
+    VIBE_REPORT_ONLY_NOTE,
+    VIBE_TURN_CAP_MARK,
+    earlier_report_path,
+)
 from .configuration.limits import SESS_PROVIDER_SKIPPED
 from .configuration.sandbox import OPEN_NETWORK_NOTE, SANDBOX_NOTE_KEY, UNBOXED_NOTE
+from .secret_mask import masked
 
 NOT_RUN = "not_run"  # key of the result of a session that was not started
 
@@ -77,6 +92,42 @@ def _escalate_report(res) -> dict[str, Any]:
     return {**res, "result": f"{VERDICT_PREFIX}{ESCALATE}\n{text}"}
 
 
+def _head(cwd) -> str:
+    """-> the commit HEAD of CWD, "" when it is no git checkout."""
+    return gitx.try_text(cwd, "rev-parse", "HEAD").strip()
+
+
+def _uncommitted(cwd) -> list[str]:
+    return [ln[3:] for ln in gitx.try_text(cwd, "status", "--porcelain").splitlines()]
+
+
+def _left_by(cwd, head, before, report) -> str:
+    """-> what a failed run of any role left, one line each: the commits since HEAD, the files of the checkout CWD that are uncommitted,
+    those apart that were so BEFORE it, and its REPORT, which the next session finds under earlier_report_path. "" when it left nothing.
+    Secrets are masked: the run wrote the commit subjects and the file names."""
+    lines = []
+    if head:
+        files = _uncommitted(cwd)
+        lines += [f"- commit {c}" for c in gitx.try_text(cwd, "log", "--format=%h %s", f"{head}..HEAD").splitlines()]
+        for what, names in (("uncommitted", [f for f in files if f not in before]), ("uncommitted also before it", [f for f in files if f in before])):
+            lines += [f"- {what}: {', '.join(names[:VIBE_LEFT_FILES_MAX])}"] if names else []
+    if report and os.path.isfile(report):
+        lines.append(f"- its report: {earlier_report_path(report)}")
+    return gate_hide.masked("\n".join(lines))
+
+
+def _fallback_args(args, res, left) -> list[str]:
+    """-> the claude ARGS after the failed vibe run RES: the prompt opens with what that run LEFT (VIBE_LEFT_NOTE), or with the report-only note when its
+    work is committed and only the report was missing."""
+    if res.get("report_only_range"):
+        note = VIBE_REPORT_ONLY_NOTE.format(range=res["report_only_range"])
+    elif left:
+        note = VIBE_LEFT_NOTE.format(error=masked(str(res.get("error") or ""))[:VIBE_ERROR_KEEP], left=left)
+    else:
+        return args
+    return [*args[:-1], f"{note}\n\n{args[-1]}"]
+
+
 def _failed_fields(res, row) -> dict[str, Any]:
     """-> what the result of the claude run says about the run RES on ROW that failed before it."""
     return {
@@ -84,6 +135,7 @@ def _failed_fields(res, row) -> dict[str, Any]:
         "failed_provider": row["provider"],
         "failed_model": row["model"],
         "vibe_failed_cost": res.get("cost_usd", 0) or 0,  # the failed vibe attempt's cost: the claude row that reran it carries it
+        "vibe_failed_turns": res.get("turns", 0) or 0,  # its turns: with none it is no try of a dev (steps_red.rungs_ran)
         "vibe_failure_kind": res.get(
             "failure_kind", ""
         ),  # why it failed (provider_vibe.failure_kind), its error text and wall seconds: the claude row carries them too
@@ -104,8 +156,9 @@ def _used_up(res, pause, row) -> bool:
 def session(args, cwd, timeout=None, sign_in=None, **options) -> dict[str, Any]:
     """The session.py session signature. ROLE, TIER: the route of the session (providers.route). A row on a provider other than claude runs the session through
     provider_vibe with the kwargs VIBE (agent_tools, base, allowed_paths, allow_claude, vibe_cmd, sleep); a clean vibe failure reruns it once on claude
-    (fallback 'vibe-failed'). A Claude usage limit runs the role once on the provider PROVIDER_FALLBACK names for it, when that provider is enabled and has a
-    row for the role (fallback 'usage-limit'); otherwise session.py session waits for the reset.
+    (fallback 'vibe-failed'), on the work the vibe run left and with a note that says what it is (_left_by). A Claude usage limit runs the role
+    once on the provider PROVIDER_FALLBACK names for it, when that provider is enabled and has a row for the role (fallback 'usage-limit');
+    otherwise session.py session waits for the reset.
     A provider whose usage is used up is skipped until it resets; when claude is at its limit too, the session waits for the reset of claude.
     SIGN_IN: vibe_sign_in.kept, which the entry points pass; without it a vibe run knows only the API key."""
     opts = session_mod.SessionOptions(**options)
@@ -146,6 +199,7 @@ def session(args, cwd, timeout=None, sign_in=None, **options) -> dict[str, Any]:
         "probe": claude.limit_probe(cwd),
     }
     row = _route_row(role, tier)
+    head, before = (_head(cwd), _uncommitted(cwd)) if row else ("", [])
     res = {NOT_RUN: True} if row is None or skipped(row["provider"]) else _vibe_run(row, args, cwd, wait, env, vibe)
     if row is None or res.get(NOT_RUN):
         noted.update(_note_of(res))
@@ -155,7 +209,6 @@ def session(args, cwd, timeout=None, sign_in=None, **options) -> dict[str, Any]:
         return res
     _used_up(res, pause, row)
     print(f"wave: vibe run failed cleanly ({res.get('error')!r}); running the session again on claude", file=sys.stderr, flush=True)
-    claude_args = args
-    if res.get("report_only_range"):  # the vibe run committed work and still wrote no report: claude writes the report, with the same note
-        claude_args = [*args[:-1], f"{VIBE_REPORT_ONLY_NOTE.format(range=res['report_only_range'])}\n\n{args[-1]}"]
-    return {**session_mod.session(claude_args, cwd, **claude_run), "fallback": "vibe-failed", **_failed_fields(res, row)}
+    # the edits of the failed run stay: in the stored runs claude went on from them to a DONE in 45 of 52 capped dev runs
+    left = _left_by(cwd, head, before, (opts.env_extra or {}).get(ENV_REPORT_FILE, ""))
+    return {**session_mod.session(_fallback_args(args, res, left), cwd, **claude_run), "fallback": "vibe-failed", **_failed_fields(res, row)}

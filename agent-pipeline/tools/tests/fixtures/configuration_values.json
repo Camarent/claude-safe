@@ -1148,6 +1148,7 @@
   "facade.EVENT_REASON_CODES": [
    "no_verdict",
    "no_report",
+   "no_turn",
    "stub",
    "check_error",
    "unproven",
@@ -2493,6 +2494,7 @@
    "^audit-.*\\.md$",
    "^scope-.*\\.md$",
    "^taskgates-.*\\.(md|sha)$",
+   "^red-(?:checks|stop)-.*\\.md$",
    "^acceptance\\-timings\\-.*\\.log$",
    "^fix\\-.*\\.md$",
    "^audit\\-diff\\-.*\\.patch$",
@@ -2899,6 +2901,18 @@
     0.7,
     0.07,
     2.1
+   ],
+   [
+    "mistral-5-flash",
+    0.21,
+    0.025,
+    0.6
+   ],
+   [
+    "mistral-5-nano",
+    0.105,
+    0.0125,
+    0.3
    ]
   ],
   "facade.PROVIDER_ROUTES": [
@@ -2908,7 +2922,7 @@
     "vibe",
     "mistral-large-4-0",
     "medium",
-    60,
+    120,
     1500
    ],
    [
@@ -2917,7 +2931,7 @@
     "vibe",
     "mistral-large-4-0",
     "low",
-    70,
+    140,
     1500
    ],
    [
@@ -2926,7 +2940,7 @@
     "vibe",
     "mistral-large-4-0",
     "medium",
-    25,
+    50,
     600
    ],
    [
@@ -2935,7 +2949,7 @@
     "vibe",
     "mistral-large-4-0",
     "medium",
-    45,
+    90,
     1500
    ],
    [
@@ -2944,7 +2958,7 @@
     "vibe",
     "mistral-large-4-0",
     "medium",
-    45,
+    90,
     1500
    ]
   ],
@@ -3733,7 +3747,7 @@
    "_MARKER",
    "_LOCK"
   ],
-  "facade.STATUS_FEATURE_COST_FORMAT": " · feature ${total:.2f} (fixer ${fixer:.2f}, {share})",
+  "facade.STATUS_FEATURE_COST_FORMAT": " \u00b7 feature ${total:.2f} (fixer ${fixer:.2f}, {share})",
   "facade.STATUS_FENCE": "json status",
   "facade.STATUS_LINE_DONE": "{task} done",
   "facade.STATUS_LINE_FORMAT": "{task} {step} {verdict} {round_word} {round}, {next}",
@@ -3892,14 +3906,6 @@
    "*.svelte",
    "*.wasm"
   ],
-  "facade.UNCLEAR_REASONS": [
-   "no clear verdict",
-   "no report file written",
-   "reviewer FAIL without findings",
-   "reviewer FAIL with only a CHECK-ERROR: the harness check did not run",
-   "examination missing, malformed or without proof",
-   "reviewer PASS with an earlier finding left open"
-  ],
   "facade.UNLOGGED_WHY": "route: unlogged: Sonnet dispatch with no E1(x) letter",
   "facade.UNREPORTED_RERUN_NOTE": "the driver stopped while this was running: one automatic re-run",
   "facade.UNTRACKED_BACKUP_SUFFIX": ".dev-untracked",
@@ -3950,6 +3956,18 @@
     0.7,
     0.07,
     2.1
+   ],
+   [
+    "mistral-5-flash",
+    0.21,
+    0.025,
+    0.6
+   ],
+   [
+    "mistral-5-nano",
+    0.105,
+    0.0125,
+    0.3
    ],
    [
     "zai-glm-5-3",

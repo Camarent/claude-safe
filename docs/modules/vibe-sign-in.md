@@ -36,7 +36,7 @@ They run code a session wrote, on the host. [gate_hide.py](../../agent-pipeline/
 
 ## Invariants and gotchas
 - LIMIT: a session can read its own ID token and use it, also against other services of the API host, until it ends. As the session sees it, a token is valid all the time it runs, and the last one up to 15 minutes longer. The token holds the name and the email of the user. The redaction knows the plain form only: a session that encodes the token is not stopped, and a plain one in a commit is left to the secret scan.
-- LIMIT of the hidden folders: they hide files. Code in a Test line can still ask a service outside (the service manager of the user, Docker) to read one, and can read the short-lived token of a session that runs beside it in the temp folder. The other steps that run project code are not covered: acceptance, the PR gate, worktree setup, publish commands. Running all of them in the sandbox of a session, or under a user of their own, would close this.
+- LIMIT of the hidden folders: they hide files. Code in a Test line can still ask a service outside (the service manager of the user, Docker) to read one, and can read the short-lived token of a session that runs beside it in the temp folder. The other steps that run project code are not covered: acceptance, the PR gate, worktree setup (of a job worktree, and of the throwaway checkout of `red_origin.py`, which hides the folders only for the red command), publish commands. Running all of them in the sandbox of a session, or under a user of their own, would close this.
 - LIMIT of the strict scan: a job without a worktree of its own has no mark of the session that worked in it. A gitleaks config file or an allow comment that the session wrote can weaken the scan.
 - Not tested against the real issuer: what it does when a used refresh token comes again, and whether an ID token can create an API key that lives longer.
 - Vibe exchanges the refresh token, checks the answer over the network, then saves. Saving first would need a patch of Vibe, so a writer that dies in between still costs the sign-in.
@@ -45,4 +45,4 @@ They run code a session wrote, on the host. [gate_hide.py](../../agent-pipeline/
 
 ## Depends on / used by
 - Depends on: Vibe 3.2, its Python and its `OidcService`; the constants of `configuration/vibe_sign_in.py`.
-- Used by: `run` (provider_vibe.py), `confine` and `read_only_files` (vibe_guard.py), `agent_sandbox.py` (what comes out of the sandbox), `testrun.py`, `final_check.py` and `merge_wave.py` (`gate_hide`), the entry points `wave.py` and `plan.py`.
+- Used by: `run` (provider_vibe.py), `confine` and `read_only_files` (vibe_guard.py), `agent_sandbox.py` (what comes out of the sandbox), `testrun.py`, `final_check.py`, `merge_wave.py` and `red_origin.py` (`gate_hide`), the entry points `wave.py` and `plan.py`.

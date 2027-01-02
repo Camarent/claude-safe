@@ -17,7 +17,7 @@ import time
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]  # -I drops the script dir
 import testrun
-from pipeline import gate_artifacts, gate_hide, gate_keep, gate_slots, gitx, worktree_base, worktree_marks
+from pipeline import gate_artifacts, gate_hide, gate_keep, gate_slots, gitx, red_allowance, red_origin, worktree_base, worktree_marks
 from pipeline.configuration import (
     BASE_TIERS_LOCK_DIR,
     BASE_WHY_BRANCH,
@@ -43,6 +43,7 @@ from pipeline.configuration import (
     test_env,
     work_branch,
 )
+from pipeline.configuration.red_brief import RED_RECORD_FLAG
 from pipeline.tool_entry import exit_code
 from pipeline.util import only_docs, read_text, swallowed, write_text
 
@@ -224,11 +225,6 @@ def _gate_text(res, names, flaky=()):
     return "\n".join([final_check.report(res, names), *final_check.flaky_lines(flaky, names)])
 
 
-def _brief_text(d, stage, task):
-    """-> the task brief text ("" when there is none: no Heavy line, so the gate run is not heavy)."""
-    return read_text(os.path.join(d, WORK_DIR, stage, f"{task}.md"))
-
-
 def _gate_commands(cfg, d, stage, task, cwd):
     """-> (gate commands, ""), or ([], (verdict, text)) when the gates may not run for this task here."""
     if cwd is None:
@@ -239,6 +235,8 @@ def _gate_commands(cfg, d, stage, task, cwd):
     outside = testrun.outside_writes(d, stage, task)  # a project without the test-run step is still guarded
     if outside:
         return [], testrun.outside_verdict(outside)
+    if why := red_allowance.unproved(d, stage, task):
+        return [], (FAIL, why)
     return cmds, None
 
 
@@ -292,7 +290,7 @@ def run(stage, task, d, runner=None, git=gitx.try_out):
     started = time.time()  # the gate artifacts are the files written in the worktree from here on
     env = {**os.environ, **test_env(cfg, d)}
     root = repo_dir(d, cfg)
-    slots = testrun.slots_of(_brief_text(d, stage, task), cfg)
+    slots = testrun.slots_of(testrun.brief_text(d, stage, task), cfg)
     # a heavy task gate holds its slots for the gate run only; a non-heavy one takes none (heavy_n 0 = no heavy cap, normal slot still held)
     with gate_slots.held(slots.normal if slots.heavy is not None else 0, heavy_n=slots.heavy, budget=slots.wait):
         res, flaky, plan = _run_or_reuse(cfg, cwd, lambda fresh: _run_gates(cfg, fresh, cwd, env, runner))
@@ -314,8 +312,12 @@ def main(argv=None):
     ap.add_argument("--stage", required=True)
     ap.add_argument("--task", required=True)
     ap.add_argument("--dir", default=".")
+    ap.add_argument(RED_RECORD_FLAG, dest="origin", default="", help="file for the record of where a red began")
     a = ap.parse_args(argv)
-    v, note = run(a.stage, a.task, os.path.abspath(a.dir))
+    d = os.path.abspath(a.dir)
+    v, note = run(a.stage, a.task, d)
+    slots = testrun.slots_of(testrun.brief_text(d, a.stage, a.task), project(d))
+    note = red_origin.with_origin(v, note, (d, a.stage, a.task), slots, a.origin)
     print("\n".join(filter(None, (f"VERDICT: {v}\n{note}", gate_hide.note(a.dir)))))
     return 0
 

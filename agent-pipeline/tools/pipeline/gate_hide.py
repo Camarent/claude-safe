@@ -13,7 +13,7 @@ import os
 import shutil
 import subprocess
 
-from .backlog_message import CREDENTIAL_PATTERNS, REMOVED
+from . import secret_mask
 from .configuration import ConfigError, own_browser_tests, project, ux_flows, workspace_of
 from .configuration.gate_runs import (
     GATE_HIDDEN_DIRS,
@@ -82,10 +82,11 @@ def _why_not(hidden, folder) -> str:
     return _own_sandbox(folder) or ("" if _works(hidden) else GATE_NO_SANDBOX)
 
 
-def words(argv, cwd=None, env=None) -> list[str]:
-    """-> ARGV with the words in front of it that hide the sign-in folders; ARGV itself when there is nothing to hide or it must not (_why_not)."""
+def words(argv, cwd=None, env=None, folder=None) -> list[str]:
+    """-> ARGV with the words in front of it that hide the sign-in folders; ARGV itself when there is nothing to hide or it must not (_why_not).
+    FOLDER: a folder of the project, for a CWD that does not lie in it (a throwaway checkout)."""
     hidden = folders()
-    return [*_argv(hidden), *argv] if argv and hidden and _starts(argv, cwd, env) and not _why_not(hidden, cwd or os.curdir) else list(argv)
+    return [*_argv(hidden), *argv] if argv and hidden and _starts(argv, cwd, env) and not _why_not(hidden, folder or cwd or os.curdir) else list(argv)
 
 
 def note(folder) -> str:
@@ -97,9 +98,4 @@ def note(folder) -> str:
 
 def masked(text) -> str:
     """-> the output TEXT of a command (None stays None) without tokens, keys and passwords of a known form."""
-    if not text:
-        return text
-    text = redacted(text)
-    for pattern in CREDENTIAL_PATTERNS:
-        text = pattern.sub(REMOVED, text)
-    return text
+    return secret_mask.masked(redacted(text), secret_mask.CREDENTIAL_PATTERNS) if text else text

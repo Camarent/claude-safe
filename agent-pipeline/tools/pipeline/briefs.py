@@ -154,6 +154,7 @@ from .configuration import (
     work_branch,
 )
 from .configuration.handoff import HANDOFF_DEV_NOTE, REPORT_FIELDS_HEAD, SHARED_MARK
+from .configuration.red_brief import RED_BRIEF_RE
 from .configuration.review_ready import FALLOUT_DEV_NOTE, STILL_USED_KEY
 from .configuration.status_marks import REPORT_PLACE_NOTE, STATUS_KEYS_TEXT
 from .configuration.verdicts import DEV, REVIEWER, SCOUT
@@ -361,8 +362,11 @@ def shared_text(a, task, role) -> str:
 
 def _dev_prompt(a, task, rework_file, t, ws) -> str:
     evs = getattr(a, "orch_events", None) or []
+    rework = rework_note(rework_file, main_dirt_report(rework_file))
+    red = bool(re.match(RED_BRIEF_RE, os.path.basename(rework_file or "")))  # what is red leads the brief: the task text below is known work
     return (
         f"Stage {a.stage}, {task['id']}: do the task whose whole text stands below. {_where(a, task)}"
+        + (rework if red else "")
         + pattern_header_note(ws, t)
         + complexity_note(t)
         + dev_notes(t, rework_file)
@@ -374,7 +378,7 @@ def _dev_prompt(a, task, rework_file, t, ws) -> str:
         + task_part(t)
         + entry_split.entry_note(ws, a.stage, task["id"], DEV)
         + fix_cover.findings_note(ws, a.stage, task["id"])
-        + rework_note(rework_file, main_dirt_report(rework_file))
+        + ("" if red else rework)
     )
 
 

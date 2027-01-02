@@ -25,6 +25,7 @@ from .agent_sandbox import private_parent
 from .configuration import AGENT_TOOL_TIMEOUT_S, ENV_SCRATCH_DIR, VIBE_TOOL_MAP
 from .configuration.pipeline_src import LEGACY_PIPELINE_SRC_DIR, PIPELINE_SRC_DIR
 from .configuration.vibe_guard import CONFINED_OUTSIDE_POLICY, SANDBOX_ARG, SANDBOX_OUTSIDE_POLICY
+from .turn_caps import warn_turn
 from .util import split_fence
 from .vibe_confine import AGENT_ARG, PIPELINE_READ_DIRS, READ_ARG, REPORT_ARG, check, hook_main
 from .vibe_confine_rules import under
@@ -56,12 +57,13 @@ VERDICT_START = "VERDICT:"
 
 class OwnReport(NamedTuple):
     """What the guard knows of a session: its report file ("" for none), the agent that writes it, whether it runs inside agent_sandbox
-    (vibe and the guard then leave the paths of a bash call to the mounts), and whether it works on the browser sign-in (vibe_sign_in): it then gets
-    no API key, as Vibe would not use it."""
+    (vibe and the guard then leave the paths of a bash call to the mounts), its turn cap, and whether it works on the browser sign-in
+    (vibe_sign_in): it then gets no API key, as Vibe would not use it."""
 
     path: str = ""
     agent: str = ""
     sandboxed: bool = False
+    turns: int = 0  # the turn cap the session is warned of; 0: no cap, no warning
     signed_in: bool = False
 
 
@@ -167,6 +169,7 @@ def _hooks_text(worktree, scratch, state, max_denials, mark, own=NO_REPORT, read
             ),
             *hook("pipeline-blocked", "notification", "notify", match="approval_requested"),
             *hook("pipeline-stop", "pre_llm", "pre-llm", extra=(str(max_denials), mark)),
+            *(hook("pipeline-turns", "post_tool", "post-tool", extra=(str(warn_turn(own.turns)), str(own.turns))) if own.turns else ()),
         ]
     )
 

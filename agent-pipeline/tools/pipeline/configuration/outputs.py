@@ -20,6 +20,7 @@ from .layout import (
     WORK_DIR,
 )
 from .limits import ACCEPTANCE_TIMINGS_LOG
+from .red_brief import RED_BRIEF_RE
 
 STATE_NAME_SUFFIXES = ("_FILE", "_LOG", "_NAME", "_MARKER", "_LOCK")  # constant name endings that name a driver state file in a configuration module
 NAME_FIELD_RE = r"\{\w+\}"  # a `{field}` placeholder of a file name format constant (FIX_REPORT_NAME, ACCEPTANCE_TIMINGS_LOG)
@@ -82,6 +83,7 @@ OUTPUT_PROTECTED_RES = (
     AUDIT_FILE_RE,
     SCOPE_FILE_RE,
     TASKGATES_FILE_RE,
+    RED_BRIEF_RE,
     _name_re(ACCEPTANCE_TIMINGS_LOG),
     _name_re(FIX_REPORT_NAME),
     _name_re(AUDIT_DIFF_SLICE_NAME),

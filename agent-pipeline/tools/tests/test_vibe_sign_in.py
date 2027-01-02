@@ -38,7 +38,7 @@ PLANTED = ".".join(("eyJ" + "a" * 20, "eyJ" + "b" * 30, "c" * 40))  # the form o
 REFRESH, ACCESS = ("-".join((name, "secret", "fake")) for name in ("refresh", "access"))  # joined here: a search for them never finds this file
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ADVICE = "VIBE_TOKEN_STORE=file vibe --setup"
-ROUTE = {"provider": VIBE_PROVIDER, "model": "m", "max_turns": 3, "time_limit": 9}
+ROUTE = {"provider": VIBE_PROVIDER, "model": "m", "reasoning": "medium", "max_turns": 3, "time_limit": 9}
 
 
 def bundle(id_token=PLANTED, life=900.0):
