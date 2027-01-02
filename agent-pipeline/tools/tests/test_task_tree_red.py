@@ -12,9 +12,10 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
 from audit import final_check
-from pipeline import gate_record, task_tree, worktree, worktree_merge
-from pipeline.configuration import CANNOT_RUN_RCS, FAIL, GATE_KIND_TASK, METRICS_LOG, WORK_DIR
+from pipeline import task_tree, worktree, worktree_merge
+from pipeline.configuration import CANNOT_RUN_RCS, FAIL, METRICS_LOG, WORK_DIR
 from retro import run_numbers
+from tests.support.gate_record import gate_run
 from tests.support.gitrepo import fresh_repo
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -224,9 +225,9 @@ class TaskTreeMergeTest(_Repo):
                 root = self._job()
                 command = f"echo $PWD >> {self.t}/runs-{rc}; exit 1"
                 self._gate(command)
-                gate_record.record(root, gate_record.shell_argv(command), 1 - rc, kind=GATE_KIND_TASK)  # an older run
-                gate_record.record(root, gate_record.shell_argv(command), rc, kind=GATE_KIND_TASK)
-                gate_record.record(root, gate_record.shell_argv(command), 1, kind="merge")  # a merge run on the same files is no task gate run
+                gate_run(root, command, 1 - rc)  # an older run
+                gate_run(root, command, rc)
+                gate_run(root, command, 1, kind="merge")  # a merge run on the same files is no task gate run
                 v, text = merge_wave.run(self.t, "s", [T1])
                 self.assertEqual(v, FAIL, text)
                 self.assertIs(self._records()[-1].get("task_red"), bool(rc))

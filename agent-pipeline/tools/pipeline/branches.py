@@ -12,7 +12,6 @@ from .backlog_file import BacklogError, backlog_store, fit_text
 from .configuration import (
     BACKLOG_NOTES_PATH,
     BACKLOG_PROBLEM_MAX,
-    ENV_GATE_KIND,
     ENV_SCRIPT_TIMEOUT,
     GATE_KIND_MERGE,
     GATE_NOT_START_MARK,
@@ -97,7 +96,7 @@ def _run_preflight(a, cfg, repo, folder, head):
         **limit_env(a.dir),
         **os.environ,
         **test_env(cfg, a.dir),
-        ENV_GATE_KIND: GATE_KIND_MERGE,
+        **gate_keep.step_env(GATE_KIND_MERGE),
     }  # the gates get the script time limit, not the agent-tool cap (qrun _timeout)
     results, _ = overload_wait.with_waits(
         lambda: final_check.run_all(plan.run, repo, env, groups=final_check.gate_groups(cfg, merge=True), workspace=a.dir),

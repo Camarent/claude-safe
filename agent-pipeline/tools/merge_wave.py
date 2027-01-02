@@ -46,7 +46,6 @@ from pipeline.configuration import (
     CLOSE_ID_PREFIX,
     CLOSE_WHY_REPAIR,
     DONE,
-    ENV_GATE_KIND,
     ENV_QRUN_NO_RECORD,
     EV_DISPATCH,
     EV_REPORT,
@@ -103,7 +102,7 @@ class _GateRun:
 def _gate_results(run, cmds, gates, lines):
     """Run the merge gate commands CMDS (`gates`, `gates_merge`) in `run.repo`. -> the results; LINES gets the notes."""
     kw = {"runner": run.runner} if run.runner else {}
-    env = {**os.environ, **test_env(run.cfg, run.a_dir), ENV_GATE_KIND: GATE_KIND_MERGE}  # qrun records the run as a merge gate run (gate_timing: merge limit)
+    env = {**os.environ, **test_env(run.cfg, run.a_dir), **gate_keep.step_env(GATE_KIND_MERGE)}  # gate_timing: merge limit
     slots = testrun.slots_of("", run.cfg)  # the merge has no brief, so it is not heavy
     started = CLOCK()
     with gate_slots.held(

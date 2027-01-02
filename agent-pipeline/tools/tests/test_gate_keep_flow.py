@@ -15,8 +15,9 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import merge_wave
 from audit import final_check, taskgates
-from pipeline import branches, gate_record, pr_checks, worktree, worktree_merge
+from pipeline import branches, pr_checks, worktree, worktree_merge
 from pipeline.configuration import DONE, FAIL, METRICS_LOG, ci_gate_env
+from tests.support.gate_record import gate_run
 from tests.support.gitrepo import git
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -93,13 +94,13 @@ class Case(unittest.TestCase):
         git(self.main, "worktree", "add", "-q", "--detach", other)
         with mock.patch.dict(os.environ, {"PATH": ci_gate_env(str(self.main))["PATH"]}):
             for name in ("unit", "merge"):
-                gate_record.record(other, gate_record.shell_argv(f"{self.script} {name}"), 0)
+                gate_run(other, f"{self.script} {name}")
 
-    def final(self):
+    def final(self, verdict=DONE):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             final_check.main(["--dir", self.t, "--stage", STAGE])
-        self.assertTrue(out.getvalue().startswith("VERDICT: DONE"), out.getvalue())
+        self.assertTrue(out.getvalue().startswith(f"VERDICT: {verdict}"), out.getvalue())
         return out.getvalue()
 
     def not_run(self):
@@ -108,21 +109,21 @@ class Case(unittest.TestCase):
 
 
 class SequenceTest(Case):
-    def test_each_tree_is_checked_once(self):
+    def test_the_checks_of_a_step_run_all_or_not_at_all(self):
         self.preflight()
         self.assertEqual(self.ran(), {"unit": 1, "merge": 1})
         self.job(T1, "a")
         self.task_gate(T1)
         self.assertEqual(self.ran(), {"unit": 1}, "the merge check passed on the stage base in the preflight")
         self.merge(T1)
-        self.assertEqual(self.ran(), {"merge": 1}, "the tree of the only task is the merged tree, so its unit pass counts")
+        self.assertEqual(self.ran(), {"unit": 1, "merge": 1}, "the unit pass of the task alone stands for nothing: the merge check may read what it writes")
         self.job(T2, "b")
         self.task_gate(T2)
         self.assertEqual(self.ran(), {"unit": 1})
         self.merge(T2)
-        self.assertEqual(self.ran(), {"merge": 1})
+        self.assertEqual(self.ran(), {"unit": 1, "merge": 1})
         text = self.pr_ready()
-        self.assertEqual(self.ran(), {}, "the unit pass is from the worktree of the task, the merge pass from this checkout")
+        self.assertEqual(self.ran(), {}, "the merge passed both on this tree")
         self.assertIn(f"skipped {self.script} merge: identical passed tree", text)
         self.final()
         first = self.ran()
@@ -135,8 +136,6 @@ class SequenceTest(Case):
             self.not_run(),
             [
                 ("full", "merge", "kept"),  # the comparison on the stage base
-                ("merge", "unit", "kept"),
-                ("merge", "unit", "kept"),
                 ("full", "unit", "kept"),  # pr-ready
                 ("full", "merge", "kept"),
                 ("full", "unit", "kept"),  # the second final test
@@ -178,11 +177,11 @@ class CiJudgesTest(Case):
 
     more: dict = {"final_gates": "ci"}
 
-    def test_pr_ready_takes_the_passes_of_the_task_and_the_merge_and_the_final_test_its_own(self):
+    def test_pr_ready_takes_the_passes_of_the_merge_and_the_final_test_its_own(self):
         self.job(T1, "a")
         self.task_gate(T1)
         self.merge(T1)
-        self.assertEqual(self.ran(), {"unit": 1, "merge": 2})  # merge: also the comparison on the stage base
+        self.assertEqual(self.ran(), {"unit": 2, "merge": 2})  # merge: also the comparison on the stage base
         self.pr_ready()
         self.assertEqual(self.ran(), {})
         self.final()
@@ -206,6 +205,47 @@ class ContainsTest(Case):
         self.assertEqual(self.ran(), {})
         self.final()
         self.assertEqual(self.ran(), {"merge": 1})
+
+
+class LeftoverTest(Case):
+    """`build` writes an ignored folder that `test` reads. With a tree gone back to an earlier state, the folder holds the output of the other tree."""
+
+    more: dict = {"gates": [{"name": "build", "cmd": "cp src dist"}, {"name": "test", "cmd": "grep -q good dist"}], "gates_merge": []}
+
+    def setUp(self):
+        super().setUp()
+        (self.main / ".gitignore").write_text("dist\n")
+        self.state("bad")
+
+    def state(self, text):
+        (self.main / "src").write_text(text + "\n")
+        git(self.main, "add", "-A")
+        git(self.main, "commit", "-qm", text)
+
+    def test_the_final_test_is_red_again_on_a_tree_where_it_was_red(self):
+        self.final(FAIL)
+        self.state("good")
+        self.final()
+        self.state("bad")
+        self.assertNotIn("skipped", self.final(FAIL))
+
+    def test_pr_ready_is_red_too(self):
+        self.final(FAIL)
+        self.state("good")
+        self.final()
+        self.state("bad")
+        with self.assertRaisesRegex(pr_checks.BlockedError, "grep -q good dist"):
+            self.pr_ready()
+
+    def test_the_task_gate_and_the_merge_are_red_too(self):
+        self.state("good")
+        root = Path(worktree.create(self.t, STAGE, T1)["root"])
+        for text, verdict in (("bad", FAIL), ("good and new", DONE), ("bad", FAIL)):
+            (root / "src").write_text(text + "\n")
+            worktree_merge.commit(self.t, STAGE, T1, f"feat(x): state {text}")
+            self.assertEqual(taskgates.run(STAGE, T1, self.t)[0], verdict, text)
+        (self.main / "dist").write_text("good\n")  # the output of the base
+        self.merge(T1, verdict=FAIL)
 
 
 class RedTest(Case):

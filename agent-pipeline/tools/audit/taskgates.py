@@ -25,7 +25,6 @@ from pipeline.configuration import (
     BLOCKED,
     DIFF_SHA_LEN,
     DONE,
-    ENV_GATE_KIND,
     FAIL,
     GATE_ARTIFACT_LINE,
     GATE_ENV_NAMES,
@@ -111,7 +110,7 @@ def _extra(green, env, cwd, git, names=()):
 
 def _run_gates(cfg, cmds, cwd, env, runner):
     """-> (results, flaky commands) of the gates in the job worktree CWD (final_check.run_gates)."""
-    env = {**env, ENV_GATE_KIND: GATE_KIND_TASK}  # qrun records the run as a task gate run (gate_timing: unit limit)
+    env = {**env, **gate_keep.step_env(GATE_KIND_TASK)}  # qrun records the run as a task gate run (gate_timing: unit limit)
     kw = {"runner": runner} if runner else {}
     return final_check.run_gates(cfg, cmds, cwd, env, groups=final_check.gate_groups(cfg), **kw)
 
@@ -152,7 +151,7 @@ def _base_plan(cfg, d, stage, root, skipped):
 
 def _run_base_tiers(cfg, root, skipped, env, runner, wait):
     """-> (red, unchecked): the commands among SKIPPED that are red on the stage base ROOT, and those that timed out or could not run there (final_check.WARN_BAD_RC: not checked). They run inside one machine-wide heavy slot (`gate_heavy_slots`), so the base run takes the same slot as a heavy gate run, and wait for it on the WaitBudget WAIT of the step. They are full tiers, so they run with the full gate's time limit, not the task gate's."""
-    env = {**env, ENV_GATE_KIND: GATE_KIND_FULL}
+    env = {**env, **gate_keep.step_env(GATE_KIND_FULL)}
     kw = {"runner": runner} if runner else {}
     with gate_slots.held(0, heavy_n=cfg.get(GATE_HEAVY_SLOTS_KEY, GATE_HEAVY_SLOTS_DEFAULT), budget=wait):
         res = final_check.run_all(skipped, root, env, groups=final_check.gate_groups(cfg, merge=True, final=True), **kw)
@@ -258,11 +257,11 @@ def _with_artifacts(verdict, out, cwd, d, stage, task, started, cfg):
 
 
 def _run_or_reuse(cfg, cwd, gates):
-    """-> the `_run_gates` tuple for the task gates plus their gate_keep.Plan. GATES(fresh commands) runs them;
-    a command already green on the identical tree, or contained in another one, is not run and reads as passed (Plan.lines says why)."""
+    """-> the `_run_gates` tuple for the task gates plus their gate_keep.Plan. GATES(fresh commands) runs them; a command that did not run has no
+    result: Plan.lines says what stands for it."""
     plan = gate_keep.plan(cfg, final_check.gates(cfg), cwd)
     res, flaky = gates(plan.run)
-    return [*res, *((c, 0, 0.0, "") for c in plan.not_run)], flaky, plan
+    return res, flaky, plan
 
 
 def _tier_text(base_problem, tier_lines):
@@ -276,9 +275,8 @@ def _tier_text(base_problem, tier_lines):
 def _log_gates(metrics, res, plan, task, flaky, warn_s):
     """-> the slow-gate warnings. A command of the gate_keep.Plan PLAN that did not run has a record that says skipped, so retro gate_stats keeps it out
     of the run times."""
-    fresh = [r for r in res if r[0] in plan.run]
     final_check.log_not_run(metrics, GATE_KIND_TASK, plan, task)
-    return final_check.log_gate_cmds(metrics, GATE_KIND_TASK, fresh, plan.names, task, final_check.marks_of(flaky), warn_s)
+    return final_check.log_gate_cmds(metrics, GATE_KIND_TASK, res, plan.names, task, final_check.marks_of(flaky), warn_s)
 
 
 def run(stage, task, d, runner=None, git=gitx.try_out):

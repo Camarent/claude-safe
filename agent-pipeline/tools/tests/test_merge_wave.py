@@ -9,8 +9,9 @@ import unittest.mock
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TOOLS)
 import merge_wave
-from pipeline import gate_record, gate_slots, overload_wait, util, worktree, worktree_marks, worktree_merge, worktree_refresh
-from pipeline.configuration import DEV, DONE, EV_REPORT, FAIL, GATE_REUSE_KEY, ORCH_LOG, TEST_TIMEOUT_EXIT, WORK_DIR
+from pipeline import gate_slots, overload_wait, util, worktree, worktree_marks, worktree_merge, worktree_refresh
+from pipeline.configuration import DEV, DONE, ENV_GATE_KIND, ENV_GATE_RUN, EV_REPORT, FAIL, GATE_REUSE_KEY, ORCH_LOG, TEST_TIMEOUT_EXIT, WORK_DIR
+from tests.support.gate_record import gate_run
 from tests.support.gitrepo import fresh_repo
 from tests.support.tmpdirs import tracked_mkdtemp
 
@@ -239,10 +240,10 @@ class MergeWaveTest(unittest.TestCase):
     def _gate_runner(self, calls, record):
         """Fake gate runner: logs each argv; with RECORD it also writes a green qrun record (as qrun would) for `true`."""
 
-        def runner(argv, **_):
+        def runner(argv, **kw):
             calls.append(argv)
             if record:
-                gate_record.record(self.m, ["true"], 0)
+                gate_run(self.m, "true", run=kw["env"][ENV_GATE_RUN], kind=kw["env"][ENV_GATE_KIND])
             return subprocess.CompletedProcess(argv, 0, "", "")
 
         return runner

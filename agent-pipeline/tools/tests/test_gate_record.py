@@ -11,7 +11,7 @@ import unittest.mock
 TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, TOOLS)
 from pipeline import gate_record as G
-from tests.support.gate_record import make_repo
+from tests.support.gate_record import gate_run, make_repo
 
 IDENT = ("-c", "user.name=t", "-c", "user.email=t@t")
 
@@ -38,7 +38,8 @@ class TestStrictLog(unittest.TestCase):
             ]
             with open(path, "wb") as f:
                 f.write(b"\n".join([*junk, good, *junk]))
-            self.assertEqual(G._entries(path), [json.loads(good)])
+            self.assertEqual([row for row in G._entries(path) if row], [json.loads(good)])
+            self.assertEqual(G._entries(path).count(None), 2 * (len(junk) - 1), "each line that is no record shows, an empty one does not")
 
 
 class TestTreeHash(unittest.TestCase):
@@ -154,13 +155,36 @@ class TestRecord(unittest.TestCase):
         self.assertEqual([r["rc"] for r in rows], [0, 2])
         self.assertEqual([r["ts"] for r in rows], [1.0, 2.0])
         self.assertEqual(len({r["run"] for r in rows}), 2)
-        self.assertEqual(set(rows[0]), {"run", "cmd", "tree", "base", "rc", "ts", "secs", "level", "kind", "env", "path", "place", "moved"})
+        self.assertEqual(set(rows[0]), {"run", "cmd", "tree", "base", "rc", "ts", "secs", "level", "kind", "step", "env", "path", "place", "prefix", "moved"})
+
+    def test_a_cut_off_last_line_costs_no_later_record(self):
+        log = os.path.join(self.repo, ".git", G.RECORD_FILE)
+        G.record(self.repo, ["t"], 0)
+        with open(log, "a", encoding="utf-8") as f:
+            f.write('{"cmd": ["t"], "tre')
+        self.assertIsNone(G.find_passed(self.repo, ["t"]), "the cut-off line may have been a red of any command")
+        G.record(self.repo, ["t"], 1)
+        self.assertEqual([r["rc"] for r in G.records(self.repo)], [0, 1])
+        self.assertIsNone(G.find_passed(self.repo, ["t"]))
+        G.record(self.repo, ["t"], 0)
+        self.assertIsNotNone(G.find_passed(self.repo, ["t"]))
+
+    def test_a_line_that_is_no_record_leaves_no_answer_of_an_older_task_gate(self):
+        gate_run(self.repo, "t", 1)
+        self.assertEqual(G.task_gate_rcs(self.repo, ["t", "other"]), {"t": 1})
+        with open(os.path.join(self.repo, ".git", G.RECORD_FILE), "a", encoding="utf-8") as f:
+            f.write("{\n")
+        self.assertEqual(G.task_gate_rcs(self.repo, ["t"]), {})
+        gate_run(self.repo, "t", 0, run="")
+        self.assertEqual(G.task_gate_rcs(self.repo, ["t"]), {}, "a run of a session is no task gate run")
+        gate_run(self.repo, "t", 0)
+        self.assertEqual(G.task_gate_rcs(self.repo, ["t"]), {"t": 0})
 
     def test_secs_and_level_written_and_optional(self):
         G.record(self.repo, ["t"], 0, now=1.0, timing=(2.5, "parallel"))
         G.record(self.repo, ["t"], 0, now=2.0)  # old caller: no secs or level given
         log = os.path.join(self.repo, ".git", G.RECORD_FILE)
-        rows = G._entries(log)
+        rows = [row for row in G._entries(log) if row]
         self.assertEqual((rows[0]["secs"], rows[0]["level"]), (2.5, "parallel"))
         self.assertEqual((rows[1]["secs"], rows[1]["level"]), (None, None))
         self.assertIsNotNone(G.find_passed(self.repo, ["t"], base=rows[1]["base"], now=3.0))
@@ -182,18 +206,18 @@ class TestRecord(unittest.TestCase):
         for i, (green, red, gate) in enumerate(pairs):
             with self.subTest(green=green, red=red):
                 env = {"case": str(i)}  # each case has its own records
-                G.record(self.repo, green, 0, env=env)
+                gate_run(self.repo, green, 0, env=env)
                 self.assertIn(gate, G.passed_gates(self.repo, [gate], env))
-                G.record(self.repo, red, 1, env=env)
+                gate_run(self.repo, red, 1, env=env)
                 self.assertEqual(G.passed_gates(self.repo, [gate], env), {})
                 self.assertIsNone(G.find_passed(self.repo, green, env=env))
-                G.record(self.repo, green, 0, env=env)
+                gate_run(self.repo, green, 0, env=env)
                 self.assertIn(gate, G.passed_gates(self.repo, [gate], env))
 
     def test_red_of_another_command_leaves_the_green(self):
-        G.record(self.repo, ["make", "check"], 0)
+        gate_run(self.repo, ["make", "check"], 0)
         for red in (["make", "test"], ["sh", "-c", "make check && make test"], ["sh", "make", "check"], ["sh", "-c"], ["sh", "-c", "make 'check"], []):
-            G.record(self.repo, red, 1)
+            gate_run(self.repo, red, 1)
         self.assertIn("make check", G.passed_gates(self.repo, ["make check"]))
 
     def test_green_is_not_reused_for_a_form_that_reads_differently(self):
@@ -207,7 +231,7 @@ class TestRecord(unittest.TestCase):
         ]
         for argv, gate in greens:
             with self.subTest(argv=argv, gate=gate):
-                G.record(self.repo, argv, 0)
+                gate_run(self.repo, argv, 0)
                 self.assertEqual(G.passed_gates(self.repo, [gate]), {})
 
 

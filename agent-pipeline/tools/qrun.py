@@ -20,6 +20,7 @@ from pipeline.configuration import (
     AGENT_CAP_NAME,
     ENV_ACCEPT_ROOT,
     ENV_GATE_KIND,
+    ENV_GATE_RUN,
     ENV_QRUN_NO_RECORD,
     ENV_SLOW_LOG,
     ENV_TEST_WORKERS,
@@ -219,6 +220,7 @@ def _run_in(cmd, log, scratch, extra_env, wait):
                 **_test_env(),
                 **extra_env,
                 ENV_SLOW_LOG: "",  # one row per slow command: an inner qrun adds no second one
+                ENV_GATE_RUN: "",  # only the whole check is a pass of the gate, not a command inside it
             },
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,

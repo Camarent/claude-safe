@@ -8,8 +8,9 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check
-from pipeline import gate_record, pr_checks
-from pipeline.configuration import ENV_QRUN_NO_RECORD
+from pipeline import gate_keep, pr_checks
+from pipeline.configuration import ENV_QRUN_NO_RECORD, GATE_KIND_FULL
+from tests.support.gate_record import gate_run
 from tests.support.gitrepo import git
 
 CI_YML = """\
@@ -55,22 +56,53 @@ class PrGatesRepeatTest(unittest.TestCase):
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-qm", "base")  # a checkout with uncommitted changes reuses nothing
 
-    def record_pass(self, cmd=CHECK, rc=0):
-        gate_record.record(self.repo, ["sh", "-c", cmd], rc)
+    def record_pass(self, *cmds, rc=0):
+        for cmd in cmds or (CHECK, COMPLEXITY_GATE):
+            gate_run(self.repo, cmd, rc)
 
-    def run_gates(self):
+    def run_gates(self, cfg=CFG):
         fake = FakeRunner()
-        note = pr_checks.gates_gate(self.repo, CFG, "stage/x", runner=fake)
+        note = pr_checks.gates_gate(self.repo, cfg, "stage/x", runner=fake)
         return fake.seen, note
 
     def test_green_record_of_identical_tree_skips_gate_and_names_it(self):
         self.record_pass()
         seen, note = self.run_gates()
-        self.assertNotIn(CHECK, seen)
-        self.assertIn(COMPLEXITY_GATE, seen)
-        self.assertIn(EXTRA_CI, seen)
+        self.assertEqual(seen, [EXTRA_CI])
+        self.assertRegex(note, r"(?m)^pr-ready gates: 1 ran green, 2 kept from \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
         self.assertIn(f"skipped {CHECK}: identical passed tree", note)
+        self.assertIn(f"skipped {COMPLEXITY_GATE}: identical passed tree", note)
         self.assertIn("passed at ", note)
+
+    def test_one_gate_without_a_pass_runs_them_all_in_their_order(self):
+        for passed in (CHECK, COMPLEXITY_GATE):
+            with self.subTest(passed):
+                self.record_pass(passed)
+                seen, note = self.run_gates()
+                self.assertEqual(seen, [CHECK, COMPLEXITY_GATE, EXTRA_CI])
+                self.assertIn("pr-ready gates: 3 ran green", note)
+                self.assertNotIn("skipped", note)
+                os.remove(os.path.join(self.repo, ".git", "gate-runs.jsonl"))
+
+    def test_an_uncommitted_change_runs_the_gates_even_when_the_passes_are_on_the_same_files(self):
+        with open(os.path.join(self.repo, ".github", "workflows", "ci.yml"), "a", encoding="utf-8") as fh:
+            fh.write("# changed\n")
+        self.record_pass()
+        self.assertEqual(self.run_gates()[0], [CHECK, COMPLEXITY_GATE, EXTRA_CI])
+        git(self.repo, "commit", "-qam", "the same files, committed")
+        self.assertEqual(self.run_gates()[0], [EXTRA_CI])
+
+    def test_a_contained_gate_is_named_and_not_counted_and_its_later_red_takes_the_pass_back(self):
+        cfg = {**CFG, "gates_merge": [{"name": "all", "cmd": "make all", "contains": ["check", "ccn"]}]}
+        seen, note = self.run_gates(cfg)
+        self.assertEqual(seen, ["make all", EXTRA_CI])
+        self.assertIn("pr-ready gates: 2 ran green, 2 contained in all\n", note)
+        self.record_pass("make all")
+        seen, note = self.run_gates(cfg)
+        self.assertEqual(seen, [EXTRA_CI])
+        self.assertRegex(note, r"pr-ready gates: 1 ran green, 1 kept from \S+Z, 2 contained in all\n")
+        self.record_pass(CHECK, rc=1)
+        self.assertEqual(self.run_gates(cfg)[0], ["make all", EXTRA_CI])
 
     def test_edited_tree_runs_gate_again(self):
         self.record_pass()
@@ -100,15 +132,8 @@ class PrGatesRepeatTest(unittest.TestCase):
         seen, _note = self.run_gates()
         self.assertIn(CHECK, seen)
 
-    def test_record_of_other_gate_does_not_skip_gate(self):
-        self.record_pass(cmd=COMPLEXITY_GATE)
-        seen, _note = self.run_gates()
-        self.assertIn(CHECK, seen)
-        self.assertNotIn(COMPLEXITY_GATE, seen)
-
     def test_gate_that_edits_tree_makes_later_gate_run_again(self):
-        """CHECK runs first and writes a file, so the tree moves off the start tree; COMPLEXITY_GATE's green record is for the start tree, so COMPLEXITY_GATE runs."""
-        self.record_pass(cmd=COMPLEXITY_GATE)
+        self.record_pass(COMPLEXITY_GATE)
         fake = FakeRunner()
 
         def writing_runner(args, cwd, timeout, env=None):
@@ -123,7 +148,7 @@ class PrGatesRepeatTest(unittest.TestCase):
 
     def pass_through_final_test(self, cmd):
         """Run CMD through the final-test runner, which writes the real record, then run the pr-ready gates on it."""
-        env = {k: v for k, v in os.environ.items() if k != ENV_QRUN_NO_RECORD}
+        env = {k: v for k, v in os.environ.items() if k != ENV_QRUN_NO_RECORD} | gate_keep.step_env(GATE_KIND_FULL)
         [(_, rc, _, text)] = final_check.run_all([cmd], self.repo, env)
         self.assertEqual(rc, 0, text)
         fake = FakeRunner()

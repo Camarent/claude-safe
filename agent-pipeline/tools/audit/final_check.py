@@ -28,7 +28,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) 
 from pipeline import gate_hide, gate_keep, gate_mode, gate_record, gate_timing, pipeline_moved
 from pipeline.configuration import (
     DONE,
-    ENV_GATE_KIND,
     EV_GATE_CMD,
     FAIL,
     GATE_FLAKE_RERUN_KEY,
@@ -327,7 +326,7 @@ def _run_final_gates(a, cfg, repo) -> tuple[list[tuple], list[str]]:
     plan = gate_keep.plan(cfg, gates(cfg, merge=True, final=True), repo, path=env["PATH"], here=True)
     names = plan.names
     if a.stage:
-        env[ENV_GATE_KIND] = GATE_KIND_FULL  # qrun records the run as a full gate run (gate_timing: full limit)
+        env |= gate_keep.step_env(GATE_KIND_FULL)  # qrun records the run as a full gate run (gate_timing: full limit)
     results, flaky = run_gates(cfg, plan.run, repo, env, groups=gate_groups(cfg, merge=True, final=True))
     if a.stage:
         log = os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG)
