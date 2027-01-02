@@ -372,7 +372,8 @@ class LadderTest(unittest.TestCase):
 
     def test_the_rungs_are_those_since_the_last_reset(self):
         self.metrics(("a1", "haiku", 5, False), ("a5", "sonnet", 0, False), ("a7", "sonnet", 3, False))
-        events = [*dev("a1"), ev("retry", "a1", "dev", manual=True), *dev("a5", "sonnet"), *dev("a7", "sonnet")]
+        empty = [{**e, "reason_code": CODE_NO_TURN} if e["ev"] == "report" else e for e in dev("a5", "sonnet")]
+        events = [*dev("a1"), ev("retry", "a1", "dev", manual=True), *empty, *dev("a7", "sonnet")]
         self.assertEqual(steps_red.rungs_ran(str(self.stage), "task-1", events), [("a7", "sonnet", False)])
         self.assertEqual(steps_red.rungs_ran(str(self.stage), "task-2", events), [])
 
@@ -385,7 +386,7 @@ class LadderTest(unittest.TestCase):
         reds = [e for i in range(2) for e in [*dev(f"g{i}"), *self.red(f"h{i}", GATE_RED, "task gates")]]
         step = self.nxt([*reds, *dev("a5", "sonnet"), *self.red("a6", GATE_RED, "task gates")])
         self.assertEqual(step["action"], "ask_main")
-        self.assertIn("task gates still red after the whole dev ladder;", step["message"])
+        self.assertIn("task gates still red after the whole dev ladder (haiku, haiku, sonnet);", step["message"])
 
 
 if __name__ == "__main__":

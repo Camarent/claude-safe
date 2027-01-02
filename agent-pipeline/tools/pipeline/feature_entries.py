@@ -9,7 +9,7 @@ from collections.abc import Iterable
 
 from .backlog_file import Entry, parse_line, render_line
 from .configuration import BACKLOG_BATCH_ENTRIES_FILE, BACKLOG_BATCH_FEEDBACK_DIR, PHASES_DIR, WORK_DIR
-from .configuration.entry_flow import ENTRY_HEADER, ENTRY_ID_PATTERN, EXAMINER_STEP_PREFIX
+from .configuration.entry_flow import ENTRY_HEADER, ENTRY_ID_PATTERN, EXAM_LATER_SUFFIXES, EXAMINER_STEP_PREFIX
 from .nits_store import split_stage
 from .plan_files import is_finish_dir
 from .task_text import field
@@ -53,8 +53,8 @@ def last_phase(stage: str) -> bool:
 
 
 def examiner_count(stage_dir: str) -> int:
-    """-> the most examiner sessions of the stage in STAGE_DIR: a first and a second look per entry; 0 before the last phase."""
-    return 2 * len(folder_entries(feature_of_stage_dir(stage_dir))) if last_phase(stage_dir) else 0
+    """-> the most examiner sessions of the stage in STAGE_DIR: a first look per entry and one after each fix round; 0 before the last phase."""
+    return (1 + len(EXAM_LATER_SUFFIXES)) * len(folder_entries(feature_of_stage_dir(stage_dir))) if last_phase(stage_dir) else 0
 
 
 def entry_of_step(step_id: str) -> str:
@@ -63,6 +63,13 @@ def entry_of_step(step_id: str) -> str:
         return ""
     name = step_id.removeprefix(EXAMINER_STEP_PREFIX).split("-", 1)[0]
     return name if _ID_RE.fullmatch(name) else ""
+
+
+def look_before(step_id: str) -> str:
+    """-> the look whose findings examiner step STEP_ID follows up (`audit-exam-L7-3` -> `audit-exam-L7-2` -> `audit-exam-L7`); "" for a first look."""
+    first = f"{EXAMINER_STEP_PREFIX}{entry_of_step(step_id)}"
+    chain = ["", first, *(first + suffix for suffix in EXAM_LATER_SUFFIXES)]
+    return chain[chain.index(step_id) - 1] if step_id in chain[1:] else ""
 
 
 def entries_of_text(entries: Iterable[Entry], text: str) -> list[Entry]:

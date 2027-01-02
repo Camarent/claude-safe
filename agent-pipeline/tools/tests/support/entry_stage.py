@@ -6,8 +6,9 @@ import io
 import json
 import shlex
 from pathlib import Path
+from unittest import mock
 
-from pipeline import exam_blocks, util
+from pipeline import exam_again, exam_blocks, exam_rerun, util
 from pipeline.configuration.exam_batches import EXAM_LOOKS_KEY, EXAM_PACK_STEP
 from tests.orch_harness import PhaseHarness
 
@@ -177,3 +178,40 @@ class FixRoundDrive(EntryStage):
                     queue = (answers or {}).get(step)
                     self.answer(d, queue.pop(0) if queue else self.plain_answer(d))
         raise AssertionError(f"no end: {order}")
+
+
+LOOK = "audit-exam-L7"
+PROVED = {**FAULT, "script_sha256": sha_of(THERE)}  # as `cs-report write` leaves it in the report
+
+
+class LookDrive(FixRoundDrive):
+    """A stage whose L7 gets a proved finding; the script steps of the later looks run their real command."""
+
+    def setUp(self):
+        super().setUp()
+        self.stage = Path(self.d, ".work/s")
+        self.ran: dict[str, dict] = {}
+        scripts = self.stage / "exam" / "L7"
+        scripts.mkdir(parents=True)
+        (scripts / "E1.sh").write_text(THERE, encoding="utf-8")
+        off = mock.patch.object(exam_again, "_off_branch", return_value="")  # the stage is no repo
+        off.start()
+        self.addCleanup(off.stop)
+
+    def answer(self, d, text):
+        judged = [look for look in self.looks(d) or [self.step_of(d)] if "exam_blocks.py" not in d["prompt"]]
+        self.ran |= dict.fromkeys(judged, d)
+        if "exam_rerun.py" in d["prompt"] and d["agent"] == "script":
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                exam_rerun.main(shlex.split(d["prompt"])[3:])
+            text = out.getvalue()
+        return super().answer(d, text)
+
+    def look(self, finding=None, answers=None):
+        return self.drive({LOOK: [report("partly met", finding or PROVED, word="FIXES")], **(answers or {})})
+
+    def event(self, step):
+        """-> the newest report event of STEP."""
+        log = (self.stage / "orch.jsonl").read_text(encoding="utf-8").splitlines()
+        return next(e for e in map(json.loads, reversed(log)) if e["ev"] == "report" and e["task"] == step)

@@ -16,7 +16,6 @@ from pipeline import claude, fixer_metrics
 from pipeline import session as session_mod
 from pipeline.cli_wave_ask import known_steps, open_asks
 from pipeline.configuration import (
-    AGENT_RETRY_KEY,
     BATCH_KEY_PREFIX,
     BLOCKED_FILE,
     BLOCKED_PHASE_HEADER,
@@ -54,7 +53,6 @@ from pipeline.configuration import (
     FIXER_REASON_SEP,
     FIXER_RETRY_FAILED_LINE,
     FIXER_RETRY_NOTE,
-    FIXER_RETRY_NOTE_PREFIX,
     FIXER_RETRY_REFUSED_NOTE,
     FIXER_SKIP_ALL_LINE,
     FIXER_SKIP_SOME_LINE,
@@ -70,10 +68,12 @@ from pipeline.configuration import (
     WORK_DIR,
     project,
 )
+from pipeline.configuration.ask_causes import CASE_LAST_RESORT
 from pipeline.configuration.exam_batches import EXAM_SIDE_PREFIX
 from pipeline.exam_again import shown_states
 from pipeline.fixer_report import note_partial, report_root_cause
 from pipeline.fixer_run_status import read_header, report_path, run_status
+from pipeline.last_resort import Picked, pick, retry_times, runs_since
 from pipeline.plan_files import plan_digest, task_digests
 from pipeline.report_input import reports_env
 from pipeline.supervise_ports import NO_HOOKS, SuperviseHooks
@@ -84,9 +84,7 @@ RunFixer = Callable[
     [str, list[str], list[str], str], dict | None
 ]  # (stage, asks, reports, brief): the brief is "" or the extra-attempt text; returns the session usage dict, None when none is reported
 ReadAsks = Callable[[str], Sequence[str]]
-Record = Callable[
-    [str, list[str], float, float, str, dict | None, str, bool], None
-]  # the usage: the fixer session usage (RunFixer); then the block digest; the last: True for an extra attempt
+Record = Callable[..., None]  # (folder, asks, start, end, status, usage, block digest, True for an extra attempt, **the case: last_resort.Picked.fields)
 RetryStep = Callable[
     [str, str, str], tuple[bool, str]
 ]  # (folder, ask id, note) -> (True, "") when the retry event was written, else (False, orch's reason) (fixer_retry.retry_step_in)
@@ -145,21 +143,6 @@ def _report_status(path: str) -> str | None:
     return None if header is None else header.status
 
 
-def retry_times(folder: str) -> dict[str, float]:
-    """The newest lead retry of each ask in the orch log of FOLDER: ask id -> the event time t (epoch seconds). {} when the log has none.
-    A retry written by the fixer hook or by an agent session (AGENT_RETRY_KEY) is no lead retry: it never resets the run cap."""
-    times: dict[str, float] = {}
-    for ev in read_jsonl(os.path.join(folder, ORCH_LOG)):
-        if (
-            ev.get("ev") == EV_RETRY
-            and ev.get("t") is not None
-            and not str(ev.get("note") or "").startswith(FIXER_RETRY_NOTE_PREFIX)
-            and not ev.get(AGENT_RETRY_KEY)
-        ):
-            times[ev["task"]] = max(times.get(ev["task"], 0.0), ev["t"])
-    return times
-
-
 def no_fixer_reasons(
     runs: Sequence[dict],
     asks: Sequence[str],
@@ -179,8 +162,7 @@ def no_fixer_reasons(
     """
     reasons: dict[str, str] = {}
     for ask in asks:
-        since = retried_at.get(ask)
-        own = [r for r in runs if ask in r.get("ask_ids", []) and (since is None or r["end"] >= since)]
+        own = runs_since(runs, ask, retried_at.get(ask))
         if len(own) >= max_runs:
             reasons[ask] = FIXER_REASON_MAX_RUNS.format(ask=ask, max_runs=max_runs)
         elif own and own[-1].get("block_digest") == digest:
@@ -239,7 +221,7 @@ def supervise(
     A crashed driver (is_crash) is relaunched while the driver_restart rows of its block folder since the newest lead retry are under
     settings.max_restarts; at the limit the block text is written and the last code returned. With the fixer disabled (settings.enabled
     False) a crash is returned at once, as before. STOPPED() True (a signal the parent forwarded to the driver) never restarts it.
-    An ask that no_fixer_reasons gives a reason gets no session (one stderr line names the reasons); the other asks run.
+    An ask that no_fixer_reasons or last_resort.pick gives a reason gets no session, one stderr line says why; the others run, one case per session.
     The loop stops and returns the blocked code when the driver exits with another code or the stage has no open asks,
     when every ask has a reason, or when a run ends needs-lead, needs-owner or failed after its extra attempts.
     A run that ends failed gets extra sessions with another approach while the block has extra attempts left
@@ -261,20 +243,20 @@ def supervise(
         if code != EXIT_BLOCKED or not settings.enabled:
             return code
         folder = blocked_dir(stage)
-        asks = list(read_asks(folder))
-        if not asks:
+        if not (asks := list(read_asks(folder))):
             hooks.notify()
             return code
         digest = block_digest(folder)
         report_status = {ask: _report_status(report_path(folder, ask)) for ask in asks}
         reasons = no_fixer_reasons(fixer_metrics.read_runs(folder), asks, digest, settings.max_runs, report_status, retry_times(folder))
-        runnable = [ask for ask in asks if ask not in reasons]
+        picked = pick(folder, [ask for ask in asks if ask not in reasons])
+        reasons, runnable = reasons | picked.reasons, picked.asks
         _say_skips(asks, runnable, reasons)
         if not runnable:
             hooks.notify()
             return code
-        status = _run_fixer_attempts(folder, runnable, digest, run_fixer, record, work_dir, settings)
-        if status in (FIX_RUN_FAILED, *FIX_LEFT_OPEN):
+        status = _run_fixer_attempts(folder, picked, digest, run_fixer, record, work_dir, settings)
+        if status in (FIX_RUN_FAILED, *FIX_LEFT_OPEN) and not picked.lands_anyway():
             hooks.notify()
             return code
 
@@ -324,17 +306,20 @@ def _write_missing_retries(folder: str, asks: Sequence[str], since: float, retry
     return refused
 
 
-def _run_fixer_attempts(folder: str, runnable: list[str], digest: str, run_fixer: RunFixer, record: Record, work_dir: str, settings: FixerSettings) -> str:
-    """One fixer session on RUNNABLE, then extra sessions while the last run ends failed and extra attempts are left; -> the status of the last run.
+def _run_fixer_attempts(folder: str, picked: Picked, digest: str, run_fixer: RunFixer, record: Record, work_dir: str, settings: FixerSettings) -> str:
+    """One fixer session on the asks PICKED, then extra ones while the last run ends failed and extra attempts are left; -> the status of the last run.
+    A last resort has one session only.
 
     A run that gives an ask back (FIX_LEFT_OPEN) gets no extra session. Each extra session gets FIXER_EXTRA_BRIEF: it names the fix reports of the earlier run and orders another approach.
     A last failed run still failed at the limit says so on one stderr line (FIXER_EXTRA_LIMIT_LINE): the run's notification, the blocked exit goes back to the lead.
     """
-    status = _run_fixer_once(folder, runnable, digest, run_fixer, record, work_dir, settings)
+    status = _run_fixer_once(folder, picked, digest, run_fixer, record, work_dir, settings)
+    if picked.case == CASE_LAST_RESORT:
+        return status
     while status == FIX_RUN_FAILED and _extra_attempts_left(folder, settings.max_extra_attempts) > 0:
-        reports = ", ".join(report_path(folder, ask) for ask in runnable)
+        reports = ", ".join(report_path(folder, ask) for ask in picked.asks)
         brief = FIXER_EXTRA_BRIEF.format(status=status, reports=reports)
-        status = _run_fixer_once(folder, runnable, digest, run_fixer, record, work_dir, settings, brief=brief)
+        status = _run_fixer_once(folder, picked, digest, run_fixer, record, work_dir, settings, brief=brief)
     if status == FIX_RUN_FAILED:
         used = settings.max_extra_attempts - _extra_attempts_left(folder, settings.max_extra_attempts)
         sys.stderr.write(FIXER_EXTRA_LIMIT_LINE.format(status=status, used=used, limit=settings.max_extra_attempts) + "\n")
@@ -343,7 +328,7 @@ def _run_fixer_attempts(folder: str, runnable: list[str], digest: str, run_fixer
 
 def _run_fixer_once(
     folder: str,
-    runnable: list[str],
+    picked: Picked,
     digest: str,
     run_fixer: RunFixer,
     record: Record,
@@ -351,14 +336,15 @@ def _run_fixer_once(
     settings: FixerSettings,
     brief: str = "",
 ) -> str:
-    """Run one fixer session on RUNNABLE and record it; -> the status of the run. A run that raises is recorded as failed first.
+    """Run one fixer session on the asks PICKED and record it with their case; -> the status of the run. A run that raises is recorded as failed first.
 
     BRIEF is the extra text of an extra attempt; a run with a brief is marked extra in its fixer_run row. A fixed run gets a retry event from RETRY_STEP for each ask the session left with no retry or skip; a refused one makes the run partial.
     """
+    runnable = picked.asks
     reports = [report_path(folder, ask) for ask in runnable]
 
     def run() -> dict | None:
-        return run_fixer(folder, runnable, reports, brief)
+        return run_fixer(folder, runnable, reports, picked.brief() or brief)
 
     def status_of(_usage: dict | None, start: float) -> str:
         status = run_status(reports, work_dir)
@@ -371,7 +357,7 @@ def _run_fixer_once(
         return status
 
     def record_row(status: str, usage: dict | None, start: float, end: float) -> None:
-        record(folder, runnable, start, end, status, usage, digest, bool(brief))
+        record(folder, runnable, start, end, status, usage, digest, bool(brief), **picked.fields())
 
     status, _usage = fixer_metrics.recorded_session(run, record_row, status_of)
     return status
@@ -455,14 +441,15 @@ def run_fixer_in(cwd: str) -> RunFixer:
     return run
 
 
-def record_to_stage(stage: str, asks: list[str], start: float, end: float, status: str, usage: dict | None, digest: str, extra: bool) -> None:
+def record_to_stage(stage: str, asks: list[str], start: float, end: float, status: str, usage: dict | None, digest: str, extra: bool, **case) -> None:
     """Write one fixer_run metrics row for the run on ASKS to the stage's metrics log; tokens and cost come from USAGE (null when None).
 
-    DIGEST is the block_digest of the block text the run started on. EXTRA marks an extra attempt (fixer_metrics.extra_attempts).
+    DIGEST: the block_digest of the block text the run started on. EXTRA: an extra attempt. CASE: why the session ran (last_resort.Picked.fields).
     """
     tokens = None if usage is None else sum(usage.get(k, 0) for k in USAGE_TOKEN_KEYS)
     cost = None if usage is None else usage.get("cost_usd")
-    fixer_metrics.record_run(stage, ask_ids=asks, start=start, end=end, status=status, spent=(tokens, cost), block_digest=digest, extra=extra)
+    fields = {**fixer_metrics.ran_on(FIXER, usage), **case}
+    fixer_metrics.record_run(stage, ask_ids=asks, start=start, end=end, status=status, spent=(tokens, cost), block_digest=digest, extra=extra, **fields)
 
 
 def stage_of(args) -> str | None:

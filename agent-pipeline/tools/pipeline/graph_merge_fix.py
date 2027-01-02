@@ -22,6 +22,7 @@ from .configuration import (
     tool_cmd,
     work_branch,
 )
+from .configuration.merge_steps import MERGE_FIX_STEP_PREFIX
 from .e1 import model_for
 from .run import Run
 from .steps_history import history
@@ -276,7 +277,17 @@ def merger_path(w: MergeWave, rep, tag="", round_no=1):
     r = run_phase(
         w.a,
         w.evs,
-        [step(f"merge-fix-{w.key}{rt}", "merger", MODEL_SONNET, merge_fix_prompt(w.a, w.key, rep, w.parts, ids), {DONE}, None, "script merge said FAIL")],
+        [
+            step(
+                f"{MERGE_FIX_STEP_PREFIX}{w.key}{rt}",
+                "merger",
+                MODEL_SONNET,
+                merge_fix_prompt(w.a, w.key, rep, w.parts, ids),
+                {DONE},
+                None,
+                "script merge said FAIL",
+            )
+        ],
         w.n,
     )
     if r:

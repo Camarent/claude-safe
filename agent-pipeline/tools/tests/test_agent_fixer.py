@@ -18,6 +18,7 @@ ACTION_PHRASES = (
     "orch retry",
     "orch skip step",
     "wave run",
+    "LAST RESORT",
     "direct edit",
     "under the repository rules and the dev check",
     "repository instructions",

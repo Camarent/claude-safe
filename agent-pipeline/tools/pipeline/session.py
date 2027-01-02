@@ -59,10 +59,16 @@ def _claude_model(args) -> str:
     return args[args.index("--model") + 1] if "--model" in args else ""
 
 
+def _model_ran(res) -> str:
+    """-> the model that cost most in the claude answer RES, for a session whose agent file sets the model; "" when the answer names none."""
+    used = res.get("modelUsage") or {}
+    return max(used, key=lambda name: (used[name] or {}).get("costUSD") or 0, default="")
+
+
 def _claude_usage(res, args, run) -> dict[str, Any]:
     """-> the usage dict of a claude run RES of ARGS: its guard rows come from the stage scratch log of RUN."""
     out = claude.usage(res, claude.guard_rows(run.env_extra.get(ENV_SCRATCH_DIR, ""), run.token), turn_cap=claude.max_turns_of(args))
-    out.update(provider=CLAUDE_PROVIDER, model=_claude_model(args))
+    out.update(provider=CLAUDE_PROVIDER, model=_claude_model(args) or _model_ran(res))
     return out
 
 

@@ -80,7 +80,7 @@ def dispatch_kinds(evs) -> dict:
 
 
 def fix_plan_known(evs, stage_dir) -> list:
-    """-> the known task ids a fix-plan architect dispatch carries: the first `known` of a fix-plan dispatch that has no fix-plan report after it (a killed round), else the task ids of STAGE_DIR now."""
+    """-> the known task ids a fix-plan dispatch carries: the first `known` of a fix-plan dispatch that has no fix-plan report after it (a killed round), else the task ids of STAGE_DIR now."""
     kinds = dispatch_kinds(evs)
     carried = None
     for e in evs:
@@ -104,15 +104,13 @@ def step_kind(e, kinds=None) -> str:
 
 
 def fix_round_fields(w, evs, d) -> dict:
-    """-> the event fields of dispatch D of stage folder W: a fix-plan architect round carries its plan digest
+    """-> the event fields of dispatch D of stage folder W: a fix-plan round, of the architect or of a script, carries its plan digest
     and its known task ids (EVENT_KNOWN_KEY); a round on one task file (steps_dispatch.plan_fix) carries the digest of every task file (EVENT_TASK_FILES_KEY).
     Any dispatch carries what its brief asked the session to answer (ASKED_KEYS)."""
     asked = {key: d[key] for key in ASKED_KEYS if key in d}
-    if d["role"] != ARCHITECT:
-        return asked
-    if step_kind(d) != KIND_FIX_PLAN:
-        return {EVENT_TASK_FILES_KEY: task_digests(w), **asked}
-    return {"plan": plan_digest(w), EVENT_KNOWN_KEY: fix_plan_known(evs, w), **asked}
+    if step_kind(d) == KIND_FIX_PLAN:
+        return {"plan": plan_digest(w), EVENT_KNOWN_KEY: fix_plan_known(evs, w), **asked}
+    return {EVENT_TASK_FILES_KEY: task_digests(w), **asked} if d["role"] == ARCHITECT else asked
 
 
 def mark_round_origin(w, d) -> None:

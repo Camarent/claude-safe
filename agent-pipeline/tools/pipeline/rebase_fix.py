@@ -7,6 +7,7 @@ import re
 from . import gitx, worktree_refresh
 from .briefs_text import tail
 from .configuration import BLOCKED, DONE, EV_DISPATCH, EV_RETRY, EV_SKIP, MODEL_SONNET, PICK_BACKUP_REF, allowed
+from .configuration.merge_steps import MERGE_FIX_STEP_PREFIX, MERGE_FIX_TASK_RE
 from .graph_merge_fix import MERGE_FIX_HOW, fix_rounds, flag_resolved, round_tag
 from .steps_history import history
 from .steps_phase import run_step, step
@@ -26,7 +27,7 @@ def record(a, err, resolve) -> dict | None:
 
 def task_of(sid) -> str | None:
     """-> the task id of a merger step id `merge-fix-<task>[-<round>]`, else None (a merge-step id included)."""
-    m = re.fullmatch(r"merge-fix-(task-\d+)(-\d+)?", sid or "")
+    m = re.fullmatch(MERGE_FIX_TASK_RE, sid or "")
     return m.group(1) if m else None
 
 
@@ -90,10 +91,10 @@ def action(a, tid, rid) -> dict | None:
     if not c or not os.path.isdir(c["path"]):
         return None
     tags = [round_tag("", n) for n in range(1, fix_rounds(a) + 1)]
-    if not any(_running(evs, f"merge-fix-{tid}{rt}") for rt in tags):
+    if not any(_running(evs, f"{MERGE_FIX_STEP_PREFIX}{tid}{rt}") for rt in tags):
         worktree_refresh.abort_leftover(c["path"])
     for rt in tags:
-        st = step(f"merge-fix-{tid}{rt}", "merger", MODEL_SONNET, _prompt(a, c), {DONE}, None, "retry rebase conflict")
+        st = step(f"{MERGE_FIX_STEP_PREFIX}{tid}{rt}", "merger", MODEL_SONNET, _prompt(a, c), {DONE}, None, "retry rebase conflict")
         r = run_step(a, evs, st, rid)
         if r:
             if r["action"] == "ask_main":

@@ -1,6 +1,7 @@
 """The architect step that turns a failed check or audit into fix tasks: the fix plan of a stage."""
 
 import os
+import shlex
 from collections.abc import Iterable
 
 from .audit_format import prior_report, stage_work_branch
@@ -25,6 +26,7 @@ from .configuration import (
     repo_path,
     tool_cmd,
 )
+from .configuration.entry_flow import FILE_FINDINGS_STEP
 from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_FINDINGS_ONLY_KEY
 from .configuration.status_marks import STATUS_KEYS_TEXT
 from .configuration.verdicts import NOT_CHECKED
@@ -119,3 +121,10 @@ def fix_step(a, sid, reports, what, why, asked: list[dict], context: str) -> dic
         (STRONG_WHY.format(n=failed) if strong else "") + why,
     )
     return {**fix, EVENT_ASKED_KEY: asked, EVENT_FINDINGS_ONLY_KEY: True}
+
+
+def file_step(a, bad, suffix="") -> dict:
+    """The script step that files the findings the audits BAD leave open in pass SUFFIX to the backlog: the stage goes on without a fix round for them."""
+    ids = ",".join(k + suffix for k, _ in bad)
+    cmd = f"{tool_cmd('ops_steps.py')} {FILE_FINDINGS_STEP} --dir {shlex.quote(os.path.abspath(a.dir))} --stage {a.stage} --ids {ids}"
+    return step(FILE_FINDINGS_STEP + suffix, "script", None, cmd, {DONE}, None, f"{ids}: findings that open no fix round go to the backlog")

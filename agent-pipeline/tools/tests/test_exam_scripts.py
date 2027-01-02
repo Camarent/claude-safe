@@ -338,7 +338,7 @@ class RunAgainTest(ScriptStage):
         rows.write_text("7", encoding="utf-8")
         text = f"#!{sys.executable} -I\nimport pathlib\nprint('FAULT:', *pathlib.Path(__file__).parent.glob('E1/data/*'))\nraise SystemExit(1)\n"
         self.script.write_text(text, encoding="utf-8")
-        proved = exam_scripts._sha(str(self.script))
+        proved = exam_scripts.script_sha(str(self.script))
         self.assertEqual(self.again(text, proved).state, RERUN_THERE)
         for change, back in (
             (lambda: rows.write_text("8", encoding="utf-8"), lambda: rows.write_text("7", encoding="utf-8")),
@@ -361,7 +361,7 @@ class RunAgainTest(ScriptStage):
         helper.write_text("seen = 'x'\n", encoding="utf-8")
         text = f"#!{sys.executable}\nimport os, sys\nsys.path.insert(0, os.path.splitext(__file__)[0])\nimport helper\nprint('FAULT:', helper.seen)\nraise SystemExit(1)\n"
         self.script.write_text(text, encoding="utf-8")
-        proved = exam_scripts._sha(str(self.script))
+        proved = exam_scripts.script_sha(str(self.script))
         for host in HOSTS:
             with self.subTest(host.state), on(host):
                 self.assertEqual([self.again(text, proved).state for _ in range(2)], [RERUN_THERE] * 2)

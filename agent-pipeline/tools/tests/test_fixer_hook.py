@@ -93,10 +93,10 @@ class Stub:
         self.calls.append("asks")
         return self.asks_per_pause.pop(0) if self.asks_per_pause else []
 
-    def record(self, stage, asks, start, end, status, usage=None, block_digest="", extra=False):
+    def record(self, stage, asks, start, end, status, usage=None, block_digest="", extra=False, **case):
         self.calls.append("record")
         self.records.append((stage, list(asks), start, end, status))
-        record_to_stage(stage, asks, start, end, status, usage, block_digest, extra)
+        record_to_stage(stage, asks, start, end, status, usage, block_digest, extra, **case)
 
     def supervise(self, settings=ON):
         return supervise(self.stage, self.stage, self.run_driver, self.run_fixer, self.read_asks, settings, self.record)

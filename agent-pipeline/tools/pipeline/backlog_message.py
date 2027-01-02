@@ -18,7 +18,7 @@ from .configuration.backlog_loop import (
     BACKLOG_TAIL_COMMAND,
 )
 from .configuration.blocked_notice import BLOCKED_NOTICE_DECISION_LABEL, ROOT_CAUSE_LABEL
-from .configuration.layout import METRICS_LOG
+from .configuration.layout import EV_FIXER_RUN, EV_RETRO_RUN, METRICS_LOG
 from .fixer_metrics import read_runs
 from .metrics import session_totals
 from .secret_mask import masked
@@ -95,11 +95,11 @@ class RunEnd:
 
 
 def batch_cost(batch_dir: Path) -> float:
-    """-> the USD of the session rows and fixer run rows of every metrics file below batch_dir. A missing file or a row without a cost counts as 0."""
+    """-> the USD of the sessions, the fixer runs and the retro in every metrics file below batch_dir. What is missing counts as 0."""
     total = 0.0
     for path in sorted(batch_dir.rglob(METRICS_LOG)):
         total += session_totals(path)[1]
-        total += sum(run.get("cost_usd") or 0 for run in read_runs(path.parent))
+        total += sum(run.get("cost_usd") or 0 for run in read_runs(path.parent, (EV_FIXER_RUN, EV_RETRO_RUN)))
     return total
 
 

@@ -61,6 +61,8 @@ ENTRY_PARTS_LEFT_OUT = "- and {count} more of the feature"  # the line for the r
 # examiner steps and their findings
 EXAMINER_STEP_PREFIX = "audit-exam-"  # step id prefix of the examiner of one entry (`audit-exam-L12`): an audit step by its prefix
 EXAM_AGAIN_SUFFIX = "-2"  # step id suffix of the second look, after the fix round
+EXAM_LAST_SUFFIX = "-3"  # the same of the last look, after the one extra round (exam_last.py)
+EXAM_LATER_SUFFIXES = (EXAM_AGAIN_SUFFIX, EXAM_LAST_SUFFIX)  # the looks that judge a fix, not the whole entry
 EXAM_MET, EXAM_PARTLY, EXAM_NOT_MET = "met", "partly met", "not met"  # the status words of an examination
 EXAM_NOT_CHECKED = "not checked"  # the status when no scenario could be run
 EXAM_STATUSES = (EXAM_MET, EXAM_PARTLY, EXAM_NOT_MET, EXAM_NOT_CHECKED)
@@ -120,7 +122,10 @@ EXAM_SCRIPT_SAYS_MAX = 300  # characters kept of what a script printed
 RERUN_FIXED, RERUN_THERE, RERUN_NOT_RUN = "fixed", "still there", "could not run"  # what the rerun of a script says about its finding
 RERUN_DIFFERS = "two runs differ"  # the fourth: it showed the fault once and not the second time, so the examiner judges it
 EXAM_RERUN_STEP = "exam-rerun"  # step id of the script step that reruns the scripts after the fix round, before the second look
-EXAM_RERUN_FILE = "exam-rerun-{entry}.json"  # its record in the audits folder: {"head", "span", "left_out", "findings": {id: {"state", "said", "finding"}}}
+EXAM_LATE_STEP = "exam-late"  # the same once more before the stage lands, for the entries whose scripts last ran on an older commit
+# its record in the audits folder: {"head", "by": the step that wrote it, "span", "left_out", "findings": {id: {"state", "said", "finding", "was": the state
+# of the rerun before, "cleared": an earlier rerun did not show the fault}}}
+EXAM_RERUN_FILE = "exam-rerun-{entry}.json"
 EXAM_FIX_DIFF_FILE = "exam-fix-{entry}.diff"  # beside it: what the fix round changed for the entry
 EXAM_DIFF_INLINE_MAX = 30000  # a fix diff of at most this many characters stands in the brief; for a longer one the brief names its file
 EXAM_LEFT_OUT_MAX = 30  # files the brief names of those the fix diff leaves out

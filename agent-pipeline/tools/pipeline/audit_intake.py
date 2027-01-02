@@ -23,7 +23,7 @@ from .configuration import (
     SCRIPT,
     WORK_DIR,
 )
-from .configuration.entry_flow import EXAM_AGAIN_SUFFIX, EXAM_CAUSES_EVENT_KEY, OFF_ENTRY_SECURITY_FIELD, UNCHECKED_KEY, UNEXAMINED_KEY
+from .configuration.entry_flow import EXAM_CAUSES_EVENT_KEY, EXAM_LATER_SUFFIXES, OFF_ENTRY_SECURITY_FIELD, UNCHECKED_KEY, UNEXAMINED_KEY
 from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_DROPPED_KEY, EVENT_OPEN_KEY, KIND_FIX_PLAN
 from .configuration.exam_batches import EXAM_LOOKS_KEY, EXAM_TRIAGE_KEY
 from .configuration.status_marks import (
@@ -45,7 +45,7 @@ from .entry_leftovers import off_entry_lines, security_findings
 from .exam_blocks import session_result
 from .exam_pack import read_packs
 from .examiner import Judgement, blocking_findings, finding_causes, judge
-from .feature_entries import entry_of_step
+from .feature_entries import entry_of_step, look_before
 from .nits_store import NitsError, file_feature_nits, nits_folder, read_nits, split_stage
 from .open_findings import WHOLE_REPORT, base_audit, dropped, listed, ref, rows, still_open, unlisted, whole_report
 from .steps_fields import MD_SUFFIX, audit_report_name, step_kind
@@ -387,16 +387,16 @@ def _kept_rows(a, step: str, event: dict) -> list[dict]:
 
 
 def _examined(d: dict, body: str, verdict: str, reason: str, evs: list[dict], stage_dir: str) -> tuple[str, str, dict]:
-    """-> (verdict, reason, report event fields) of an examiner report. A second look starts from what the first one (in EVS) could not check; the event of
+    """-> (verdict, reason, report event fields) of an examiner report. A later look starts from what the one before it (in EVS) could not check; the event of
     a first look holds the triage row of its entry too, and each one the cause of its findings."""
     step = d["task"]
-    first = [e for e in evs if e["ev"] == EV_REPORT and e.get("task") == step.removesuffix(EXAM_AGAIN_SUFFIX)] if step.endswith(EXAM_AGAIN_SUFFIX) else []
-    found = judge(body, verdict, reason, first[-1].get(UNCHECKED_KEY, []) if first else ())
+    before = [e for e in evs if e["ev"] == EV_REPORT and e.get("task") == look_before(step)]
+    found = judge(body, verdict, reason, before[-1].get(UNCHECKED_KEY, []) if before else ())
     if d.get("agent") == SCRIPT and exam_proof.fault(stage_dir, step, exam_proof.group_of(evs, step), body):  # `cs-report` refuses it: written around it
         found = Judgement(BLOCKED, EXAM_UNPROVEN_REASON, unchecked=found.unchecked)
     lists = {LEFTOVERS_KEY: list(found.leftover), UNCHECKED_KEY: list(found.unchecked)}
     fields = {**{key: texts for key, texts in lists.items() if texts}, **({UNEXAMINED_KEY: True} if found.unexamined else {})}
-    row = None if step.endswith(EXAM_AGAIN_SUFFIX) else read_packs(stage_dir).get(entry_of_step(step))
+    row = None if step.endswith(EXAM_LATER_SUFFIXES) else read_packs(stage_dir).get(entry_of_step(step))
     fields |= {EXAM_TRIAGE_KEY: row["triage"]} if row else {}
     fields |= {EXAM_CAUSES_EVENT_KEY: causes} if (causes := finding_causes(body)) else {}
     own = rows(step, blocking_findings(body)) if found.verdict == FIXES else []

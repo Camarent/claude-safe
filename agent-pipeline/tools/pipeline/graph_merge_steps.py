@@ -25,6 +25,7 @@ from .configuration import (
     project,
     tool_cmd,
 )
+from .configuration.merge_steps import MERGE_FIX_STEP_PREFIX
 from .driver_reexec import request_reexec
 from .phases import merge_prompt
 from .steps_history import history
@@ -125,7 +126,10 @@ def _in_place_merge(a, evs, members, key, n, parts):
     # one Sonnet fix (conflict or red tests) and one more merge before the lead is asked
     rep = last_report(evs, f"merge-{key}")
     r = run_phase(
-        a, evs, [step(f"merge-fix-{key}", "merger", MODEL_SONNET, graph_merge_fix.merge_fix_prompt(a, key, rep, parts), {DONE}, None, "merger said FAIL")], n
+        a,
+        evs,
+        [step(f"{MERGE_FIX_STEP_PREFIX}{key}", "merger", MODEL_SONNET, graph_merge_fix.merge_fix_prompt(a, key, rep, parts), {DONE}, None, "merger said FAIL")],
+        n,
     )
     if r:
         return r

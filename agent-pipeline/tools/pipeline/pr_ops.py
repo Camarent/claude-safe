@@ -322,7 +322,9 @@ def _no_push_note(what, repo, cfg, br):
 
 
 def _merge_step(a_dir, repo, cfg, stage, br) -> str:
-    """The merge step text: the squash-merge plus the nested repos the stage left unlanded."""
+    """The merge step text: the squash-merge plus the nested repos the stage left unlanded. An entry may have changed since pr-ready wrote the PR body."""
+    if web_note(a_dir, stage) and pr_base.view(repo, br, "state") == "OPEN":
+        _refresh_body(a_dir, repo, cfg, stage, br)
     return _merge(a_dir, repo, cfg, stage, br) + _nested_unlanded(repo, cfg, br, "; ")
 
 
