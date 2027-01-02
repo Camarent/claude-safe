@@ -85,6 +85,17 @@ The defaults come from 2750 stored sessions, up to 2026-12-30. `claude --max-tur
 | `worktrees` | in a git repo | each task works in a checkout of its own; false = all tasks in the main checkout, one after the other |
 | `github_hosts` | `github.com` | hosts of `origin` on which the PR flow runs: add the host of a GitHub Enterprise server |
 
+### Planner constants
+`configuration/plan_tool.py` holds them; none has a project key.
+
+| Constant | Value | Effect |
+|---|---|---|
+| `REFUSAL_RULES`, `KIND_RULES` | texts | the rule and an accepted form per refusal and per kind of check error |
+| `PLAN_PACK_MAX_CHARS`, `PLAN_PACK_LOOKUP_S` | 40000, 120 | size of a planner's pack, and the seconds its code lookups may take |
+| `TASKS_PER_ENTRY` | 2.4 | size estimate from backlog entries: median of 9 batches, 1 to 14 |
+| `TASKS_PER_NAMED_FILE` | 1.5 | size estimate from the files a request names: median of 215 features, with a wide spread |
+| `TASK_FILES_HINT`, `TASK_LINES_HINT` | 3, 150 | size hint for a task. Over 1068 and 493 stored tasks Haiku passed first in 61 % below 50 changed lines and 31 % from 150 to 399, and in 59 % with one predicted file, 44 % with 2 or 3 and 38 % with 4 to 6 |
+
 ### Limits of a slow or fast project
 
 All are keys of `tool_settings`, which holds only these, `ci_path` and `providers`; env `CS_<NAME>` wins (for example `CS_SLOW_PASS_WARN_S`). `LIMIT_SETTINGS` lists them: `limit_env` carries them into a folder with no `pipeline.json`, such as a job worktree. A time-out text names the setting and its value.

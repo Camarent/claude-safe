@@ -28,14 +28,14 @@ The architect misses items from the prompt. A second reviewer model reads the re
 
 ## Blocking rule (last-phase cover only)
 
-The cover review returns `BLOCKED` when:
+Only the reviewer's own verdict `BLOCKED` blocks. Size does not: a finished plan is kept. The driver logs a warning when:
 
     current_tasks + gap_tasks > max_tasks + PLAN_EXTRA_TASKS_ALLOWED
 
 - `current_tasks` is the task count of the last phase.
 - `gap_tasks` comes from the report line `GAP-TASKS: <n>`. If that line is missing, the count of `GAP:` lines is used.
 - `max_tasks` is the limit of the pipeline (key `max_tasks` in `defaults.py`). It has no new setting.
-- Equal to the limit plus extra is not blocked. One more task is blocked.
+- Equal to the limit plus extra gives no warning. One more task gives one.
 
 A `BLOCKED` result stops the feature with the message `plan-review BLOCKED: another phase needed`. The lead decides.
 
@@ -65,7 +65,7 @@ All limits are named settings in `agent-pipeline/tools/pipeline/configuration/li
 
 - `PLAN_REVIEW_ROUNDS`: fix rounds per review point. Default 1.
 - `PLAN_REVIEW_SMALL_MAX_TASKS`: largest task count for a one-phase feature that uses the light model. Default 7.
-- `PLAN_EXTRA_TASKS_ALLOWED`: extra tasks allowed above `max_tasks` before cover review blocks. Default 10.
+- `PLAN_EXTRA_TASKS_ALLOWED`: extra tasks allowed above `max_tasks` before the cover review warns and the runner asks the lead. Default 10.
 - `PLAN_REVIEW_MODEL_LIGHT`: model for phase, task, and small single review. Default Haiku.
 - `PLAN_REVIEW_MODEL_HEAVY`: model for cover and big single review. Default Sonnet.
 

@@ -49,7 +49,7 @@ from .configuration import (
     USAGE_TOKEN_KEYS,
     WORK_DIR,
 )
-from .configuration.ask_causes import BACKLOG_REASON_CAUSE
+from .configuration.ask_causes import BACKLOG_REASON_CAUSE, SIZE_LOOP_LINE
 from .fixer_hook import block_state, blocked_dir, left_open, read_open_asks
 from .fixer_report import HEADER_FIELDS
 from .fixer_run_status import report_path, run_status
@@ -115,7 +115,7 @@ def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings
         return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_NEEDS_LEAD.format(ask=ask, report=report, status=status))
     blocked = blocked_dir(str(folder))
     if code == EXIT_BLOCKED and (cases := lead_cases(blocked, read_open_asks(blocked))):
-        return _no_session(state, loop_state, settings, list(cases.values()))
+        return _no_session(state, loop_state, ports, settings, list(cases.values()))
     reason = BACKLOG_REASON_NO_LANDING if code == 0 else BACKLOG_REASON_DRIVER_EXIT.format(code=code)
     before = block_state(blocked) if code == EXIT_BLOCKED else None
     after = _block(state, loop_state, ports, settings, reason)
@@ -124,10 +124,15 @@ def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings
     return _save(loop_state, after, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_SAME_BLOCK.format(reason=reason))
 
 
-def _no_session(state: BatchState, loop_state: LoopState, settings: DriveSettings, cases: Sequence[Case]) -> BatchState:
+def _no_session(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: DriveSettings, cases: Sequence[Case]) -> BatchState:
     """A block with asks no model session may take (CASES, last_resort). One that needs the lead ends the batch. Where only an escalation is missing, the
-    driver runs again, as it sends that one itself: it counts as a retry, and the same block after it ends the batch."""
-    note = BACKLOG_REASON_CAUSE.format(reason="; ".join(case.line for case in cases))
+    driver runs again, as it sends that one itself: it counts as a retry, and the same block after it ends the batch. A plan
+    far over `max_tasks` is finished work: the loop sends the line that says so and runs it, which costs no retry."""
+    lines = "; ".join(case.line for case in cases)
+    note = BACKLOG_REASON_CAUSE.format(reason=lines)
+    if all(case.restart for case in cases) and note != state.note:
+        ports.send(SIZE_LOOP_LINE.format(batch=state.batch, line=lines))
+        return _save(loop_state, state, note=note)
     if all(case.missing for case in cases) and note != state.note and _retries_left(state, settings):
         return _save(loop_state, state, retries=state.retries + 1, note=note)
     return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=note)

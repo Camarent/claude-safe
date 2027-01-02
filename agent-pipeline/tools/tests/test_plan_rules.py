@@ -41,11 +41,11 @@ class T(unittest.TestCase):
         self.task("task-1.md", self.paths(9))
         got = plan_rules_gates.check_task_size(self.d, T1)
         self.assertIn("split by seam", got[0])
-        self.assertEqual(plan_check.errors_of(got), got)  # fails the check
+        self.assertEqual(plan_check.errors_of(got), [])  # advice: the plan stands
         self.task("task-1.md", self.paths(26))
         got = plan_rules_gates.check_task_size(self.d, T1)
         self.assertIn("split by seam", got[0])
-        self.assertEqual(plan_check.errors_of(got), got)  # fails the check
+        self.assertEqual(plan_check.errors_of(got), [])
 
     def test_oversized_task_keeps_haiku(self):
         self.task("TASKS.md", "- [ ] task-1 a\n- [ ] task-2 b\n\n## Graph\nGraph: depends\n")

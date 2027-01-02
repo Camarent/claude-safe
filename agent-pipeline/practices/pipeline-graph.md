@@ -7,6 +7,7 @@ Read `orch-pipeline.md` for the rules and `pipeline-dev.md` for working on the t
 cs-plan run
  |- plan_context.goal_context (script + Strata, optional)  -> file digest, plan-context.md   [answer pack of lp find first, no model; Strata down: the pack alone]
  |   `- ensure_index (script; first build of a big or nested repo can take minutes)
+ |- plan_pack.write (script)  -> .work/F/plan-pack.md   [size advice, rules, project commands, named code; no model]
  |- model: sonnet first; opus only when the architect replies ESCALATE
  |- architect (agent: sonnet|opus), ONE session:
  |     decides SMALL (<= 20 tasks, the phase_size limit, no gate)  -> cs-plan stage-init + task files      = one stage  .work/F/

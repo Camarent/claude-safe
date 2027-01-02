@@ -73,7 +73,11 @@ KIND_LEVELS = {
     "ci-drift": ERROR,
     "inputs-ignored": ERROR,  # an Inputs path git does not share (plan_report._share_problem)
     "done-missing": ERROR,  # a Done or Test path neither in the repo nor a visible Predicted path (plan_done_exist)
-    "phase-size": ERROR,  # a stage outside phases/ plans more not-yet-started tasks than phase_size
+    # the shape of a plan: advice, a finished plan is kept (plan_tool.SHAPE_KINDS)
+    "phase-size": WARN,  # a stage outside phases/ plans more not-yet-started tasks than phase_size (plan_check_notes)
+    "task-limit": WARN,  # a stage plans more not-yet-started tasks than max_tasks (plan_check_notes); the runner asks the lead once above the margin
+    "task-files": WARN,  # a task with more predicted files than TASK_FILES_FAIL (plan_rules_gates.check_task_size)
+    "phase-shape": WARN,  # one phase alone, or a small phase with no gate (plan_check_feature.phase_size_problems)
     "shared-file": ERROR,
     "orphan-task": ERROR,  # a task-N.md file in the stage folder that TASKS.md does not list (plan_wave_chain)
     "test-env": ERROR,
@@ -118,7 +122,8 @@ KIND_LEVELS = {
     "filing-paths": ERROR,  # a Done says the task edits no tracked file and a Predicted path is tracked (plan_filing_paths.filing_path_problems)
 }
 
-KIND_RE = re.compile(r"([a-z][a-z0-9-]*):")  # a problem line starts with this token (digits allowed: kind `e2e`)
+# a problem line starts with this token (digits allowed: kind `e2e`), after the folder of its phase when the check of a feature gives it
+KIND_RE = re.compile(r"(?:\d\d-[\w.-]+/)?([a-z][a-z0-9-]*):")
 
 # level -> the word `cs-plan check` prints beside a finding: errors block, warnings are advisory
 LEVEL_MARKS = {ERROR: "error", WARN: "advisory"}

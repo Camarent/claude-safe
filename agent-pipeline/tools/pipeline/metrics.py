@@ -52,10 +52,10 @@ def session_line(c, session_id, agent, model, u, verdict="", task="", reason="")
         "agent": agent,
         "model": model,
         "provider": u.get("provider", CLAUDE_PROVIDER),  # old usage dicts carry no provider: they ran on claude
-        **{k: u[k] for k in SUMS},
+        **{k: u.get(k, 0) for k in SUMS},  # a session that broke off may have no count: its row is still written
         "sid": u.get("sid", ""),
         "verdict": verdict,
-        "error": u["error"],
+        "error": u.get("error", False),
     }
     if u.get("failed_provider"):
         _lost_line(c, rec, u)

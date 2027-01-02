@@ -5,6 +5,7 @@ import sys
 from . import plan_check_feature, plan_check_stage, plan_check_task, plan_fix
 from . import plan_files as pf
 from .plan_problem import Problem, level_mark
+from .plan_refusal import rules_of
 
 
 def cmd_rewave_removed(_a) -> int:
@@ -23,6 +24,8 @@ def report_check(d, n, probs):
         print(f"[{mark}] {p}")
     errors = sum(1 for mark, _ in marked if mark == "error")
     print(f"SUMMARY: {errors} error(s), {len(marked) - errors} advisory")
+    for line in rules_of(p for mark, p in marked if mark == "error"):
+        print(line)
     return 2 if errors else 0
 
 

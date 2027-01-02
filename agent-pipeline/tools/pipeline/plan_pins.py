@@ -16,7 +16,7 @@ from .configuration import (
     PINS_PREFIX,
     TEST_NAME_RE,
 )
-from .plan_files import paths_in, task_type
+from .plan_files import csv, paths_in, set_task_field, task_affected_tests, task_type
 from .util import read_text
 
 
@@ -82,6 +82,16 @@ def _pin_requirements(text, repo) -> list[tuple[str, str]]:
 def pinning_tests(text, repo) -> frozenset[str]:
     """-> the test files that a task file's data or setting files need listed (the pins of _pin_requirements), in REPO and its nested repos."""
     return frozenset(t for _, t in _pin_requirements(text, repo))
+
+
+def with_pins(text, tid, repo) -> str:
+    """-> task file TEXT of task TID that lists each test of pinning_tests it does not name yet, under `Pinned tests:` (the check reads it there) and
+    `Affected tests:` (so that it runs)."""
+    missing = sorted(pinning_tests(text, repo) - set(_file_paths(text)) - _pinned_tests(text))
+    if not missing:
+        return text
+    text = set_task_field(text, tid, "pinned", ", ".join([*sorted(_pinned_tests(text)), *missing]))
+    return set_task_field(text, tid, "affected", ", ".join(dict.fromkeys([*csv(task_affected_tests(text)), *missing])))
 
 
 def check_pinned_tests(d, tid, repo) -> list[str]:

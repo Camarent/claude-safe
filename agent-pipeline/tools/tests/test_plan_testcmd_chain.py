@@ -131,7 +131,7 @@ class T(unittest.TestCase):
             got = plan_testcmd.check_test_chain(self.d, TID)
             self.assertEqual(len(got), 1, line)
             self.assertTrue(got[0].startswith("test-chain:"), got[0])
-            self.assertIn("bash -c", got[0])
+            self.assertIn("its own Test line", got[0])
 
     def test_bare_operator_decoys_give_none(self):
         # quoted operators, escaped `\;` and `&&` between cs-qrun parts are not bare operators

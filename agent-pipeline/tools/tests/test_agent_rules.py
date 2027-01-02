@@ -211,8 +211,8 @@ class AgentRules(unittest.TestCase):
     def test_architect_estimate_recount_merge_conventions_and_docs_rules(self):
         text = read(os.path.join(AGENTS, "architect.md"))
         self.assertIn("Estimate before the route", text)
-        self.assertIn("Re-count the tasks after every plan-fix round", text)
-        self.assertIn("merge tasks instead of adding", text)
+        self.assertIn("A finished plan over a limit stays as it is", text)
+        self.assertIn("never read pipeline source", text)
         self.assertIn("read the `## Conventions` section", text)
         self.assertIn("A docs task lists docs files only in `Predicted paths:`", text)
 

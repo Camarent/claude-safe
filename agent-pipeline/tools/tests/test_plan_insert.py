@@ -199,7 +199,7 @@ class InsertBefore(unittest.TestCase):
 
     def test_check_runs_on_the_result(self):
         self.chain()
-        rc, out, _ = self.before(3, ", ".join(f"p/f{i}.py" for i in range(30)))
+        rc, out, _ = self.before(3, "p/f.py", test="bash -c 'a && b'")
         self.assertEqual(rc, 2)
         self.assertIn(T3, out)
 

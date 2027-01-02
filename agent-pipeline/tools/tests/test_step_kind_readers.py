@@ -63,7 +63,7 @@ class DoneMessageTest(unittest.TestCase):
 
 
 class LimitProblemTest(unittest.TestCase):
-    TASKS = [{"id": "task-1"}, {"id": "task-2"}, {"id": "task-3"}]
+    TASKS = [{"id": f"task-{n}"} for n in range(1, 13)]  # one more than the limit of 1 and its margin
 
     def _limit(self, evs):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(graph_problems, "project", return_value={"max_tasks": 1}):

@@ -83,6 +83,7 @@ class _Fakes:
         self.calls: list[tuple[str, list[str], dict[str, str], Path]] = []
         self.prompts: list[str] = []
         self.session_count = 0
+        self.sent: list[str] = []
         self.on_session: Callable[[], object] = lambda: None  # what the session writes
 
     def command(self, args, cwd, env, log_path) -> int:
@@ -105,7 +106,7 @@ class _Fakes:
         return {"input": 10, "output": 5, "cost_usd": 0.25}
 
     def ports(self) -> LoopPorts:
-        return LoopPorts(command=self.command, session=self.session, send=lambda text: True, now=lambda: NOW)
+        return LoopPorts(command=self.command, session=self.session, send=lambda text: not self.sent.append(text), now=lambda: NOW)
 
     def kinds(self) -> list[str]:
         return [c[0] for c in self.calls]
@@ -231,6 +232,21 @@ class DriveTest(unittest.TestCase):
         self.assertEqual(final.note, BACKLOG_REASON_MANUAL.format(check=f"phase p1: {BACKLOG_MANUAL_BLOCK} (not run by the driver): `make x`"))
         self.assertEqual(fakes.session_count, 0)
         self.assertEqual(fakes.kinds(), ["driver"])
+
+    def test_a_plan_over_the_limit_is_told_and_run_without_a_session_or_a_retry(self) -> None:
+        size = "TASKS.md has 41 tasks not yet started, the limit is 30"
+        fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False), (0, True)])
+        self._driver_writes_block(fakes, f"{size} (setting max_tasks). The plan is kept\n")
+        final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
+        self.assertEqual((final.phase, final.retries, fakes.session_count, fakes.kinds()), (BACKLOG_PHASE_LANDED, 0, 0, ["driver", "driver"]))
+        (text,) = fakes.sent
+        self.assertIn(f"{BATCH}: the plan is kept and the loop runs all of it.", text)
+        self.assertIn(size, text)
+        (self.folder / ORCH_LOG).unlink()
+        fakes = _Fakes(self.folder, plan=[], driver=[(EXIT_BLOCKED, False), (EXIT_BLOCKED, False)])
+        self._driver_writes_block(fakes, f"{size} (setting max_tasks). The plan is kept\n")
+        final = self._run(fakes, _batch(phase=BACKLOG_PHASE_PLANNED))
+        self.assertEqual((final.phase, fakes.session_count, len(fakes.sent)), (BACKLOG_PHASE_GIVING_UP, 0, 1))  # a driver that asks the same again ends it
 
     def _block_on_ask(self, status: str | None) -> Path:
         """The driver writes a block that names the fallback ask, and the ask's fix report says STATUS (no report when None). -> the report path."""

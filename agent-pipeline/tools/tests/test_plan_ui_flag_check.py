@@ -41,8 +41,11 @@ class UiFlagCheckTest(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertTrue(out[0].startswith(UI_FLAG_PREFIX))
 
-    def test_ui_yes_with_a_ui_predicted_path_passes(self):
+    def test_ui_yes_needs_the_flag_of_the_stage_or_its_opt_out(self):
         self.stage("UI: yes", UI_FILE)
+        (out,) = self.problems()
+        self.assertTrue(out.startswith(f"{UI_FLAG_PREFIX} task-1: UI: yes but the stage has no ui flag"))
+        self.stage("UI: yes", UI_FILE, flags="no-ui")
         self.assertEqual(self.problems(), [])
 
     def test_ui_no_with_only_plain_paths_passes_decoy(self):
@@ -56,7 +59,7 @@ class UiFlagCheckTest(unittest.TestCase):
         self.assertTrue(out[0].startswith(UI_FLAG_PREFIX))
 
     def test_title_with_ui_yes_and_ui_yes_in_task_file_passes(self):
-        self.stage("UI: yes", PLAIN_FILE, title="final check UI: yes")
+        self.stage("UI: yes", PLAIN_FILE, title="final check UI: yes", flags="ui")
         self.assertEqual(self.problems(), [])
 
     def test_task_without_a_ui_line_is_not_checked(self):

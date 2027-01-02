@@ -84,7 +84,7 @@ class T(unittest.TestCase):
             got = plan_testcmd.check_qrun_operator(self.d, TID)
             self.assertEqual(len(got), 1, line)
             self.assertTrue(got[0].startswith("qrun-op:"))
-            self.assertIn("bash -c", got[0])
+            self.assertIn("its own Test line", got[0])
             self.assertEqual(plan_check.errors_of(got), got)
 
     def test_qrun_decoys_no_error(self):

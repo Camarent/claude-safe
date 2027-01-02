@@ -8,9 +8,11 @@ from .briefs import research_prompt, testrun_on
 from .configuration import CAUSE_RESEARCH_APPLY, CAUSE_TEST_RUN, DONE, EV_DISPATCH, EV_SKIP, SCOUT, SKIPPED, tool_cmd
 from .event_cause import script_ids
 from .plan_files import task_type_of
+from .plan_testcmd import test_values
 from .run import Run
 from .steps_history import hint
 from .steps_review import review_script
+from .util import paths, read_text, work_path
 
 
 def is_research(a, task) -> bool:
@@ -47,7 +49,9 @@ def _research_after_scout(a, task, rid, last) -> dict:
 def _research_after_apply(a, task, mine, rid, last, test_run_script):
     if last["verdict"] != DONE:
         return _research_ask(a, task, f"research apply {last['verdict']}: the scout's report was not committed to the task's Outputs path", last)
-    if testrun_on(a) and not script_ids(mine, CAUSE_TEST_RUN):
+    text = read_text(work_path(paths(a)[0], f"{task['id']}.md"))
+    no_test = is_research(a, task) and not test_values(text)  # only a research task goes without a Test line; for any other the test run says it is missing
+    if testrun_on(a) and not no_test and not script_ids(mine, CAUSE_TEST_RUN):
         return test_run_script(a, task, rid, "test run (the task's Test lines check the scout's report on the stage branch checkout)")
     return None
 

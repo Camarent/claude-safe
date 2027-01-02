@@ -9,7 +9,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import cli_feature, cli_plan
+from pipeline import cli_feature, cli_plan, plan_amend
 from pipeline import plan_files as pf
 from tests.isolated import isolate_cwd
 from tests.support.gitrepo import git
@@ -111,13 +111,40 @@ class PlanAmendTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual([e["id"] for e in self.entries("01-core")], ["task-1", "task-2"])  # the amend changed no task
 
-    def test_amend_fails_loudly_when_a_task_file_left_the_graph(self):
+    def test_the_row_of_the_phase_must_be_right_whatever_was_wrong_before(self):
+        broken = 'echo "unclosed'
+        self.p("amend", "--feature", "f", "--phase", "core", "--note", "n", "--done-when", broken)
+        for more in ([], ["--done-when", 'echo "still unclosed'], ["--done-when", "cat src/nope.txt"]):
+            rc, out, _ = self.p("amend", "--feature", "f", "--phase", "core", "--note", "n", *more)
+            self.assertEqual(rc, 2, more)
+            self.assertIn("phase core is written, but it is not right yet", out)
+            self.assertIn("  01-core: done_when", out)
+        self.assertEqual(self.p("amend", "--feature", "f", "--phase", "core", "--note", "n", "--done-when", "true")[0], 0)
+
+    def test_an_older_error_of_another_phase_is_named_and_does_not_count(self):
+        self.p("amend", "--feature", "f", "--phase", "ui", "--note", "n", "--done-when", "cat src/nope.txt")
+        rc, out, _ = self.p("amend", "--feature", "f", "--phase", "core", "--note", "n")
+        self.assertEqual(rc, 0)
+        self.assertIn("at other places:\n  02-ui: done_when needs src/nope.txt", out)
+        rc, out, _ = self.p("amend", "--feature", "f", "--phase", "core", "--note", "n", "--done-when", "cat src/gone.txt")
+        self.assertEqual(rc, 2)
+        mine, _, older = out.partition("Errors that were there before")
+        self.assertIn("  01-core: done_when needs src/gone.txt", mine.partition("not right yet")[2])
+        self.assertIn("  02-ui: done_when needs src/nope.txt", older)
+
+    def test_an_error_is_known_by_its_rule_and_place_and_by_how_many_there_are(self):
+        had = ["sessioncmd: 02-ui/task-1: `make a` at line 4", "size: 02-ui/task-1: 9 files"]
+        now = ["sessioncmd: 02-ui/task-1: `make b` at line 7", "sessioncmd: 02-ui/task-1: `make c`", "sessioncmd: 02-ui/task-2: `make a`"]
+        self.assertEqual(plan_amend.sort_errors(had, now, "01-core"), (now[1:], now[:1]))
+
+    def test_amend_names_an_older_error_and_is_done(self):
         # the planner rewrote TASKS.md with only the flagged task: the other task file stayed on disk but left the graph
         self.stage_tasks("01-core", (1, 2))
         d = os.path.join(self.d, ".work", "f", "phases", "01-core")
         pf.write_tasks(d, [e for e in pf.read_entries(d) if e["id"] == "task-1"])
         rc, out, _ = self.p("amend", "--feature", "f", "--phase", "core", "--note", "n")
-        self.assertEqual(rc, 2)
+        self.assertEqual(rc, 0)
+        self.assertIn("phase core is amended; errors that were there before this change, at other places:\n", out)
         self.assertIn("orphan-task", out)
         self.assertIn("task-2", out)
 

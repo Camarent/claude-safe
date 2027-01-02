@@ -6,7 +6,7 @@ import shlex
 import sys
 from contextlib import contextmanager
 
-from . import claude, metrics, plan_criteria, plan_fix_guard, plan_gap_keys, plan_review
+from . import claude, metrics, plan_criteria, plan_fix_guard, plan_gap_keys, plan_pack, plan_review, plan_shape
 from . import session as session_mod
 from .briefs_text import report_ask
 from .configuration import (
@@ -32,7 +32,9 @@ from .configuration import (
 )
 from .configuration.entry_flow import CRITERIA_RULE
 from .configuration.limits_run import PLAN_GAP_FIX_KEY
+from .configuration.plan_tool import OPUS_PLAN_NOTE
 from .configuration.publish import publish_words
+from .configuration.verdicts import PLAN_REVIEWER
 from .ctx import Ctx
 from .feature_entries import stage_entries
 from .phase_context import brief_digest
@@ -57,7 +59,9 @@ from .util import TOOLS, read_text, swallowed, write_text
 from .verdicts import stricter_verdict, verdict
 
 PLAN = tool_cmd("plan.py")
+PLAN_OPUS = "plan-opus"  # session id of the planner on Opus
 PLAN_FIX = "plan-fix"  # plan-step name and session tag of one plan-fix architect round; the summary counts them
+PLAN_REVIEW = "plan-review"  # the plan step and the session id of a plan review
 LIVE_RUN_RULE = (  # the architect brief: the refusal is the plan run's job, not the architect's
     "Do not check whether a plan run is still going (no process listing): the plan run refuses to start while another one runs."
 )
@@ -85,7 +89,7 @@ def build_prompt(a, model, goal, extra="") -> str:
     usage = f"SYNTAX (the flags of these subcommands, read from the plan.py parser; use these):\n{a.usage}"  # a.usage: set by cli_plan.cmd_run
     small = (
         f"SMALL route (you expect the task count to fit the task limit in the rules below, and no gate below applies; one stage): "
-        f"`{PLAN} stage-init --stage {feature}`, then one `{PLAN} task --stage {feature}` per task; then "
+        f"`{PLAN} stage-init --stage {feature}`, then all tasks in one `{PLAN} batch --stage {feature} --file F` (it prints the check); after changes "
         f"`{PLAN} check --stage {feature}`."
     )
     big = (
@@ -251,9 +255,13 @@ def blocked_report(a) -> str:
     return f"plan: BLOCKED\n{read_text(os.path.join(feature_dir(a), 'OWNER.md')) or read_text(os.path.join(feature_dir(a), PLAN_REPORT_FILE))}".rstrip()
 
 
-def fix_goal(a, goal) -> str:
-    """The request as a plan-fix architect gets it: a 1024-byte digest of request.md and the feature's plan-context.md (absent: request only)."""
-    return brief_digest(goal, read_text(os.path.join(feature_dir(a), PLAN_CONTEXT_FILE)))
+def fix_goal(a, goal, c) -> str:
+    """The request as a plan-fix architect gets it: a 1024-byte digest of request.md and the feature's plan-context.md (absent: request only), and after an
+    Opus plan the files that hold its decisions."""
+    d = feature_dir(a)
+    files = [name for name in (PLAN_FILE, TASKS_FILE) if os.path.exists(os.path.join(d, name))]
+    note = OPUS_PLAN_NOTE.format(feature=a.feature, files=", ".join(files)) if any(s["id"] == PLAN_OPUS for s in c.sess) else ""
+    return brief_digest(goal, read_text(os.path.join(d, PLAN_CONTEXT_FILE))) + note
 
 
 def testrun_fix(a, c, model, goal, tr) -> tuple[int, list[str]]:
@@ -266,7 +274,7 @@ def testrun_fix(a, c, model, goal, tr) -> tuple[int, list[str]]:
             build_prompt(
                 a,
                 model,
-                fix_goal(a, goal),
+                fix_goal(a, goal, c),
                 "The plan you wrote passed `check`, but `testrun` rejects these Test lines; fix them through plan.py commands. "
                 + PLAN_FIX_RULE
                 + "\n"
@@ -295,7 +303,7 @@ def review_fix(a, c, model, goal, ask) -> None:
     before = plan_criteria.snapshot(d)
     extra = f"{ask} {CRITERIA_RULE} {PLAN_FIX_RULE}\n"
     with plan_fix_round(a):
-        session(a, c, model, build_prompt(a, model, fix_goal(a, goal), extra), PLAN_FIX)
+        session(a, c, model, build_prompt(a, model, fix_goal(a, goal, c), extra), PLAN_FIX)
     plan_criteria.note(d, stage_entries(a.dir, a.feature), before)
 
 
@@ -309,16 +317,16 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
     ui = parse_flags(tasks_path(d))["ui"]
 
     def review(review_model, prompt) -> str:
-        if os.path.exists(report_path):  # an old report must not read as this review's verdict
-            os.remove(report_path)
-        session_mod.session_of(a)(
-            claude.claude_args("plan-reviewer", review_model, None, prompt, a.dir),
+        _drop(report_path)  # an old report must not read as this review's verdict
+        u = session_mod.session_of(a)(
+            claude.claude_args(PLAN_REVIEWER, review_model, None, prompt, a.dir),
             a.dir,
             None,
-            role="plan-reviewer",
+            role=PLAN_REVIEWER,
             env_extra=reports_env([report_path]),
         )
         report = read_text(report_path)
+        metrics.session_line(c, PLAN_REVIEW, PLAN_REVIEWER, review_model, u, verdict=plan_review.parse_verdict(report))
         if plan_review.parse_verdict(report) != plan_review.VERDICT_EMPTY:  # a report with no verdict is no review
             plan_gap_keys.record_gaps(d, plan_review.parse_gaps(report))
         return report
@@ -334,9 +342,9 @@ def review_plan(a, c, model, goal, n, probs) -> tuple[int, list[str], list[str]]
         review_fix(a, c, model, goal, plan_review.gap_fix_note(gaps))
         return review(review_model, plan_review.build_gap_prompt(a.feature, report_path, gaps))
 
-    step(c, "plan-review", "start", kind=kind)
+    step(c, PLAN_REVIEW, "start", kind=kind)
     res = plan_review.run_review(kind, dispatch, fix, n_tasks=n, close=close if project(a.dir).get(PLAN_GAP_FIX_KEY) else None)
-    step(c, "plan-review", "done", kind=kind, verdict=res.verdict, gaps=len(res.gaps), rounds=res.rounds, model=res.model)
+    step(c, PLAN_REVIEW, "done", kind=kind, verdict=res.verdict, gaps=len(res.gaps), rounds=res.rounds, model=res.model)
     if res.rounds:
         n, probs = check_now(a, goal)
     return n, probs, [f"plan-review: gap {g.removeprefix('GAP:').strip()}" for g in res.gaps]
@@ -357,7 +365,7 @@ def escalation_note(a) -> str:
 
 def _architect_session(a, c, model, goal, extra):
     """Run the architect; a Sonnet ESCALATE reruns it once on Opus with the handoff. -> (model used, verdict)."""
-    v = session(a, c, model, build_prompt(a, model, goal, extra), "plan-opus" if model == MODEL_OPUS else "plan")
+    v = session(a, c, model, build_prompt(a, model, goal, extra), PLAN_OPUS if model == MODEL_OPUS else "plan")
     if v == "ESCALATE" and model == MODEL_SONNET:
         model = MODEL_OPUS
         hand = os.path.join(feature_dir(a), FEATURE_HANDOFF_FILE)
@@ -367,7 +375,7 @@ def _architect_session(a, c, model, goal, extra):
                 "trust its facts, and do not repeat its exploration.\n"
             )
         extra += escalation_note(a)
-        v = session(a, c, model, build_prompt(a, model, goal, extra), "plan-opus")
+        v = session(a, c, model, build_prompt(a, model, goal, extra), PLAN_OPUS)
     if v == "DONE":
         record_asked(feature_dir(a))
     return model, v
@@ -397,7 +405,7 @@ def _plan_fix(a, c, model, goal, probs):
             build_prompt(
                 a,
                 model,
-                fix_goal(a, goal),
+                fix_goal(a, goal, c),
                 "The plan you wrote failed `check`; fix it through plan.py commands. "
                 + PLAN_FIX_RULE
                 + "\n"
@@ -416,7 +424,8 @@ def _plan_problems_out(probs) -> int:
 
 
 def run(a) -> int:
-    """-> exit code: 0 plan valid, 2 blocked or still invalid after one rerun, EXIT_LIMIT (3) plan valid but plan-review gaps remain after the fix rounds."""
+    """Plan the request. -> exit code: 0 plan valid, 2 blocked or still invalid after one rerun, EXIT_LIMIT (3) plan valid but plan-review
+    gaps remain after the fix rounds."""
     goal = read_text(a.prompt_file)
     model = getattr(a, "model", MODEL_SONNET) or MODEL_SONNET  # --model opus: known ahead to need Opus, skip the Sonnet pass
     if a.dry_run:
@@ -430,9 +439,10 @@ def run(a) -> int:
     plan_gap_keys.clear_history(feature_dir(a))  # a new run is a new review cycle: an earlier run's repeat must not fail this one
     c = Ctx(Run(stage=a.feature, dir=a.dir, session=getattr(a, "session", None)))
     step(c, "startup", "start")
-    extra = code_context(a, goal)
+    extra = plan_pack.write(a, goal, a.feature) + code_context(a, goal)
     step(c, "startup", "done")
-    model, v = _architect_session(a, c, model, goal, extra)
+    _, v = _architect_session(a, c, model, goal, extra)
+    model = MODEL_SONNET  # a plan fix follows named findings: Sonnet repairs the plan of either model
     if v == "BLOCKED":
         print(blocked_report(a))
         return 2
@@ -452,6 +462,7 @@ def run(a) -> int:
     if errors_of(probs):
         print("\n".join(probs))
         return 2
+    plan_shape.record_over(c, probs)
     rounds = sum(1 for s in c.sess if s["id"] == PLAN_FIX)
     print("\n".join([*probs, f"OK {n} tasks (plan-fix rounds: {rounds})"]))
     return _gaps_block(a, gaps) if gaps else _clear_gaps(a)

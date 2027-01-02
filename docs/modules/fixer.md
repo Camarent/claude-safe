@@ -24,6 +24,7 @@ A red check of a task goes up the whole dev ladder first (see [flow.md](flow.md)
 
 ## Who handles a block
 `ask_cause` ([ask_cause.py](../../agent-pipeline/tools/pipeline/ask_cause.py)) reads the class of each open ask from the stage log: the newest report since the last retry of its step, with its role, verdict, dispatch cause and marks. `last_resort` ([last_resort.py](../../agent-pipeline/tools/pipeline/last_resort.py)) says what follows, in this order:
+- A plan far over `max_tasks` (the block holds the words of `LIMIT_ASK`): the lead, never the fixer. Nothing is broken, and a new start of the run runs the plan.
 - A decision: the lead, never the fixer.
 - The fixer already had its session as the last resort: the lead, whatever the work ended in after it. This counts per task, entry, merge batch or check, over all steps that ask about it. Only a reset by the lead allows another one.
 - A fault of the pipeline, or an ask nothing is known about: the fixer, at once (`pipeline_fault`). Two claims are held against the files first. A piece that an output calls missing is the project's code when a folder of the repo or of a Predicted path has its name, or a file of a kind the task changes. A `PLAN GAP` that only a dev names is no fault of the plan when the architect round on it left the task file as it was.

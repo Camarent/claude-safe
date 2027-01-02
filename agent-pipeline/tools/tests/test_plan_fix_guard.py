@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -13,6 +14,7 @@ from pipeline import plan_files, plan_fix_guard, plan_run, util
 FEATURE = "f"
 FIRST = "task-1"
 SECOND = "task-2"
+NO_SESSIONS = SimpleNamespace(sess=[])  # the context of a plan run before any session: these tests mock the session
 RULE_SENTENCE = "Do not rewrite a spec premise you did not verify, and keep lead edits."  # the fix-plan prompt sentence, pinned as text
 
 
@@ -105,7 +107,7 @@ class PlanFixGuardTest(unittest.TestCase):
 
     def test_plan_fix_entry_point_restores_lead_edit_and_prompts_the_rule(self):
         prompts, printed = self._run_entry_point(
-            lambda: plan_run._plan_fix(self.args, None, "sonnet", "goal", ["p1"]),
+            lambda: plan_run._plan_fix(self.args, NO_SESSIONS, "sonnet", "goal", ["p1"]),
             lambda: self._write(FIRST, "round edit"),
         )
         self.assertEqual(printed, [f"plan-fix-restored: {FIRST}"])
@@ -114,7 +116,7 @@ class PlanFixGuardTest(unittest.TestCase):
 
     def test_review_fix_entry_point_restores_lead_edit_and_prompts_the_rule(self):
         prompts, printed = self._run_entry_point(
-            lambda: plan_run.review_fix(self.args, None, "sonnet", "goal", "report.md"),
+            lambda: plan_run.review_fix(self.args, NO_SESSIONS, "sonnet", "goal", "report.md"),
             lambda: self._write(FIRST, "round edit"),
         )
         self.assertEqual(printed, [f"plan-fix-restored: {FIRST}"])
@@ -123,7 +125,7 @@ class PlanFixGuardTest(unittest.TestCase):
 
     def test_testrun_fix_entry_point_restores_lead_edit_and_prompts_the_rule(self):
         prompts, printed = self._run_entry_point(
-            lambda: plan_run.testrun_fix(self.args, None, "sonnet", "goal", ["t1"]),
+            lambda: plan_run.testrun_fix(self.args, NO_SESSIONS, "sonnet", "goal", ["t1"]),
             lambda: self._write(FIRST, "round edit"),
         )
         self.assertEqual(printed, [f"plan-fix-restored: {FIRST}"])

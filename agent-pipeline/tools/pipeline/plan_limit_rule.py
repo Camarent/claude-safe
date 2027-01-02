@@ -4,6 +4,13 @@ import os
 
 from .configuration import PHASES_DIR
 
+KEPT_NOTE = "A finished plan is kept: nothing to change for the number alone"  # the end of each message about a shape limit
+
+
+def is_manual(row) -> bool:
+    """-> True for a row of tasks.parse_tasks that is a manual step: a person does it, so it counts toward no task limit."""
+    return "manual" in row
+
 
 def in_phase_dir(d) -> bool:
     """-> True when the stage folder D sits in a phases/ folder (a phase, held to max_tasks only)."""
