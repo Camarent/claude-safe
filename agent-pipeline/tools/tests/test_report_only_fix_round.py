@@ -9,6 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_phases
+from pipeline.audit_shape import Shape
 
 FLAGS = {"effort": None, "why": "", "ui": False}
 CFG = {"branch_release": "master", "branch_work": "dev", "docs_dir": "docs", "audit_file": "AUDIT.md"}
@@ -36,7 +37,7 @@ class ReportOnlyFixRoundTest(unittest.TestCase):
         """Run audit_rounds with the audit steps stubbed; return the round number of each fix round it yields."""
         with (
             mock.patch.object(audit_phases, "audit_dir_of", return_value=self.d),
-            mock.patch.object(audit_phases, "sec_audit_needed", return_value=False),
+            mock.patch.object(audit_phases, "shape_of", return_value=Shape(False, False)),
             mock.patch.object(audit_phases, "_audit_tool_phases", return_value=iter(())),
             mock.patch.object(audit_phases, "_audit_passes", return_value=iter(())),
             mock.patch.object(audit_phases, "_fix_phases", return_value=iter(())) as fix,

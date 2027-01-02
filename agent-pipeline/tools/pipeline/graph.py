@@ -15,6 +15,7 @@ from .configuration import (
     LEAD_STEP_PREFIX,
     MASTER_BRANCH_NAME,
     STARTED_EVENTS,
+    TASK_FOLDER_KEY,
     TASKS_FILE,
     project,
     tool_cmd,
@@ -200,10 +201,12 @@ def _landing_cut(a, evs, r):
 
 
 def _final_tasks(tm, tasks):
-    """The real tasks the tests and audits look at: manual steps are done; a finish phase adds the tasks of all phases before it."""
+    """The real tasks the tests and audits look at: manual steps are done; a finish phase adds the tasks of all phases before it, each with the
+    folder of its phase, because every phase numbers its tasks from 1."""
     tasks = [t for t in tasks if not t.get("manual")]
     if is_finish_phase(tm):
-        tasks = [t for md in earlier_phase_tasks_mds(tm) for t in parse_tasks(md) if not t.get("manual")] + tasks
+        earlier = [{**t, TASK_FOLDER_KEY: os.path.dirname(md)} for md in earlier_phase_tasks_mds(tm) for t in parse_tasks(md)]
+        tasks = [t for t in earlier if not t.get("manual")] + tasks
     return tasks
 
 
