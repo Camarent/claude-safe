@@ -383,12 +383,12 @@ class WriteRuleTest(ScriptStage):
         self.dispatched(step)
         return bool(report_guard.deny_reason(str(path), str(self.d), str(self.report), *agents))
 
-    def test_the_examiner_may_write_its_scripts_and_nothing_more(self):
+    def test_the_examiner_may_write_its_scripts_and_scratch_files_and_nothing_more(self):
         self.assertFalse(self.denied(self.script))
         self.assertFalse(self.denied(report_input_path(str(self.report))))
+        self.assertFalse(self.denied(self.stage / "tmp" / "chk.py"))
         os.symlink(self.d, self.stage / "exam" / "up")
         for path in (
-            self.stage / "tmp" / "chk.py",
             self.d / "app.py",
             self.stage / "exam",
             self.stage / "exam" / ".." / "TASKS.md",
@@ -434,7 +434,7 @@ class WriteRuleTest(ScriptStage):
 
     def test_the_hook_lets_the_script_through(self):
         self.dispatched(STEP)
-        for name, denied in (("exam/L7/E1.py", False), ("exam/L8/E1.py", True), ("tmp/E1.py", True)):
+        for name, denied in (("exam/L7/E1.py", False), ("exam/L8/E1.py", True), ("tmp/E1.py", False), ("TASKS.md", True)):
             call = {"tool_name": "Write", "tool_input": {"file_path": str(self.stage / name), "content": "x"}, "cwd": str(self.d), "agent_type": "examiner"}
             env = {k: v for k, v in os.environ.items() if not k.startswith("PIPELINE_")} | session.report_env("examiner", str(self.report), STEP)
             done = subprocess.run(

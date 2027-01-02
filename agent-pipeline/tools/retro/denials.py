@@ -51,7 +51,8 @@ def approval_family(cmd):
 
 
 SIMPLE = (
-    ("No pipe", "qrun-chain hook"),
+    ("No pipe", "qrun-chain hook"),  # the text of older sessions
+    ("one qrun per Bash call", "qrun-chain hook"),
     ("sed command", "sed"),
     ("Reviewer sessions may", "reviewer guard"),
     ("redirection", "cd+redirect"),
