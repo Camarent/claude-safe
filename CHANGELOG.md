@@ -22,7 +22,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
-- audits: no audit, examiner or fix round starts after the merge. The driver judged the size of a stage again on every step, by its task files; the cleanup after the merge deletes them, so the fix tasks counted too, a batch of 4 tasks became one of 6 and got a full security audit after its pull request was merged
+- audits: no audit, examiner or fix round starts after the merge, also not when a red check runs again; the log names what did not start. The driver judged the size of a stage again on every step, by its task files; the cleanup after the merge deletes them, so the fix tasks counted too, a batch of 4 tasks became one of 6 and got a full security audit after its pull request was merged
 
 ### Changed
 

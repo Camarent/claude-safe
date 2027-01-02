@@ -46,9 +46,11 @@ Source: 18 stored examiner sessions up to 2027-01-01, one entry each. Measured: 
 | Setting | Default | Effect |
 |---|---|---|
 | `audit_documents` | `["*.md"]` | files whose lines do not count, nor the tasks whose stored patches change only them; `*` also matches `/` |
-| `audit_instruction_files` | `[]` | set by `instruction_files` of `pipeline.json`: files that count as code although `audit_documents` names them. For the repo of the pipeline `pipeline_repo_settings` names `agent-pipeline/`, `CLAUDE.md` and `AUDIT.md` |
+| `audit_instruction_files` | `[]` | set by `instruction_files` of `pipeline.json` ([how an entry matches](settings.md)): files that count as code although `audit_documents` names them. For the repo of the pipeline `pipeline_repo_settings` names `agent-pipeline/`, `CLAUDE.md` and `AUDIT.md` |
 
-Generated files count as code here, unlike for the turn caps. The lines are those of every repo that holds the stage branch. What cannot be counted makes the stage not small, and `why` of the `audit_shape` event names it: a range git cannot read, a binary file, a tracked nested repo whose commit moved and which has no stage branch.
+Generated files count as code here, unlike for the turn caps. The lines are those of every repo that holds the stage branch. What cannot be counted makes the stage not small, and `why` of the `audit_shape` event names it: a range git cannot read, a binary file, a tracked nested repo whose commit moved and which has no stage branch, a repo where the stored patches of the tasks change code and the range shows none. Such a stage always has a security audit.
+
+Every repo but the audited one is measured from its release branch, because a phase records its start for the audited repo only. So once the stage branch of another repo holds more than 600 lines, every later phase with audits is not small and may get the second auditor. A change of the file mode counts 0 lines, and a line counts as one however long it is.
 
 Source: the stored patches of the first audit round of 125 audited stages of this repo and 140 of a second project, without documents. Plain stages and middle phases with 1 to 5 tasks have a median of 260 and 334 lines; 5 of 42 and 9 of 39 are over 600. A finish phase counts the tasks and the lines of all phases: 15 of 16 and 19 of 19 are over both limits.
 

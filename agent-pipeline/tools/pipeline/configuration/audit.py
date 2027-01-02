@@ -74,7 +74,12 @@ SMALL_AUDIT_LINES_KEY = "small_audit_max_lines"  # the PROJECT_DEFAULTS key of t
 SMALL_AUDIT_MAX_LINES = 600  # the most changed lines outside documents: a few tasks can still be a very large diff
 AUDIT_DOCUMENTS_KEY = "audit_documents"  # the PROJECT_DEFAULTS key: globs of the files that do not count for the size, `*` also matches `/`
 INSTRUCTION_FILES_KEY = "audit_instruction_files"  # set by `instruction_files` of pipeline.json: files that instruct an agent or a tool; they count as code
-EV_AUDIT_SHAPE = "audit_shape"  # orch.jsonl, no task: the fields of audit_shape.Shape, decided once per stage and read by every later round
+AGENT_FILE_NAMES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md")  # files that coding agents read by their name (prepare_repo.py)
+AGENT_FRONT_MATTER_RE = r"(?s)---(?=(?:(?!\n---).)*\nname:)(?=(?:(?!\n---).)*\ndescription:)"  # agent and skill files begin so
+FRONT_MATTER_MAX_CHARS = 4000  # read of each file for it
+AGENT_FILES_SHOWN = 5  # names in the line of cs-prepare-repo
+EV_LANDED_GUARD = "landed_guard"  # orch.jsonl, no task: `what` did not start because the stage had landed (landing_guard.py)
+EV_AUDIT_SHAPE = "audit_shape"  # orch.jsonl, no task: the fields of audit_shape.Shape, fixed by the first audit that starts or is skipped
 
 SCANS_KEY = "scans"  # the PROJECT_DEFAULTS key: the scan commands that run before the audits (audit/scans.py)
 

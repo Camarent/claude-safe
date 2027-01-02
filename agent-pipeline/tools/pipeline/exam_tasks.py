@@ -23,7 +23,14 @@ from .util import read_jsonl, read_text
 _REPO_SEP = "__"
 _FILE_RE = re.compile(r"(?m)^(?=diff --git )")
 _HUNK_START_RE = re.compile(r"(?m)^(?=@@ )")
-_PATH_RES = (r"(?m)^\+\+\+ b/(.+?)\t?$", r"(?m)^--- a/(.+?)\t?$", r"(?m)^rename to (.+)$", r"^diff --git a/.+ b/(.+)")
+_PATH_RES = (
+    r'(?m)^\+\+\+ ("b/.+"|b/.+?)\t?$',
+    r'(?m)^--- ("a/.+"|a/.+?)\t?$',
+    r"(?m)^rename to (.+)$",
+    r'^diff --git .+ ("b/.+"|b/.+)',
+)  # git puts a name with a quote, a backslash, a control character or, by default, a letter outside ASCII in quotes
+_ESCAPE_RE = re.compile(rb'\\([0-7]{3}|[abtnvfr"\\])')
+_ESCAPES = dict(zip(b'abtnvfr"\\', b'\a\b\t\n\v\f\r"\\', strict=True))
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,9 +81,22 @@ def files_in(diff: str) -> list[str]:
     return [path for text in _FILE_RE.split(diff) if (path := _path_of(text))]
 
 
+def unquoted(name: str) -> str:
+    """-> the file name that git wrote as NAME, without its quotes and escapes."""
+    quoted = re.fullmatch(r'"(.*)"', name)
+    if not quoted:
+        return name
+    plain = _ESCAPE_RE.sub(lambda m: bytes([int(m[1], 8) & 0xFF if m[1].isdigit() else _ESCAPES[m[1][0]]]), quoted[1].encode())
+    return plain.decode(errors="replace")
+
+
 def _path_of(text: str) -> str:
     """-> the file the one-file diff TEXT is about; "" when it is none."""
-    return next((m[1] for form in _PATH_RES if (m := re.search(form, text))), "")
+    for form in _PATH_RES:
+        if m := re.search(form, text):
+            name = unquoted(m[1])
+            return name if "rename" in form else name[2:]
+    return ""
 
 
 def _patches(folder: str, tid: str, repos: dict[str, str]) -> tuple[Patch, ...]:

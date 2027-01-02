@@ -17,7 +17,6 @@ from .audit_phases import (
     examiner_rounds,
     last_report,
 )
-from .backlog_landed import landed
 from .briefs import (
     tail,
 )
@@ -50,6 +49,7 @@ from .configuration.publish import publish_words
 from .configuration.release import release_enabled
 from .entry import name_of_stage
 from .exam_last import landing_steps, late_steps
+from .landing_guard import after_landing, no_fix_round
 from .phase_audit import DEFAULT_EVERY, audit_due
 from .phases_publish import cleanup_step, publish_steps, push_master
 from .phases_test import test_lines_steps, test_phases
@@ -169,7 +169,7 @@ def _ready_rounds(c):
         extra = f"--round {k}" + (" --final" if final else "")
         yield [c.script(sid, "ready", why, extra, ok={DONE} if final else {DONE, FAIL})]
         # waits for the verdict, or DONE / BLOCKED ends the graph; a fix could not reach a branch that landed
-        if last_verdict(c.evs, sid) != FAIL or final or landed(Path(c.a.dir), c.a.stage):
+        if last_verdict(c.evs, sid) != FAIL or final or no_fix_round(c.a, c.evs, f"fix-plan-pr-{k}"):
             return
         yield [
             check_fix_step(
@@ -363,8 +363,9 @@ def audit_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
                 "after the tests: planned tasks vs changed files and the context recall, by script (best effort; logs context-recall for every stage)",
             )
         ]
-    if not audits_follow:
-        yield from examiner_rounds(a, cfg, flags, tasks, evs)  # an entry is proved also when the stage has no audits
+    if after_landing(a, evs, "audits and examiners"):  # these phases are built again on every step
         return
-    if not landed(Path(a.dir), a.stage):  # these phases are built again on every step, and a finding could not reach the merged branch any more
+    if audits_follow:
         yield from audit_rounds(a, cfg, flags, tasks, evs, beside)
+    else:
+        yield from examiner_rounds(a, cfg, flags, tasks, evs)  # an entry is proved also when the stage has no audits

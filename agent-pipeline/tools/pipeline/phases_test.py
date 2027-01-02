@@ -43,6 +43,7 @@ from .configuration import (
     tool_cmd,
     ui_paths,
 )
+from .landing_guard import no_fix_round
 from .plan_files import task_paths
 from .steps_history import history
 from .steps_phase import last_verdict, step
@@ -181,6 +182,14 @@ def _no_browser_tools(report) -> bool:
     return bool(re.search(WEBTEST_NO_TOOLS_RE, read_text(report), re.IGNORECASE))
 
 
+def _red_batches(a, evs, count) -> tuple[list[int], list[tuple[str, str]]]:
+    """-> (the numbers of the COUNT batches to look at again, the step and report of each that FAILED): none of them when the stage landed, because nothing is
+    fixed then."""
+    bad = [k for k in range(count) if last_verdict(evs, _web_test_id(k)) in (FAIL, BLOCKED)]
+    failed = [(sid, last_report(evs, sid)) for k in bad if last_verdict(evs, sid := _web_test_id(k)) == FAIL]
+    return ([], []) if failed and no_fix_round(a, evs, FIX_WEB_STEP) else (bad, failed)
+
+
 def _web_test_phases(a, cfg, tasks, evs):
     """Browser check in batches, then one fix round for the FAILs, one re-check of every batch that failed or stayed unverified, and a check of the tasks the fix round added."""
     if why := _no_session_reason(cfg):  # record the skip visibly (UNVERIFIED-WEB)
@@ -190,8 +199,7 @@ def _web_test_phases(a, cfg, tasks, evs):
     batches = _ui_batches(a, cfg, orig)
     for k, ids in enumerate(batches):
         yield [_web_test_step(a, cfg, ", ".join(ids), _web_test_id(k), {PASS, FAIL, BLOCKED})]
-    bad = [k for k in range(len(batches)) if last_verdict(evs, _web_test_id(k)) in (FAIL, BLOCKED)]
-    failed = [(sid, last_report(evs, sid)) for k in bad if last_verdict(evs, sid := _web_test_id(k)) == FAIL]
+    bad, failed = _red_batches(a, evs, len(batches))
     if failed:
         yield [check_fix_step(a, cfg, FIX_WEB_STEP, failed, "the browser check failed.", f"{WEBTEST_STEP} FAILED")]
     for k in bad:
@@ -250,7 +258,7 @@ def test_lines_steps(a, cfg, evs, suffix=""):
     cmd = f"{tool_cmd('audit/final_check.py')} --dir {shlex.quote(a.dir)} --stage {a.stage} --lines-only"
     why = "before landing: the Test lines of every merged task, when a commit came after their last green run"
     yield [step(sid, "script", None, cmd, {DONE, FAIL}, None, why)]
-    if last_verdict(evs, sid) == FAIL:
+    if last_verdict(evs, sid) == FAIL and not no_fix_round(a, evs, f"fix-plan-{sid}"):
         what = "the Test lines of merged tasks are red on the stage branch."
         yield [check_fix_step(a, cfg, f"fix-plan-{sid}", [(sid, last_report(evs, sid))], what, f"{sid} FAILED")]
         yield [step(f"{sid}-2", "script", None, cmd, {DONE}, None, why)]
@@ -269,7 +277,7 @@ def test_phases(a, cfg, flags, tasks, evs):
         yield [_with_head(a, cfg, _final_test_step(a, cfg, ids, latest, {DONE, FAIL}, {PASS, FAIL}))]
     if latest == FINAL_TEST_RERUN_STEP and last_verdict(evs, latest) is not None and not _ran_on_current_head(a, cfg, evs, latest):
         latest = FINAL_TEST_STEP  # a rerun on an older head says nothing about the code now: the failed run decides again
-    if last_verdict(evs, latest) == "FAIL":
+    if last_verdict(evs, latest) == "FAIL" and not no_fix_round(a, evs, "fix-plan-test"):
         yield [
             check_fix_step(
                 a,

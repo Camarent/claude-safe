@@ -15,11 +15,14 @@ from .audit_format import stage_range, stage_work_branch
 from .configuration import AUDIT_DOCUMENTS_KEY, INSTRUCTION_FILES_KEY
 from .configuration.exam_batches import PATCHES_DIR
 from .configuration.gitbranch import release_branch
-from .exam_tasks import task_patches
+from .exam_tasks import Patch, task_patches, unquoted
+from .util import read_text
 from .worktree_merge import PATCH_CAP
 
 _GITLINK = "160000"  # the mode of a commit of another repo in `git diff --raw`
 _RENAMED_FROM_RE = re.compile(r"(?m)^rename from (.+)$")
+_ONE_FILE_RE = re.compile(r"(?m)^diff --git ")
+_LINK_RE = re.compile(rf"(?m)^(index \S+|new file mode|deleted file mode) {_GITLINK}$")
 
 
 class Range(NamedTuple):
@@ -54,8 +57,15 @@ def _named_document(cfg, name: str) -> bool:
 
 
 def _instruction(cfg, name: str) -> bool:
-    """-> True when NAME, a path from the workspace, is one the project lists as instructions: an entry with a `/` at the end is a folder, another a pattern."""
-    return any(name.startswith(form) if form.endswith("/") else fnmatch.fnmatch(name, form) for form in cfg[INSTRUCTION_FILES_KEY])
+    """-> True when NAME, a path from the workspace, is one the project lists as instructions. An entry without a `/` is the name of a file or a folder at any
+    depth; any other is a path from the root, of a file or a folder. In both `*` stands for any characters."""
+    for entry in cfg[INSTRUCTION_FILES_KEY]:
+        form = entry.removeprefix("./")
+        if "/" not in entry and any(fnmatch.fnmatch(part, form) for part in name.split("/")):
+            return True
+        if fnmatch.fnmatch(name, form) or fnmatch.fnmatch(name, form.rstrip("/") + "/*"):
+            return True
+    return False
 
 
 def is_audit_document(cfg, name: str) -> bool:
@@ -63,16 +73,32 @@ def is_audit_document(cfg, name: str) -> bool:
     return _named_document(cfg, name) and not _instruction(cfg, name)
 
 
-def _only_documents(a, cfg, task: dict) -> bool:
-    """-> True when every file in the stored patches of TASK is a document. A task without a patch, or with one that was cut, counts as code: its predicted
-    paths are a plan, and nothing ties a commit to it that could confirm them."""
+class Kept(NamedTuple):
+    """The stored PATCHES of a task. WHOLE: they are all of its change, none was cut and each names its file."""
+
+    patches: tuple[Patch, ...]
+    whole: bool
+
+
+def _kept(a, cfg, task: dict) -> Kept:
     folder, tid = task_folder(a, task), str(task.get("id", ""))
     stored = [f for end in ("", "__*") for f in glob.glob(os.path.join(glob.escape(folder), PATCHES_DIR, f"{glob.escape(tid)}{end}.patch"))]
-    if any(os.path.getsize(file) >= PATCH_CAP for file in stored):
-        return False
     patches = task_patches(a, cfg, folder, tid)
-    names = {p.name for p in patches} | {os.path.join(p.repo, old) for p in patches for old in _RENAMED_FROM_RE.findall(p.text.partition("\n@@")[0])}
-    return bool(names) and all(is_audit_document(cfg, name) for name in names)
+    files = sum(len(_ONE_FILE_RE.findall(read_text(file))) for file in stored)
+    return Kept(patches, files == len(patches) and all(os.path.getsize(file) < PATCH_CAP for file in stored))
+
+
+def _only_documents(cfg, kept: Kept) -> bool:
+    """-> True when every file in the stored patches KEPT of a task is a document. A task without a patch, or with one that is not whole, counts as code: its
+    predicted paths are a plan, and nothing ties a commit to it that could confirm them."""
+    olds = {os.path.join(p.repo, unquoted(old)) for p in kept.patches for old in _RENAMED_FROM_RE.findall(p.text.partition("\n@@")[0])}
+    names = {p.name for p in kept.patches} | olds
+    return bool(names) and kept.whole and all(is_audit_document(cfg, name) for name in names)
+
+
+def _repos_with_code(cfg, kept: list[Kept]) -> set[str]:
+    """-> the repos in which the stored patches KEPT change lines of code."""
+    return {p.repo for k in kept for p in k.patches if p.lines() and not _LINK_RE.search(p.text) and not is_audit_document(cfg, p.name)}
 
 
 def _sha(repo: str, ref: str) -> str:
@@ -155,11 +181,15 @@ def _add_rows(size: Size, cfg, rows: list[tuple[list[str], int | None]]) -> None
 
 
 def size_of(a, cfg, tasks: list[dict], audit_dir: str) -> Size:
-    """-> the size of stage A with TASKS, whose audits read AUDIT_DIR."""
-    counted = counted_tasks(a, tasks)
-    docs = sum(_only_documents(a, cfg, t) for t in counted)
-    size = Size(len(counted) - docs, docs, ranges=_ranges(a, cfg, audit_dir))
-    known = {rng.rel for rng in size.ranges}
+    """-> the size of stage A with TASKS, whose audits read AUDIT_DIR. Code in the stored patches of a repo where the ranges show none contradicts the count."""
+    kept = [_kept(a, cfg, t) for t in counted_tasks(a, tasks)]
+    docs = sum(_only_documents(cfg, k) for k in kept)
+    size = Size(len(kept) - docs, docs, ranges=_ranges(a, cfg, audit_dir))
+    known, silent = {rng.rel for rng in size.ranges}, _repos_with_code(cfg, kept)
     for rng in size.ranges:
+        before = size.lines or 0, len(size.unknown)
         _add(size, cfg, rng, known)
+        if (size.lines or 0, len(size.unknown)) != before:
+            silent.discard(rng.rel)
+    size.unknown += [f"tasks changed code in {rel or 'the repo'}, its range shows none" for rel in sorted(silent)]
     return size

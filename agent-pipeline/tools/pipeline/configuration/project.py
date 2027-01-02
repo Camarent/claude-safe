@@ -295,6 +295,10 @@ def _check_audit_size(cfg) -> None:
     for key in (AUDIT_DOCUMENTS_KEY, INSTRUCTION_FILES_KEY):
         if not _list_of_strings(cfg[key]):
             raise ConfigError(f"pipeline.json: `{key}` must be a list of strings")
+    for entry in cfg[INSTRUCTION_FILES_KEY]:
+        parts = entry.removeprefix("./").rstrip("/").split("/")
+        if not all(parts) or {".", ".."} & {*parts}:
+            raise ConfigError(f"pipeline.json: `instruction_files` has {entry!r}: name a file or a folder below the root of the repo")
 
 
 def _check_web_check_skip(cfg):

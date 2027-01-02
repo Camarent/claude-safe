@@ -58,11 +58,12 @@ def sec_audit_needed(a, cfg, audit_dir) -> bool:
 
 
 def sec_needed_in(cfg, repo: str, rng: str, empty: bool = False) -> bool:
-    """-> sec_audit_needed for the range RNG of REPO. EMPTY is the answer for a range without a changed file."""
+    """-> sec_audit_needed for the range RNG of REPO. EMPTY is the answer for a range without a changed file. A range with an
+    open end keeps the audit: git would take HEAD for it."""
     pats = cfg.get("sec_audit_paths")
     if not isinstance(pats, list) or not pats:
         pats = SEC_AUDIT_PATHS
-    if "*" in pats:
+    if "*" in pats or not all(rng.split("...")):
         return True
     try:
         r = gitx.run(repo, "-c", "core.quotepath=off", "diff", "-M", "--name-only", rng)
