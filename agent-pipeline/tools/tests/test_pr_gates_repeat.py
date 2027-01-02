@@ -3,12 +3,14 @@
 import os
 import sys
 import tempfile
+import time
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from audit import final_check
-from pipeline import gate_keep, pr_checks
+from pipeline import gate_keep, gate_record, pr_checks
 from pipeline.configuration import ENV_QRUN_NO_RECORD, GATE_KIND_FULL
 from tests.support.gate_record import gate_run
 from tests.support.gitrepo import git
@@ -83,6 +85,17 @@ class PrGatesRepeatTest(unittest.TestCase):
                 self.assertIn("pr-ready gates: 3 ran green", note)
                 self.assertNotIn("skipped", note)
                 os.remove(os.path.join(self.repo, ".git", "gate-runs.jsonl"))
+
+    def test_an_error_in_the_look_up_runs_the_gates(self):
+        self.record_pass()
+        with mock.patch.object(gate_record, "passed_gates", side_effect=OSError("no disk")):
+            self.assertEqual(self.run_gates()[0], [CHECK, COMPLEXITY_GATE, EXTRA_CI])
+
+    def test_the_time_in_the_count_is_that_of_the_last_pass(self):
+        now = time.time()
+        gate_run(self.repo, CHECK, now=now - 600)
+        gate_run(self.repo, COMPLEXITY_GATE, now=now - 60)
+        self.assertIn(f"2 kept from {gate_record.passed_at({'ts': now - 60})}", self.run_gates()[1])
 
     def test_an_uncommitted_change_runs_the_gates_even_when_the_passes_are_on_the_same_files(self):
         with open(os.path.join(self.repo, ".github", "workflows", "ci.yml"), "a", encoding="utf-8") as fh:

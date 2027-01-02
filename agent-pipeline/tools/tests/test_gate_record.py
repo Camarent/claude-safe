@@ -163,6 +163,7 @@ class TestRecord(unittest.TestCase):
         with open(log, "a", encoding="utf-8") as f:
             f.write('{"cmd": ["t"], "tre')
         self.assertIsNone(G.find_passed(self.repo, ["t"]), "the cut-off line may have been a red of any command")
+        self.assertIsNone(G.find_passed(self.repo, ["t"], base=G.records(self.repo)[0]["base"]))
         G.record(self.repo, ["t"], 1)
         self.assertEqual([r["rc"] for r in G.records(self.repo)], [0, 1])
         self.assertIsNone(G.find_passed(self.repo, ["t"]))

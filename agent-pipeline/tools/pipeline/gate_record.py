@@ -73,19 +73,20 @@ def tree_hash(cwd) -> str | None:
 
 
 def _submodules_clean(top) -> bool:
-    """True when no submodule that the index of TOP names, at any depth and in any folder, has a changed or untracked file or another commit inside. Git is
-    asked, not the folder walk of nested_repos, which passes over some folders. False too when git cannot say."""
+    """True when each submodule that the index of TOP names, at any depth and in any folder, is at the commit of the index and has no changed or untracked
+    file. Git is asked, not the folder walk of nested_repos, which passes over some folders. False too when git cannot say."""
     listed = _git(top, "ls-files", "-s", "-z")
     if listed is None:
         return False
     for entry in listed.split("\0"):
         if not entry.startswith(GITLINK_MODE):
             continue
-        sub = os.path.join(top, entry.split("\t", 1)[1])
+        named, path = entry.split("\t", 1)
+        sub = os.path.join(top, path)
         if not os.path.lexists(os.path.join(sub, ".git")):  # not checked out
             continue
         own = _git(sub, "rev-parse", "--show-toplevel")
-        if not own or os.path.realpath(own) != os.path.realpath(sub):
+        if not own or os.path.realpath(own) != os.path.realpath(sub) or _head(sub) != named.split()[1]:
             return False
         if _git(sub, "status", "--porcelain", "--ignore-submodules=none") != "" or not _submodules_clean(sub):
             return False

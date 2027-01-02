@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -167,6 +168,10 @@ class GateStepTest(Case):
         self.assertEqual(self.kept(), [])
         self.assertEqual(self.kept({"gates": [check("unit", inner)]}), [inner])
 
+    def test_each_gate_run_has_an_id_of_its_own(self):
+        first, second = gate_keep.step_env(GATE_KIND_TASK), gate_keep.step_env(GATE_KIND_TASK)
+        self.assertNotEqual(first[ENV_GATE_RUN], second[ENV_GATE_RUN])
+
     def test_the_kinds_of_the_gate_steps_count_and_no_other(self):
         for kind, found in ((GATE_KIND_TASK, 1), (GATE_KIND_MERGE, 1), (GATE_KIND_FULL, 1), (GATE_KIND_MUTATION, 0), (None, 0)):
             with self.subTest(kind):
@@ -273,7 +278,12 @@ class SubmoduleTest(Case):
         allow = mock.patch.dict(os.environ, {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "protocol.file.allow", "GIT_CONFIG_VALUE_0": "always"})
         allow.start()
         self.addCleanup(allow.stop)
+        low = make_repo(str(self.tmp / "low"), {"w.txt": "1"})
         deep = make_repo(str(self.tmp / "deep"), {"d.txt": "1"})
+        git(deep, "submodule", "add", "-q", low, "low")
+        git(deep, "config", "-f", ".gitmodules", "submodule.low.ignore", "all")  # a plain `git status` shows nothing of it
+        git(deep, "add", ".gitmodules")
+        git(deep, "commit", "-qm", "low")
         lib = make_repo(str(self.tmp / "lib"), {"l.txt": "1"})
         git(lib, "submodule", "add", "-q", deep, "deep")
         git(lib, "commit", "-qm", "deep")
@@ -284,7 +294,7 @@ class SubmoduleTest(Case):
     def test_a_pass_counts_only_from_and_in_a_clean_submodule(self):
         self.green()
         self.assertEqual(self.kept(), [UNIT])
-        for name in (f"{self.PLACE}/l.txt", f"{self.PLACE}/deep/d.txt", f"{self.PLACE}/new.txt"):
+        for name in (f"{self.PLACE}/l.txt", f"{self.PLACE}/deep/d.txt", f"{self.PLACE}/deep/low/w.txt", f"{self.PLACE}/new.txt"):
             with self.subTest(name):
                 self.log.unlink(missing_ok=True)
                 file = Path(self.repo, name)
@@ -300,21 +310,34 @@ class SubmoduleTest(Case):
                 self.green()
                 self.write(name, "2")
                 self.assertEqual(self.kept(), [])
-                git(Path(self.repo, self.PLACE), "submodule", "foreach", "-q", "git checkout -q .")
+                git(Path(self.repo, self.PLACE), "submodule", "foreach", "-q", "--recursive", "git checkout -q .")
                 git(Path(self.repo, self.PLACE), "checkout", "-q", ".")
                 git(Path(self.repo, self.PLACE), "clean", "-qf")
                 self.assertEqual(self.kept(), [UNIT])
 
     def test_another_commit_of_it_is_no_clean_checkout(self):
-        self.green()
-        git(Path(self.repo, self.PLACE), "checkout", "-q", "HEAD~1")
-        self.assertEqual(self.kept(), [])
-        self.green()
         git(self.repo, "config", "-f", ".gitmodules", f"submodule.{self.PLACE}.ignore", "all")
         git(self.repo, "add", ".gitmodules")
         git(self.repo, "commit", "-qm", "git status shows nothing of it")
         self.green()
+        self.assertEqual(self.kept(), [UNIT])
+        lib = Path(self.repo, self.PLACE)
+        git(lib, "commit", "-q", "--allow-empty", "-m", "another commit")
+        self.assertIsNone(gate_record.tree_hash(self.repo), "a Test line takes no pass either")
         self.assertEqual(self.kept(), [])
+        new = subprocess.run(["git", "-C", str(lib), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+        git(self.repo, "update-index", "--cacheinfo", f"160000,{new},{self.PLACE}")
+        self.green()
+        self.assertEqual(self.kept(), [], "the index names the new commit, but it is not committed")
+        git(self.repo, "commit", "-qm", "the new commit")
+        self.assertEqual(self.kept(), [UNIT])
+
+    def test_a_submodule_whose_git_folder_is_empty_gives_no_name(self):
+        """Git then answers for the checkout around it."""
+        dot = Path(self.repo, self.PLACE, ".git")
+        dot.unlink()
+        dot.mkdir()
+        self.assertIsNone(gate_record.tree_hash(self.repo))
 
     def test_a_submodule_that_is_not_checked_out_hinders_nothing(self):
         git(self.repo, "submodule", "deinit", "-q", "-f", self.PLACE)

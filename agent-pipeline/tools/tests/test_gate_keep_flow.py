@@ -143,6 +143,17 @@ class SequenceTest(Case):
             ],
         )
 
+    def test_a_task_with_the_files_of_another_one_and_a_second_comparison_need_no_run(self):
+        self.job(T1, "a")
+        self.task_gate(T1)
+        self.assertEqual(self.ran(), {"unit": 1, "merge": 1})
+        root = Path(worktree.create(self.t, STAGE, T2)["root"])
+        (root / "a").write_text(f"{T1}\n")
+        worktree_merge.commit(self.t, STAGE, T2, "feat(x): the same work")
+        (self.work / taskgates.BASE_TIERS_STAMP).unlink()
+        self.assertIn("gate unit: skipped, identical passed tree", self.task_gate(T2))
+        self.assertEqual(self.ran(), {})
+
     def test_a_second_feature_from_the_merged_tree_needs_no_preflight_run(self):
         self.preflight()
         self.ran()
