@@ -15,7 +15,7 @@ All notable changes to this project are listed here. The format follows
 
 - providers: Mistral Vibe sessions work with the browser sign-in of Vibe. A session gets only the ID token, which lives 15 minutes, in a read-only file of its own; the refresh token stays outside the sandbox. The pipeline renews the token on the host with Vibe's own code, before and during a session. A sign-in that ended, or one in the keyring, is a clean failure that names the command to sign in, and the role reruns on claude. An API key in `~/.vibe/.env` still works when Vibe is not signed in by browser. Without a sandbox no session starts beside a sign-in. `PIPELINE_VIBE_HOME` names an optional second sign-in only for the pipeline
 - providers: a used-up plan of Vibe is the failure kind `usage_limit`: no retries, the session reruns on claude, and the next ones skip Vibe until the reset (60 minutes when the error names none). `cs-numbers` counts the skipped sessions
-- gates: Test lines and gate commands no longer see the sign-in folder of Vibe (`~/.vibe`) where `bwrap` works, and credentials of a known form are taken out of their output. Inside them no second sandbox and no `sudo` works
+- gates: Test lines and gate commands no longer see the sign-in folder of Vibe (`~/.vibe`) where `bwrap` works, and credentials of a known form are taken out of their output. No second sandbox and no `sudo` works inside, so a project with browser tests (`ui.own_browser_tests`, `ui.serve`, `ui.flows`) runs them as before, with one line in the report
 - gates: a job a Vibe session worked in gets a secret scan of each commit; without `gitleaks` its task is BLOCKED
 
 ### Changed

@@ -315,7 +315,7 @@ def main(argv=None):
     ap.add_argument("--dir", default=".")
     a = ap.parse_args(argv)
     v, note = run(a.stage, a.task, os.path.abspath(a.dir))
-    print("\n".join(filter(None, (f"VERDICT: {v}\n{note}", gate_hide.note()))))
+    print("\n".join(filter(None, (f"VERDICT: {v}\n{note}", gate_hide.note(a.dir)))))
     return 0
 
 

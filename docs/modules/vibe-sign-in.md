@@ -29,8 +29,9 @@ With it set, a folder without a valid sign-in is a clean failure; the pipeline d
 
 ### Test lines and gate commands
 They run code a session wrote, on the host. [gate_hide.py](../../agent-pipeline/tools/pipeline/gate_hide.py) starts them with the folders of `GATE_HIDDEN_DIRS` (`~/.vibe`) and the one of `PIPELINE_VIBE_HOME` empty, whenever such a folder holds something. The other files, the network and the environment stay. Known forms of credentials are taken out of their output, so none goes into a later brief; URLs stay.
-- Inside, no program gets more rights (`sudo`) and no second sandbox starts: a Chrome that needs its own sandbox fails, and the sandbox tests of this repo skip. `cs-qrun` ends with 3 on a pytest run with skips.
-- A host where `bwrap` does not work hides nothing; the gate output says so in one line.
+- Inside, no program gets more rights (`sudo`) and no second sandbox starts: the AppArmor profile Ubuntu gives `bwrap` refuses a new user namespace to everything started in it, whatever options `bwrap` gets. Chrome then stops with exit code 134.
+- So nothing is hidden for a project with browser tests (`ui.own_browser_tests`, `ui.serve` or `ui.flows` in the `pipeline.json` of the project, not of the job worktree) and for the repo of the pipeline, whose tests start sandboxes. A project that starts a browser in its checks has to have one of these facts, else the browser fails.
+- In those projects, and on a host where `bwrap` does not work, a test a session wrote can read the refresh token in every sign-in folder. The reports of the test run, the task gates, the merge and the final check say so in one line. What limits the harm is a sign-in only for the pipeline (above): its sessions then depend on that one alone, and you can end it without touching yours. It hides nothing: a sign-in of your own in `~/.vibe` stays readable as long as it is there, so sign in there only where you accept that.
 - A job a sandboxed session worked in needs a secret scan: each commit of it is scanned, and without `gitleaks`, or when the scan fails, the task is BLOCKED, also one without a Test line.
 
 ## Invariants and gotchas

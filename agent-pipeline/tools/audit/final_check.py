@@ -350,7 +350,7 @@ def _run_final_gates(a, cfg, repo, cmds, gates) -> tuple[list[tuple], list[str]]
             os.path.join(a.dir, WORK_DIR, a.stage, METRICS_LOG), GATE_KIND_FULL, results, gates, marks=marks_of(flaky), limits=cfg[GATE_TIME_WARN_KEY]
         ):
             print(w, file=sys.stderr)  # a slow gate is a warning line; the report and the exit code stay as they are
-    return results, flaky_lines(flaky, gates)
+    return results, [*flaky_lines(flaky, gates), *filter(None, (gate_hide.note(repo),))]
 
 
 def _lines(a, cfg, repo) -> tuple[list[tuple], list[str]]:
@@ -380,6 +380,7 @@ def _verify(a) -> str:
     if verdict or a.lines_only:  # CI ran the gates, not the Test lines
         results, notes = _lines(a, cfg, repo)
         head = report(results) if results else f"VERDICT: {DONE}"
+        notes = [*notes, *filter(None, (gate_hide.note(repo) if results else "",))]
         return "\n".join([head, *([ci_text] if ci_text else []), *notes])
     cmds = commands(cfg, merge=True, final=True)
     if not cmds and ci_text:  # there is no code to fix: the lead must see why CI gave no answer

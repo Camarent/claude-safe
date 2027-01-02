@@ -2,10 +2,11 @@
 
 These commands run code that a session wrote, outside of its sandbox and with the home folder of the user. Each folder of GATE_HIDDEN_DIRS (and the Vibe home
 that ENV_SIGN_IN_HOME names) is an empty one for them; the files, the network and the environment stay as they are. Two things differ inside: no program gets
-more rights (sudo), and no second sandbox starts.
+more rights (sudo), and no second sandbox starts. So a project that needs one (_own_sandbox: a browser has its own, and so have the tests of the pipeline) runs
+its commands with nothing hidden.
 LIMIT: it hides files. A program that asks a service outside, such as the service manager of the user, to read one still gets it.
 What a command prints loses the known forms of secrets, because the note of a red one goes into the brief of the next session.
-A host that starts no sandbox hides nothing: note() says so."""
+note() is the line that says when nothing is hidden."""
 
 import functools
 import os
@@ -13,7 +14,16 @@ import shutil
 import subprocess
 
 from .backlog_message import CREDENTIAL_PATTERNS, REMOVED
-from .configuration.gate_runs import GATE_HIDDEN_DIRS, GATE_HIDE_TIMEOUT_S, GATE_NOT_HIDDEN_NOTE
+from .configuration import ConfigError, own_browser_tests, project, ux_flows, workspace_of
+from .configuration.gate_runs import (
+    GATE_HIDDEN_DIRS,
+    GATE_HIDE_TIMEOUT_S,
+    GATE_NO_SANDBOX,
+    GATE_NOT_HIDDEN_NOTE,
+    GATE_OWN_SANDBOX_BROWSER,
+    GATE_OWN_SANDBOX_PIPELINE,
+)
+from .configuration.pipeline_repo import pipeline_repo_settings
 from .configuration.sandbox import SANDBOX_CMD
 from .vibe_sign_in import own_store, redacted
 
@@ -52,16 +62,37 @@ def _starts(argv, cwd, env) -> bool:
     return shutil.which(program, path=(os.environ if env is None else env).get("PATH")) is not None
 
 
+def _own_sandbox(folder) -> str:
+    """-> why the commands of the project FOLDER belongs to start a sandbox of their own, "" when nothing says so. A job worktree counts as its project:
+    the session of the job can write the settings file of the worktree, not the one of the project."""
+    workspace = workspace_of(folder)
+    if not workspace:
+        return ""
+    if pipeline_repo_settings(workspace):
+        return GATE_OWN_SANDBOX_PIPELINE
+    try:
+        cfg = project(workspace)
+    except ConfigError:  # the step itself stops on it
+        return ""
+    return GATE_OWN_SANDBOX_BROWSER if own_browser_tests(cfg) or cfg.get("serve_commands") or ux_flows(cfg) else ""
+
+
+def _why_not(hidden, folder) -> str:
+    """-> why the commands in FOLDER run with the folders HIDDEN in sight, "" when they are hidden."""
+    return _own_sandbox(folder) or ("" if _works(hidden) else GATE_NO_SANDBOX)
+
+
 def words(argv, cwd=None, env=None) -> list[str]:
-    """-> ARGV with the words in front of it that hide the sign-in folders; ARGV itself when there is nothing to hide or this host cannot."""
+    """-> ARGV with the words in front of it that hide the sign-in folders; ARGV itself when there is nothing to hide or it must not (_why_not)."""
     hidden = folders()
-    return [*_argv(hidden), *argv] if argv and hidden and _starts(argv, cwd, env) and _works(hidden) else list(argv)
+    return [*_argv(hidden), *argv] if argv and hidden and _starts(argv, cwd, env) and not _why_not(hidden, cwd or os.curdir) else list(argv)
 
 
-def note() -> str:
-    """-> the line for the output of a gate step on a host that cannot hide the folders, else ""."""
+def note(folder) -> str:
+    """-> the line for the output of a gate step of the project in FOLDER when its commands can see the sign-in folders, else ""."""
     hidden = folders()
-    return GATE_NOT_HIDDEN_NOTE.format(folders=", ".join(hidden)) if hidden and not _works(hidden) else ""
+    why = _why_not(hidden, folder) if hidden else ""
+    return GATE_NOT_HIDDEN_NOTE.format(why=why, folders=", ".join(hidden)) if why else ""
 
 
 def masked(text) -> str:
