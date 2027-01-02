@@ -488,6 +488,20 @@ class PlanTest(Case):
             with self.subTest(name):
                 self.assertEqual(self.finish(runs, results), [])
 
+    def test_a_pass_of_another_run_or_of_other_files_finishes_no_run(self):
+        for name, change in (("another run", {"run": "another"}), ("other files", {"tree": "0" * 40, "rc": 0})):
+            with self.subTest(name):
+                self.log.unlink(missing_ok=True)
+                gate = gate_keep.begin(self.cfg, gate_keep.without_contained(self.cfg, self.cfg["gates"]), self.repo, GATE_KIND_TASK, os.environ)
+                own = {"run": gate.env[ENV_GATE_RUN]}
+                gate_run(self.repo, UNIT, **own)
+                gate_run(self.repo, FULL, **{**own, **change})
+                if name == "other files":  # the files were others for the whole of that command, so it did not see a change
+                    rows = [json.loads(line) for line in self.log.read_text().splitlines()]
+                    self.log.write_text("".join(json.dumps({**r, "moved": False}) + "\n" for r in rows))
+                gate.finish([(UNIT, 0), (FULL, 0)])
+                self.assertEqual(self.kept(), [])
+
     def test_a_run_whose_files_changed_is_not_finished(self):
         before = gate_record.tree_hash(self.repo)
         for when in ("before the last command", "after it"):
