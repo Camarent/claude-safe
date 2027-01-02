@@ -11,7 +11,7 @@ import os
 import sys
 from typing import Any
 
-from . import agent_sandbox, claude, gitx, provider_pause, provider_vibe, providers, sandbox_host, vibe_prompt
+from . import agent_sandbox, claude, gate_hide, gitx, provider_pause, provider_vibe, providers, sandbox_host, vibe_prompt
 from . import session as session_mod
 from .configuration import (
     CLAUDE_PROVIDER,
@@ -103,7 +103,8 @@ def _uncommitted(cwd) -> list[str]:
 
 def _left_by(cwd, head, before, report) -> str:
     """-> what a failed run of any role left, one line each: the commits since HEAD, the files of the checkout CWD that are uncommitted,
-    those apart that were so BEFORE it, and its REPORT, which the next session finds under earlier_report_path. "" when it left nothing."""
+    those apart that were so BEFORE it, and its REPORT, which the next session finds under earlier_report_path. "" when it left nothing.
+    Secrets are masked: the run wrote the commit subjects and the file names."""
     lines = []
     if head:
         files = _uncommitted(cwd)
@@ -112,7 +113,7 @@ def _left_by(cwd, head, before, report) -> str:
             lines += [f"- {what}: {', '.join(names[:VIBE_LEFT_FILES_MAX])}"] if names else []
     if report and os.path.isfile(report):
         lines.append(f"- its report: {earlier_report_path(report)}")
-    return "\n".join(lines)
+    return gate_hide.masked("\n".join(lines))
 
 
 def _fallback_args(args, res, left) -> list[str]:
@@ -134,6 +135,7 @@ def _failed_fields(res, row) -> dict[str, Any]:
         "failed_provider": row["provider"],
         "failed_model": row["model"],
         "vibe_failed_cost": res.get("cost_usd", 0) or 0,  # the failed vibe attempt's cost: the claude row that reran it carries it
+        "vibe_failed_turns": res.get("turns", 0) or 0,  # its turns: with none it is no try of a dev (steps_red.rungs_ran)
         "vibe_failure_kind": res.get(
             "failure_kind", ""
         ),  # why it failed (provider_vibe.failure_kind), its error text and wall seconds: the claude row carries them too

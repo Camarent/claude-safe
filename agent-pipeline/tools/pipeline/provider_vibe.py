@@ -185,10 +185,14 @@ def _run_once(cmd, route, prompt, cwd, timeout, env, grants, started=unboxed):
 
 def _usage_limit(res) -> str:
     """-> the error of a run that ended because the usage of the plan is used up (VIBE_USAGE_LIMIT_RE), "" for any other. Vibe ends such a run with
-    a non-zero exit code and the text on stderr."""
+    a non-zero exit code and the text on stderr. Secrets are masked before the text is cut."""
     ended = res["rc"] not in (None, 0, TIME_LIMIT_EXIT) or (res["rc"] == 0 and not (res["export"] or {}).get("result"))
-    found = re.search(VIBE_USAGE_LIMIT_RE, res["err"], re.IGNORECASE) if ended else None
-    return f"{VIBE_USAGE_LIMIT_MARK} {res['err'][max(found.start() - ERROR_MAX // 2, 0) :][:ERROR_MAX].strip()}" if found else ""
+    if not ended or not re.search(VIBE_USAGE_LIMIT_RE, res["err"], re.IGNORECASE):
+        return ""
+    text = masked(res["err"])
+    found = re.search(VIBE_USAGE_LIMIT_RE, text, re.IGNORECASE)
+    start = max(found.start() - ERROR_MAX // 2, 0) if found else 0
+    return f"{VIBE_USAGE_LIMIT_MARK} {text[start:][:ERROR_MAX].strip()}"
 
 
 def _is_transient(res):
@@ -270,7 +274,7 @@ def _failed_run(route, res, retries, shape):
     seconds, rc, export = res["seconds"], res["rc"], res["export"]
     err = masked(res["err"])[:ERROR_MAX]  # it goes into the log, and into the prompt of the session that follows
     if limit := _usage_limit(res):
-        return _result(route, {}, seconds, masked(limit), True, "", shape)
+        return _result(route, {}, seconds, limit, True, "", shape)
     if _is_transient(res):
         return _result(route, {}, seconds, f"vibe transient failure after {retries} retries: {err}", True, "", shape)
     if rc is None or rc not in (0, TIME_LIMIT_EXIT):
@@ -365,7 +369,7 @@ def _report_failure(route, res, export, report_path, shape):
     report = _report_text(report_path)
     if has_bold_verdict_line(report):
         return None
-    return _result(route, export, res["seconds"], f"vibe report has no VERDICT line: {report[:ERROR_MAX] or 'no report file'}", True, "", shape)
+    return _result(route, export, res["seconds"], f"vibe report has no VERDICT line: {masked(report)[:ERROR_MAX] or 'no report file'}", True, "", shape)
 
 
 def _outcome(route, res, retries, cwd, opts, report_path=None):

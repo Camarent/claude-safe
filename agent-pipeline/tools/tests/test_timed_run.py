@@ -64,6 +64,9 @@ class TimedRunTest(_ChildTest):
         self.assertEqual((done.returncode, done.stdout), (3, "out\n"))
         self.assertTrue(ended(self.child()))
 
+    def test_the_command_reads_from_an_empty_file_and_not_from_the_pipe_of_the_start_line(self):
+        self.assertEqual(timed_run.run("readlink /proc/self/fd/0; cat", str(self.cwd), timeout_s=HANG_S).stdout, "/dev/null\n")
+
     def test_the_limit_ends_the_whole_group(self):
         limit = 0.25
         while not self.pid_file.exists():  # on a slow host the limit can come before the process is there

@@ -42,11 +42,11 @@ def _reds(events) -> list[tuple[dict, str]]:
 
 def rungs_ran(stage_dir: str, task_id: str, events: list[dict]) -> list[Rung]:
     """-> the dev sessions of TASK_ID that ran since the lead or the fixer last reset it, oldest first. EVENTS: the whole log of the stage. A session with no
-    model turn is none; [] when the metrics of the stage name none."""
+    model turn is none, whichever provider it ran on; [] when the metrics of the stage name none."""
     ids = {e["id"] for e in since_lead_reset(events, task_id) if e["ev"] == EV_DISPATCH and e.get("role") == DEV}
     log = os.path.join(stage_dir, METRICS_LOG)
     rows = [r for r in read_jsonl(log, quiet=True) if r.get("ev") == "session" and r.get("agent") == DEV and r.get("id") in ids] if os.path.isfile(log) else []
-    return [Rung(r["id"], str(r.get("model")), bool(r.get(SESS_LOST))) for r in rows if r.get(SESS_LOST) or r.get("turns")]
+    return [Rung(r["id"], str(r.get("model")), bool(r.get(SESS_LOST))) for r in rows if r.get("turns")]
 
 
 def _stage_dir(a) -> str:

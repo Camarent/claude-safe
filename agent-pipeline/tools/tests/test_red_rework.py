@@ -31,6 +31,7 @@ from pipeline.configuration.red_brief import (
     RED_UNKNOWN,
 )
 from pipeline.plan_testrun import CheckoutError
+from pipeline.secret_mask import REMOVED
 from tests.support.vibe_home import without_sign_in
 
 TASK = {"id": "task-1"}
@@ -179,6 +180,12 @@ class OriginTest(unittest.TestCase):
         self.assertEqual(lines, [RED_UNKNOWN + RED_NO_CHECKOUT])
         self.assertFalse(env_failure("\n".join([TEST_RED, *lines])))
         self.assertIn("command not found", self.record.error)
+
+    def test_a_secret_that_a_setup_command_printed_is_not_in_the_record(self):
+        planted = "sk-" + "a1" * 12  # has the shape of a key and opens nothing
+        self.checkout_error = f"setup `x` failed: {planted}"
+        self.origin(TEST_RED)
+        self.assertEqual(self.record.error, f"setup `x` failed: {REMOVED}")
 
     def test_a_job_with_several_repos_is_not_compared(self):
         self.parts = (("", "/repo", "/wt"), ("sub", "/repo/sub", "/wt/sub"))
@@ -334,10 +341,15 @@ class LadderTest(unittest.TestCase):
         (self.stage / "metrics.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def test_red_after_sonnet_stops_and_names_who_ran(self):
-        self.metrics(("a1", "haiku", 5, False), ("a3", "haiku", 5, False), ("a5", "mistral", 0, True), ("a5", "sonnet", 9, False))
+        self.metrics(("a1", "haiku", 5, False), ("a3", "haiku", 5, False), ("a5", "mistral", 4, True), ("a5", "sonnet", 9, False))
         step = self.nxt(self.ladder())
         self.assertEqual(step["action"], "ask_main")
         self.assertIn("Test lines still red after the whole dev ladder (haiku, haiku, mistral (failed), sonnet);", step["message"])
+
+    def test_a_failed_run_of_a_second_provider_without_a_turn_is_no_rung(self):
+        """A sign-in that failed, or a plan that is used up."""
+        self.metrics(("a5", "mistral", 0, True), ("a5", "sonnet", 9, False))
+        self.assertEqual(steps_red.rungs_ran(str(self.stage), "task-1", dev("a5", "sonnet")), [("a5", "sonnet", False)])
 
     def test_the_block_holds_what_failed_where_it_began_and_what_each_run_reported(self):
         self.metrics(("a1", "haiku", 5, False), ("a5", "sonnet", 9, False))

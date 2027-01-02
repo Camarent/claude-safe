@@ -100,7 +100,7 @@ class FallbackRunsTest(unittest.TestCase):
 
     def test_the_done_report_of_a_capped_vibe_run_does_not_end_the_claude_session(self):
         out = self._run()
-        self.assertEqual((out["vibe_failure_kind"], out["turns"], out["cost_usd"]), (VIBE_FAILURE_TURN_CAP, 7, 0.5))
+        self.assertEqual((out["vibe_failure_kind"], out["vibe_failed_turns"], out["turns"], out["cost_usd"]), (VIBE_FAILURE_TURN_CAP, CAP, 7, 0.5))
         self.assertIn("by claude", self.report.read_text(encoding="utf-8"))
         self.assertIn("by vibe", Path(f"{self.report}.earlier-1").read_text(encoding="utf-8"))
         self.assertFalse(json.loads(self.log.read_text(encoding="utf-8"))["had_report"])
@@ -129,6 +129,43 @@ class FallbackRunsTest(unittest.TestCase):
         self.assertIn(REMOVED, prompt)
         for text in (PLANTED, "abcdef"):
             self.assertNotIn(text, prompt)
+
+    def test_no_secret_in_a_commit_subject_or_a_file_name_gets_into_the_prompt(self):
+        vibe = Path(self.vibe["vibe_cmd"][-1])
+        other = PLANTED.replace("a1", "b2")
+        text = vibe.read_text(encoding="utf-8").replace('"vibe work"', f'"vibe work {PLANTED}"').replace("loose.txt", f"{other}.txt")
+        vibe.write_text(text, encoding="utf-8")
+        self._run()
+        prompt = json.loads(self.log.read_text(encoding="utf-8"))["prompt"]
+        self.assertIn(f"vibe work {REMOVED}", prompt)
+        self.assertIn(f"- uncommitted: {REMOVED}.txt", prompt)
+        for secret in (PLANTED, other):
+            self.assertNotIn(secret, prompt)
+
+    def test_the_handover_masks_an_error_that_came_unmasked(self):
+        failed = {"clean_failure": True, "error": f"bad {PLANTED}", "provider": "vibe", "model": MISTRAL_LARGE}
+        args = routed_session._fallback_args(["claude", "THE TASK"], failed, "- commit x")
+        self.assertIn(f"bad {REMOVED}", args[-1])
+        self.assertNotIn(PLANTED, args[-1])
+
+    def test_a_secret_that_the_cut_of_a_report_splits_is_masked_too(self):
+        before = "x " * ((provider_vibe.ERROR_MAX - 10) // 2)
+        self.report.write_text(before + PLANTED, encoding="utf-8")
+        res = {"rc": 0, "seconds": 1, "err": "", "export": {}}
+        out = provider_vibe._report_failure(ROUTE, res, {}, str(self.report), claude.usage)
+        self.assertNotIn("sk-a1", str(out))
+
+    def test_a_secret_that_a_cut_of_a_usage_limit_splits_is_masked_too(self):
+        half = provider_vibe.ERROR_MAX // 2
+        # the cut at the end, then the cut at the start
+        for err in (
+            f"usage limit {'x ' * ((provider_vibe.ERROR_MAX - 22) // 2)}{PLANTED}",
+            f"{PLANTED} {'x ' * ((half - 14) // 2)}usage limit",
+        ):
+            out = provider_vibe._failed_run(ROUTE, {"rc": 1, "seconds": 1, "err": err, "export": None}, 0, claude.usage)
+            self.assertEqual(out["failure_kind"], provider_vibe.USAGE_LIMIT)
+            for part in ("sk-a1", "a1a1"):
+                self.assertNotIn(part, out["error"])
 
     def test_a_secret_that_the_cut_of_the_error_splits_is_masked_too(self):
         vibe = Path(self.vibe["vibe_cmd"][-1])

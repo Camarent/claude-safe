@@ -155,7 +155,7 @@ def origin_of(job_of: tuple[str, str, str], report: str, slots: gate_slots.Slots
     try:
         found, proof = _compared(reds, changed, lambda cmds: _outputs(_Job(d, stage, repo, slots), tools, until, base, cmds))
     except (CheckoutError, RuntimeError, OSError, subprocess.SubprocessError) as e:  # a help for the next dev: without it the red stays what it is
-        return red_record.Origin((RED_UNKNOWN + RED_NO_CHECKOUT,), changed=known, error=str(e))
+        return red_record.Origin((RED_UNKNOWN + RED_NO_CHECKOUT,), changed=known, error=gate_hide.masked(str(e)))
     lines = [answer + "; ".join(text[:RED_LINE_CHARS] for text in texts[:RED_NAMES_MAX]) for answer, texts in found.items() if texts]
     return red_record.Origin(tuple(lines), tuple(proof[:RED_RECORD_LINES_MAX]), known)
 
