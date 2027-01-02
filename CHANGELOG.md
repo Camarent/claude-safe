@@ -20,8 +20,13 @@ All notable changes to this project are listed here. The format follows
 - gates: when an earlier gate run finished green with the checks of a step, in the same order, on exactly the same files in the last 24 hours, the step runs none of them again: now also at the preflight, the comparison on the stage base and the final test, as at a task, a merge and `pr-ready` before. The final test takes only a pass from a run with its own CI-like PATH, so not one of a merge. The report names each such check and when it passed. In a checkout with uncommitted changes every check runs. `cs-numbers` counts the checks that did not run and the minutes saved (`docs/modules/gates.md`)
 - settings: an entry of `checks` may list in `contains` the checks whose whole work it does too; they do not run beside it
 
+### Fixed
+
+- audits: no audit, examiner or fix round starts after the merge. The driver judged the size of a stage again on every step, by its task files; the cleanup after the merge deletes them, so the fix tasks counted too, a batch of 4 tasks became one of 6 and got a full security audit after its pull request was merged
+
 ### Changed
 
+- audits: a stage is small, with one audit for architecture and security, by the changed lines of its first audit round (`small_audit_max_lines`, 600), no longer by its number of tasks. That is decided once: a later round never gets more audits. `small_batch_audit_max_tasks` is gone; in `pipeline.json` it is an error that names the new setting
 - gates: a wrong green is gone: `cs-qrun` ends with exit 3 for a run with skipped tests or with no test, but recorded it with exit 0. A gate that was red for its own step so counted as passed for a later gate on the same files. The record now holds the exit code the step saw
 - gates: four more wrong greens are gone. Checks are skipped all or nothing: one that ran after a skipped one could read the output of other files. Only a gate run of the driver that finished green as a whole stands for a gate, not a session's own `cs-qrun` and not single passes. A cut-off line in the record no longer hides a later red, and a red at `pr-ready` counts too. A change in a submodule counts wherever it lies. The price: a merge runs the task checks again beside its own, unless a merge check lists them in `contains`
 - dev ladder: a stop after red Test lines or task gates names the models that took a turn, and its block holds the failing tests, the decisive lines, where the red began and the report of each dev run, so the fixer or the lead starts from there. In one batch a task stopped "after Sonnet" though the Sonnet session had been killed, and the fixer changed one line

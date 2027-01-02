@@ -1,4 +1,4 @@
-"""Small-batch audit: a stage with few counted tasks gets one combined arch audit (sec checklist in its prompt); fix-plan tasks do not count."""
+"""The audits of a small stage: one combined arch audit, with the sec checklist in its prompt (audit_shape decides what is small)."""
 
 import argparse
 import os
@@ -9,11 +9,14 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_batch, audit_intake, audit_phases, nits_store
+from pipeline.audit_shape import Shape
 from pipeline.configuration import CLEAN, ESCALATE, FIXES, MODEL_SONNET, WORK_DIR
 from pipeline.configuration.status_marks import NITS_MISSING_KEY
 
 FLAGS = {"effort": None, "why": "", "ui": False}
 CFG = {"branch_release": "master", "branch_work": "dev", "docs_dir": "docs", "audit_file": "AUDIT.md", "repo": None}
+
+SMALL, BIG = Shape(True, False), Shape(False, True)
 
 
 def rep(task, v):
@@ -42,47 +45,30 @@ class SmallBatchTest(unittest.TestCase):
             tasks.append({"id": tid, "wave": 1, "owner_sonnet": False, "review_sonnet": False})
         return tasks
 
-    def audit_steps(self, tasks, cfg=CFG, evs=()):
-        """Ids and steps of the audits audit_rounds yields with sec on the path (sec_audit_needed mocked True) and the script phases stubbed."""
+    def audit_steps(self, shape, evs=()):
+        """Steps of the audits audit_rounds yields for the SHAPE of the first round, with the script phases stubbed."""
         with (
             mock.patch.object(audit_phases, "audit_dir_of", return_value=self.d),
-            mock.patch.object(audit_phases, "sec_audit_needed", return_value=True),
+            mock.patch.object(audit_phases, "shape_of", return_value=shape),
             mock.patch.object(audit_phases, "_audit_tool_phases", return_value=iter(())),
             mock.patch.object(audit_phases, "pr_alerts_phase", return_value=iter(())),
             mock.patch.object(audit_phases, "_fix_phases", return_value=iter(())),
         ):
-            rounds = list(audit_phases.audit_rounds(self.a, cfg, FLAGS, tasks, list(evs)))
+            rounds = list(audit_phases.audit_rounds(self.a, CFG, FLAGS, self.make_tasks(4), list(evs)))
         return [s for batch in rounds for s in batch if s["id"].startswith("audit-")]
 
-    def test_threshold_is_a_project_setting_with_default_4(self):
-        self.assertEqual(audit_batch.batch_max({}), 4)
-        self.assertEqual(audit_batch.batch_max({"small_batch_audit_max_tasks": 2}), 2)
-        tasks = self.make_tasks(3)
-        self.assertFalse(audit_batch.combined_audit(self.a, {"small_batch_audit_max_tasks": 2}, tasks))
-        self.assertTrue(audit_batch.combined_audit(self.a, {}, tasks))
-
-    def test_threshold_zero_turns_the_combined_audit_off(self):
-        tasks = self.make_tasks(1)
-        self.assertFalse(audit_batch.combined_audit(self.a, {"small_batch_audit_max_tasks": 0}, tasks))
-        self.assertEqual([s["id"] for s in self.audit_steps(tasks, {**CFG, "small_batch_audit_max_tasks": 0})], ["audit-sec", "audit-arch"])
-
-    def test_four_tasks_yield_one_combined_arch_audit(self):
-        steps = self.audit_steps(self.make_tasks(4))
+    def test_a_small_stage_has_one_combined_arch_audit(self):
+        steps = self.audit_steps(SMALL)
         self.assertEqual([s["id"] for s in steps], ["audit-arch"])
         arch = steps[0]
         self.assertEqual(arch["model"], MODEL_SONNET)
         self.assertIn(ESCALATE, arch["ok"])
         self.assertIn("sec-auditor.md", arch["prompt"])
 
-    def test_five_tasks_keep_sec_and_arch(self):
-        steps = self.audit_steps(self.make_tasks(5))
+    def test_a_big_stage_keeps_sec_and_arch(self):
+        steps = self.audit_steps(BIG)
         self.assertEqual([s["id"] for s in steps], ["audit-sec", "audit-arch"])
         self.assertNotIn("sec-auditor.md", next(s for s in steps if s["id"] == "audit-arch")["prompt"])
-
-    def test_fix_plan_tasks_do_not_count(self):
-        tasks = self.make_tasks(4, fix_plan=2)
-        self.assertEqual(len(audit_batch.counted_tasks(self.a, tasks)), 4)
-        self.assertEqual([s["id"] for s in self.audit_steps(tasks)], ["audit-arch"])
 
     def write_fix_task(self, tid):
         with open(os.path.join(self.sd, tid + ".md"), "w", encoding="utf-8") as f:
@@ -121,6 +107,7 @@ class SmallBatchTest(unittest.TestCase):
             mock.patch.object(audit_phases, "_audit_tool_phases", return_value=iter(())),
             mock.patch.object(audit_phases, "pr_alerts_phase", return_value=iter(())),
             mock.patch.object(audit_phases, "stale_rerun", return_value=None),
+            mock.patch.object(audit_phases, "shape_of", return_value=SMALL),
             mock.patch.object(audit_phases, "_fix_phases", return_value=iter(())) as fix,
         ):
             list(audit_phases.audit_rounds(self.a, CFG, FLAGS, tasks, evs))
@@ -148,7 +135,7 @@ class SmallBatchTest(unittest.TestCase):
         self.assertIn("sec-auditor.md", clause)
 
     def test_ux_audit_is_unchanged_by_the_combined_audit(self):
-        first = audit_phases._first_audits(self.a, CFG, self.d, True, True)
+        first = audit_phases._first_audits(self.a, CFG, True, False)
         self.assertEqual(first, [("audit-ux", "ux-reviewer")])
 
     def write_nits(self):
@@ -168,14 +155,14 @@ class SmallBatchTest(unittest.TestCase):
 
     def test_open_nits_items_are_named_in_the_combined_audit_prompt(self):
         self.write_nits()
-        arch = self.prompt_of(self.audit_steps(self.make_tasks(4)), "audit-arch")
+        arch = self.prompt_of(self.audit_steps(SMALL), "audit-arch")
         self.assertIn("f-r1#0", arch)
         self.assertIn("f-r1#1", arch)
         self.assertIn("path escapes the root", arch)
 
     def test_security_item_goes_to_audit_sec_when_sec_runs(self):
         self.write_nits()
-        steps = self.audit_steps(self.make_tasks(5))
+        steps = self.audit_steps(BIG)
         self.assertIn("f-r1#1", self.prompt_of(steps, "audit-sec"))
         arch = self.prompt_of(steps, "audit-arch")
         self.assertIn("f-r1#0", arch)
@@ -183,7 +170,7 @@ class SmallBatchTest(unittest.TestCase):
 
     def test_security_item_goes_to_the_combined_audit_in_a_small_stage(self):
         self.write_nits()
-        self.assertIn("f-r1#1", self.prompt_of(self.audit_steps(self.make_tasks(4)), "audit-arch"))
+        self.assertIn("f-r1#1", self.prompt_of(self.audit_steps(SMALL), "audit-arch"))
 
     def test_missing_nits_answer_reruns_the_audit_once(self):
         arch = ("audit-arch", "arch-auditor")

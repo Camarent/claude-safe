@@ -1,4 +1,4 @@
-"""audit_audit_phases.sec_audit_needed: the Opus sec audit runs only when the diff touches a configured security path (real tmp repo)."""
+"""audit_sec.sec_audit_needed: the Opus sec audit runs only when the diff touches a configured security path (real tmp repo)."""
 
 import argparse
 import os
@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pipeline import audit_phases, audit_sec
+from pipeline import audit_sec
 from pipeline.configuration import SEC_AUDIT_PATHS
 
 # risky change kinds: one added line per kind must run the sec audit
@@ -51,7 +51,7 @@ class SecAuditGateTest(unittest.TestCase):
         subprocess.run([*self.g, "commit", "-q", "-m", rel], check=True)
 
     def needed(self, **cfg):
-        return audit_phases.sec_audit_needed(self.a, {**self.cfg, **cfg}, self.d)
+        return audit_sec.sec_audit_needed(self.a, {**self.cfg, **cfg}, self.d)
 
     def test_unset_uses_the_default_paths(self):
         self.commit("docs/readme.md")

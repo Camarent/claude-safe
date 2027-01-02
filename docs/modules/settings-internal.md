@@ -39,6 +39,10 @@ Names and values: `configuration/exam_batches.py`; constants of the pipeline, no
 
 Source: 18 stored examiner sessions up to 2027-01-01, one entry each. Measured: the start (12,800 to 13,700), and 2.0 to 2.35 characters per token, from the growth of the context less the output. In the ten first looks at one backlog entry, answers and run output took 18,000 tokens in the mean, and code they opened 42,000. A pack replaces most of that reading; that 12,000 are left is assumed, not measured. Check it on the first sessions with packs: `cs-numbers` prints the context at their end and the files they opened.
 
+### Small stages
+
+`small_audit_max_lines` (600, `configuration/audit.py`; `pipeline.local.json` may set it, `pipeline.json` never): a stage whose first audit round has at most this many changed lines, generated files left out, has one combined audit; 0 turns that off. Source: the patches of the first round of 110 audited stages of this repo and 121 of a second project. The medians are 744 and 1,613 lines; 48 and 29 stages have at most 600. The rule before (at most 4 tasks) took 30 stages here, 28 of them within 600 lines.
+
 ### Turn caps
 
 A session that checks work ends at a turn cap, never at a sum of money, because the same sum buys different work on each model. Code: `turn_caps.py`.

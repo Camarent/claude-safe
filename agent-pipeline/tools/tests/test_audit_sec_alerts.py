@@ -9,6 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import audit_format, audit_phases, audit_scan_phases
+from pipeline.audit_shape import Shape
 from pipeline.configuration import ENV_NO_LEADS
 
 
@@ -36,7 +37,7 @@ class PrAlertsStepTest(unittest.TestCase):
 class AuditOrderTest(unittest.TestCase):
     def rounds(self, pr):
         a = argparse.Namespace(dir="/x", stage="s")
-        tasks = [{"wave": 1, "owner_sonnet": False, "review_sonnet": False}]
+        tasks = [{"id": "task-1", "wave": 1, "owner_sonnet": False, "review_sonnet": False}]
 
         def passes(*_args, **_kwargs):
             yield [{"id": "audit-sec"}]
@@ -45,7 +46,7 @@ class AuditOrderTest(unittest.TestCase):
             tempfile.TemporaryDirectory() as d,
             mock.patch.object(audit_phases, "audit_dir_of", return_value=d),
             mock.patch.object(audit_phases, "read_text", return_value=""),
-            mock.patch.object(audit_phases, "sec_audit_needed", return_value=True),
+            mock.patch.object(audit_phases, "shape_of", return_value=Shape(False, True)),
             mock.patch.object(audit_phases, "_audit_tool_phases", return_value=iter([])),
             mock.patch.object(audit_phases, "scans_phase", return_value=iter([])),
             mock.patch.object(audit_phases, "_audit_passes", side_effect=passes),

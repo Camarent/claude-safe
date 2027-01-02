@@ -67,7 +67,9 @@ AUDITOR_DIFF_PART_CHARS = 24000  # chars of one diff slice file the auditors rea
 AUDITOR_DIFF_MAX_CHARS = 150000  # chars of the whole stage diff cut into slice files; a file past it is named as left out
 AUDITOR_DIFF_PART_KEY = "auditor_diff_part_chars"  # the PROJECT_DEFAULTS key of the slice size
 REMIT_MATCH_CHARS = 30  # a report line names a checklist item when it holds the first this-many characters of the item text (case-insensitive)
-SMALL_BATCH_AUDIT_MAX_TASKS = 4  # `small_batch_audit_max_tasks` default: a stage with at most this many counted tasks (fix-plan tasks not counted) gets one combined arch audit instead of audit-sec and audit-arch; 0 = off
+SMALL_AUDIT_LINES_KEY = "small_audit_max_lines"  # the PROJECT_DEFAULTS key of the limit below
+SMALL_AUDIT_MAX_LINES = 600  # a stage whose first audit round has at most this many changed lines gets one combined arch audit; 0 = off
+EV_AUDIT_SHAPE = "audit_shape"  # orch.jsonl, no task: {"small", "sec", "lines", "limit", "why"}, decided once per stage and read by every later round
 
 SCANS_KEY = "scans"  # the PROJECT_DEFAULTS key: the scan commands that run before the audits (audit/scans.py)
 
@@ -79,7 +81,7 @@ AUDIT_PROJECT_DEFAULTS: dict = {
     AUDITOR_DIFF_PART_KEY: AUDITOR_DIFF_PART_CHARS,  # see above
     "auditor_remit": AUDITOR_REMIT,  # role -> remit topics; see above
     "sec_audit_paths": SEC_AUDIT_PATHS,  # see above; a project list replaces it
-    "small_batch_audit_max_tasks": SMALL_BATCH_AUDIT_MAX_TASKS,  # see above; a project value replaces it, 0 = off
+    SMALL_AUDIT_LINES_KEY: SMALL_AUDIT_MAX_LINES,  # see above
 }
 
 # audit tools (agent-pipeline/tools/audit): output caps, parser thresholds and exit codes

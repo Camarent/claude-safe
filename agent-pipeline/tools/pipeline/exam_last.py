@@ -14,9 +14,11 @@ any more, opens the last look of its entry again, with no new fix round."""
 
 import os
 from collections.abc import Callable, Iterator, Sequence
+from pathlib import Path
 
 from . import exam_again, exam_fix
 from .audit_intake import open_rows
+from .backlog_landed import landed
 from .configuration import CLEAN, EV_DISPATCH, EV_REPORT, EV_RETRY, FIXES, LANDING_STEPS, VERDICT_PREFIX, WORK_DIR, repo_dir
 from .configuration.entry_flow import (
     EXAM_AGAIN_SUFFIX,
@@ -202,8 +204,11 @@ def _turned(a, evs: list[dict], k: str, sid: str) -> bool:
 
 def late_steps(a, cfg, evs: list[dict], suffix: str = "") -> Iterator[list[dict]]:
     """Before the stage lands: the proof scripts on a commit they did not see, by script, and the last look of each entry for which they show another result.
+    Nothing runs once the stage landed.
     A fault that came back ends its entry as not met. Such a look can bring commits too (the fixer's last try), so the scripts then run a second time. SUFFIX
     tells a later place of the step from the first."""
+    if landed(Path(a.dir), a.stage):
+        return
     looks, first = _with_scripts(a, evs), EXAM_LATE_STEP + suffix
     for sid in (first, first + EXAM_AGAIN_SUFFIX):
         if not looks or (sid != first and not any(e.get(LATE_RETRY_KEY) == first for e in evs)):

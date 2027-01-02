@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline import briefs
-from pipeline.audit_batch import SMALL_BATCH_KEY
+from pipeline.configuration import SMALL_AUDIT_LINES_KEY
 from tests.support.project import dry_run, make_project
 
 UX = "# audit\n\n```ux\nbuild: true\nserve: true\nurl: http://x\n```\n"
@@ -152,7 +152,7 @@ class DryRunStepsTest(unittest.TestCase):
         for name, kw in CASES.items():
             with self.subTest(case=name):
                 # combined small-batch audit off: the snapshots cover the separate sec and arch audits of a one-task stage
-                d = make_project(**{**kw, "config": {**kw.get("config", {}), SMALL_BATCH_KEY: 0}})
+                d = make_project(**{**kw, "config": {**kw.get("config", {}), SMALL_AUDIT_LINES_KEY: 0}})
                 self.addCleanup(shutil.rmtree, d, True)
                 self.assertEqual(_steps(d), EXPECTED_STEPS[name])
 

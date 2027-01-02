@@ -17,6 +17,7 @@ from .audit_phases import (
     examiner_rounds,
     last_report,
 )
+from .backlog_landed import landed
 from .briefs import (
     tail,
 )
@@ -364,4 +365,5 @@ def audit_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
     if not audits_follow:
         yield from examiner_rounds(a, cfg, flags, tasks, evs)  # an entry is proved also when the stage has no audits
         return
-    yield from audit_rounds(a, cfg, flags, tasks, evs, beside)
+    if not landed(Path(a.dir), a.stage):  # these phases are built again on every step, and a finding could not reach the merged branch any more
+        yield from audit_rounds(a, cfg, flags, tasks, evs, beside)
