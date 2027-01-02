@@ -12,17 +12,21 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pipeline import exam_again, exam_fix, exam_last, exam_rerun, last_resort, plan_start_gate, webskip
+import testrun
+from audit import merged_lines
+from pipeline import backlog_finish, exam_again, exam_fix, exam_last, exam_rerun, merged_tests, plan_start_gate, webskip
 from pipeline.backlog_file import BacklogStore
 from pipeline.backlog_finish import settle_ids
 from pipeline.backlog_message import LEFT
 from pipeline.backlog_outcomes import outcomes
 from pipeline.backlog_state import BatchState
 from pipeline.configuration import project
+from pipeline.configuration.entry_flow import UNEXAMINED_KEY
+from pipeline.configuration.exam_fixes import PROOF_NOT_RUN_EXIT
 from pipeline.exam_tasks import EntryTask, Patch
 from pipeline.util import read_jsonl
 from tests.orch_harness import start_index_patch, stop_index_patch
-from tests.support.entry_stage import FAULT, L7, L8, LOOK, PROVED, THERE, LookDrive, report
+from tests.support.entry_stage import FAULT, L7, L8, LOOK, PROVED, THERE, LookDrive, report, sha_of
 from tests.support.tmpdirs import tracked_mkdtemp
 
 MERGE = "then run `"  # the stage reached its merge message
@@ -44,6 +48,7 @@ class RoundTest(LookDrive, unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.heals = ""
+        self.commits = {}
         self.changed = ["store.py", "tests/test_store.py"]
         (self.stage / "TASKS.md").write_text(
             "# s\n\nflags: no-docs no-index no-retro\nGraph: depends\n\n## Tasks\n- task-1 L8 a - review: task\n\n## Graph\n", encoding="utf-8"
@@ -62,7 +67,11 @@ class RoundTest(LookDrive, unittest.TestCase):
     def answer(self, d, text):
         if self.step_of(d) == self.heals and d["agent"] == "dev":
             Path(self.d, "broken").unlink(missing_ok=True)
-        return super().answer(d, text)
+        got = super().answer(d, text)
+        if act := self.commits.pop(self.step_of(d), None):
+            self.head = "c1"
+            act()
+        return got
 
     def events(self):
         return read_jsonl(str(self.stage / "orch.jsonl"))
@@ -117,6 +126,56 @@ class RoundTest(LookDrive, unittest.TestCase):
         self.assertEqual(self.ran[LAST]["agent"], "examiner")
         self.assertIn(MERGE, message)
 
+    def test_a_fix_whose_diff_is_not_known_gets_an_examiner(self):
+        self.heals, self.changed = "task-3", []
+        order, _ = self.look()
+        self.assertIn("exam-s1-3", order)
+        self.assertEqual(self.ran[LAST]["agent"], "examiner")
+
+    def commit_after(self, step, act):
+        """Right after the report of STEP a commit lands on the stage branch: ACT is what it does to the fault."""
+        self.head, self.commits = "c0", {step: act}
+        head = mock.patch.object(exam_again, "_head", side_effect=lambda *_: self.head)
+        head.start()
+        self.addCleanup(head.stop)
+
+    def test_a_fault_that_comes_back_before_landing_ends_the_entry_as_not_met_with_no_new_fix_round(self):
+        self.heals = "task-2"
+        self.patch_of("task-1", "total.py")
+        self.patch_of("task-2", "store.py")
+        self.commit_after(AGAIN, Path(self.d, "broken").touch)
+        order, message = self.look()
+        self.assertEqual(self.event(AGAIN)["verdict"], "CLEAN")
+        self.assertEqual((self.event(LAST)["verdict"], self.ran[LAST]["agent"]), ("FIXES", "script"))
+        self.assertIn(f"NOT MET: L7: E1 {FAULT['text']}", message)
+        self.assertIn(MERGE, message)
+        self.assertEqual([s for s in order if s.startswith("fix-plan")], ["fix-plan-1"])
+        self.assertEqual((order.count("exam-late"), order.count("exam-late-2"), order.count(LAST)), (1, 1, 1))
+        again, _ = self.drive()
+        self.assertFalse([s for s in again if s.startswith(("exam-late", LOOK))])
+
+    def test_commits_a_failed_last_resort_left_are_judged_before_landing(self):
+        """The fixer gave up after the last look, and what it left on the branch removed the fault all the same."""
+        self.patch_of("task-1", "total.py")
+        self.patch_of("task-2", "store.py")
+        self.commit_after(LAST, Path(self.d, "broken").unlink)
+        order, message = self.look()
+        self.assertEqual(order.count(LAST), 2)
+        self.assertEqual(self.event(LAST)["verdict"], "CLEAN")
+        self.assertNotIn("NOT MET", message)
+
+    def test_a_branch_that_did_not_change_the_result_gets_no_other_look(self):
+        self.heals = "task-2"
+        self.commit_after(AGAIN, lambda: None)
+        order, message = self.look()
+        self.assertEqual((order.count("exam-late"), LAST in order, "exam-late-2" in order), (1, False, False))
+        self.assertIn(MERGE, message)
+
+    def test_an_entry_nobody_could_examine_is_no_met_one(self):
+        self.assertFalse(exam_last._is_met({"verdict": "NOT-CHECKED", UNEXAMINED_KEY: "no device"}))
+        self.assertTrue(exam_last._is_met({"verdict": "NOT-CHECKED", "unchecked": ["one case"]}))
+        self.assertFalse(exam_last._is_met({"verdict": "FIXES"}))
+
     def test_still_there_it_lands_as_not_met_beside_a_met_entry(self):
         self.patch_of("task-1", "total.py")
         self.patch_of("task-2", "store.py")
@@ -131,13 +190,12 @@ class RoundTest(LookDrive, unittest.TestCase):
         self.assertIn(f"NOT MET: L7: E1 {FAULT['text']}", message)
         self.assertEqual(list(webskip.unmet(str(self.stage))), ["L7"])
 
-    def test_code_shared_with_another_entry_asks_the_lead_once_and_never_the_fixer(self):
+    def test_code_shared_with_another_entry_asks_the_lead(self):
         self.patch_of("task-1", "store.py")
         self.patch_of("task-2", "store.py")
         order, message = self.look()
         self.assertEqual(order[-1], "ask_main")
         self.assertIn("its code shares store.py with L8", message)
-        self.assertEqual(list(last_resort.lead_lines(self.stage, [LAST])), [LAST])
         self.go("skip", "--step", LAST)
         order, message = self.drive()
         self.assertIn(MERGE, message)
@@ -268,10 +326,35 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(self.check(self.job), (0, f"{LOOK} E1: fixed: GONE: 3 rows out\n"))
         self.assertEqual(self.check(self.d)[0], 1)
 
+    def test_a_script_that_cannot_run_is_neither_red_nor_green(self):
+        """It needs a file that only a build makes, and the job worktree has none."""
+        script = "#!/bin/sh\n./build/tool\n"
+        (self.stage / "exam/L7/E1.sh").write_text(script, encoding="utf-8")
+        finding = {**PROVED, "script_sha256": sha_of(script)}
+        (self.stage / "audits" / f"{LOOK}.md").write_text(report("partly met", finding, word="FIXES"), encoding="utf-8")
+        code, said = self.check(self.job)
+        self.assertEqual((code, "could not run" in said), (PROOF_NOT_RUN_EXIT, True), said)
+        notes: list[str] = []
+        line = exam_fix._check(argparse.Namespace(dir=self.d, stage="s"), LOOK, "E1")
+        slots = testrun.slots_of("", project(self.d))
+        self.assertIsNone(testrun._run_line(str(self.job), line, testrun._run_group, slots, notes))
+        self.assertIn("could not run", " ".join(notes))
+        other = f"sh -c 'exit {PROOF_NOT_RUN_EXIT}'"  # the same code of another command is red
+        self.assertIsNotNone(testrun._run_line(str(self.job), other, testrun._run_group, slots))
+
+    def test_the_lines_of_all_merged_tasks_leave_the_proof_scripts_to_the_late_step(self):
+        proof = exam_fix._check(argparse.Namespace(dir=self.d, stage="s"), LOOK, "E1")
+        for task, line in (("task-1", "touch ran-1"), ("task-2", proof)):
+            (self.stage / f"{task}.md").write_text(f"# {task}: t\nTest: `{line}`\nDone: y\n", encoding="utf-8")
+        with mock.patch.object(merged_tests, "merged_set", return_value=["task-1", "task-2"]):
+            results, _ = merged_lines.run(self.d, "s", project(self.d), self.d)
+        self.assertEqual([(c, rc) for c, rc, *_ in results], [("touch ran-1", 0)])
+        self.assertTrue(Path(self.d, "ran-1").is_file())
+
     def test_a_changed_script_never_passes(self):
         (self.stage / "exam/L7/E1.sh").write_text("#!/bin/sh\necho 'GONE: x'\n", encoding="utf-8")
         code, said = self.check(self.job)
-        self.assertEqual(code, 1)
+        self.assertEqual(code, PROOF_NOT_RUN_EXIT)
         self.assertIn("proof changed", said)
 
 
@@ -282,6 +365,23 @@ class BacklogTest(unittest.TestCase):
         self.repo = Path(tracked_mkdtemp())
         self.store = BacklogStore(self.repo / "backlog.md", "demo")
         (self.repo / "backlog.md").write_text(f"{L7}\n{L8}\n", encoding="utf-8")
+
+    def test_the_entry_keeps_its_own_words_and_only_the_newest_note(self):
+        own = "the rows after the cut are gone; see `store.py`"
+        (self.repo / "backlog.md").write_text(f"{L7.replace(' | from: demo', f' | detail: {own} | from: demo')}\n{L8}\n", encoding="utf-8")
+        self.land("b1")
+        (entry,) = self.store.entries()
+        self.assertEqual((entry.detail, entry.blocked), (f"{own} NOT MET in b1: E1 3 rows / lost", None))
+        self.land("b2")
+        (entry,) = self.store.entries(include_blocked=True)
+        self.assertEqual(entry.detail, f"{own} NOT MET in b2: E1 3 rows / lost")
+
+    def test_not_met_goes_before_not_examined(self):
+        """An entry with both stays open with its findings; the block of one nobody could examine would hide them."""
+        with mock.patch.object(backlog_finish, "kept_open", return_value={"L7": "nobody could examine it"}):
+            self.land("b1")
+        (entry,) = self.store.entries()
+        self.assertEqual((entry.id, entry.blocked), ("L7", None))
 
     def land(self, name):
         folder = self.repo / ".work" / name

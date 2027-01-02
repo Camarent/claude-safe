@@ -23,39 +23,42 @@ The fixer is for causes of the pipeline, and the last resort for a red check of 
 - A run with no valid report for one ask has status `failed` (`FIX_RUN_FAILED`); it is not a header word.
 
 ## Who handles a block
-`ask_cause` ([ask_cause.py](../../agent-pipeline/tools/pipeline/ask_cause.py)) reads the class of each open ask from the stage log: the newest report since the last retry of its step, with its role, verdict, dispatch cause and marks. `last_resort` ([last_resort.py](../../agent-pipeline/tools/pipeline/last_resort.py)) says what follows:
-- A fault of the pipeline, or an ask nothing is known about: the fixer, at once (`pipeline_fault`).
-- The project's code: the fixer is the last resort. Every escalation that exists for that kind of block must have been dispatched and have taken a turn since the lead's last reset of the step. Then the fixer gets one session (`last_resort`); its prompt lists what each rung tried and its result. When that fails too, the lead is asked.
-- A rung that is missing or empty: no fixer. The driver sends a task back to that rung once by itself (`dev_rung`); for the other kinds, and when the rung stays empty, the lead is asked and the line names the rung.
+`ask_cause` ([ask_cause.py](../../agent-pipeline/tools/pipeline/ask_cause.py)) reads the class of each open ask from the stage log: the newest report since the last retry of its step, with its role, verdict, dispatch cause and marks. `last_resort` ([last_resort.py](../../agent-pipeline/tools/pipeline/last_resort.py)) says what follows, in this order:
 - A decision: the lead, never the fixer.
+- The fixer already had its session as the last resort: the lead, whatever the work ended in after it. This counts per task, entry, merge batch or check, over all steps that ask about it. Only a reset by the lead allows another one.
+- A fault of the pipeline, or an ask nothing is known about: the fixer, at once (`pipeline_fault`).
+- A red test run that no dev can turn green (`classify_test_run` in `STOP`, or a `Test:` line that selects no test): the lead. No rung is sent for it.
+- The project's code: the fixer is the last resort. Every escalation that exists for that kind of block must have been dispatched and have taken a turn since the lead's last reset of the step. Then the fixer gets one session (`last_resort`); its prompt lists what each rung tried and its result. When that fails too, the lead is asked.
+- A rung that is missing or empty: no fixer. The driver sends a task back to that rung once by itself (`dev_rung`), not when the automatic retry of an empty run repeated it already; for the other kinds, and when the rung stays empty, the lead is asked and the line names the rung. A model below one that ran is never sent.
 
-A rung took a turn when the metrics hold a session of its dispatch with turns. No row, no turns, or the lost run of another provider count as none. One session takes asks of one case; the faults of the pipeline go first. The words are in `configuration/ask_causes.py`.
+A rung took a turn (`took_turn`) when the metrics hold a session of its dispatch with turns, or when its report holds a verdict of its own. A report that is missing, a stub or without a verdict, and the lost run of another provider, count as none. One session takes asks of one case; the faults of the pipeline go first. An entry waits for the last resort only while the hook has a run left for it (`max_runs`). The words are in `configuration/ask_causes.py`.
 
 | Cause of the block | Escalations that must run first | Who handles it after them |
 |---|---|---|
-| `test_run`, `task_gates`, `quality_run`, `related_tests`, `verify`: red | the dev ladder from the first model used: Haiku, Sonnet, and each stronger model that was dispatched | fixer once, then lead |
+| `test_run`, `task_gates`, `quality_run`, `related_tests`, `verify`: red | the dev ladder from the first model used: Haiku, Sonnet | fixer once, then lead |
 | reviewer `FAIL` or `ESCALATE` after the last round | the same dev ladder (the extra review round is its Sonnet run) | fixer once, then lead |
 | auditor `FIXES` after the last fix round | each fix round before that look, with a dev on each of its tasks for that audit | fixer once, then lead |
 | examiner `FIXES`, proved | `fix-plan-1`, then `fix-plan-exam` with a task for each open finding ([examiner](examiner.md)) | fixer once; then the entry lands as not met, or the lead when its code cannot be told apart |
 | examiner `FIXES` without a proof | `fix-plan-1`; an extra round does not exist for it, so the fixer never gets it | lead |
 | `final-test` `FAIL` | `fix-plan-test` | fixer once, then lead |
 | `final-webtest` `FAIL` | `fix-plan-web` | fixer once, then lead |
-| `test-lines` `FAIL` | `fix-plan-test-lines` | fixer once, then lead |
+| `test-lines` `FAIL` (it runs no proof script of an examiner: [examiner](examiner.md)) | `fix-plan-test-lines` | fixer once, then lead |
 | `pr-ready`: red CI, red gates, open alerts | each `fix-plan-pr-<k>` that was sent, at least one | fixer once, then lead |
 | `merge-b<k>`, `fix-gate-b<k>` with red gates | the gate fix on Haiku and on Sonnet | fixer once, then lead |
-| `merge-b<k>`, `merge-fix-b<k>` with a conflict | the merger of the conflict | fixer once, then lead |
+| `merge-b<k>`, `merge-fix-b<k>`, `merge-fix-<task>` (the rebase of a retried task) with a conflict | the merger of the conflict | fixer once, then lead |
 | `acceptance` `FAIL` | none exists | fixer once, then lead |
 | a red check of any other step | none is known | lead |
+| a red test run that no dev can turn green: no test selected, or a result that is not known | none | lead |
 | `SPEC-CONFLICT`, `NO FIX` | none: a decision | lead, or the owner |
 | `PLAN-ERROR`, `PLAN GAP` after the plan rounds | none: a wrong task file | fixer |
 | a red check that misses a tool or module, still so after `env_repair_test` or `env_repair_gates` | none: a tool or the environment | fixer |
 | `escalation_gate`, `preflight`, `scope`, `docfix`, `plan_fix_check`, `research_apply`, `empty_diff` | none: a step of the pipeline did not do its work | fixer |
-| `other`, or a step without a report | none: a broken state | fixer |
+| `other`, or a newest dispatch without a report, whatever an older report says | none: a broken state | fixer |
 | reason codes `no_verdict`, `no_report`, `stub`, `check_error` and the like | none: the code was not judged | fixer |
 | a script step `BLOCKED` or crashed, without a red check in its report | none: the script, the host, the login or the state | fixer |
 | a start check, a wrong task list, tasks that cannot start, unmerged done tasks | none: the plan or the state | fixer |
 | `e1a` to `e1d`, `route` | as the report of that session says: they name a model choice, no fault | as that report says |
-| dev `BLOCKED` or `ESCALATE` without a mark | as the report it answers says | as that report says, else fixer |
+| dev `BLOCKED` or `ESCALATE` without a mark | as the report it answers says; without one the dev ladder: it is project code | as that report says, else fixer once, then lead |
 | a manual step, the merge pause | none | owner or lead |
 
 The retro groups blocks by other words (`retro/block_causes.py`: cite, gate, ignored path, tooling, other). They are labels of its digest and route nothing.

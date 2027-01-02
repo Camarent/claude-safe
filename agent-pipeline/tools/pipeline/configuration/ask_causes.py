@@ -3,7 +3,7 @@
 The fixer exists for faults of the pipeline. An ask about the project's code gets it once, as the last resort after every escalation of its kind; one
 about a decision never (last_resort.py)."""
 
-from .event_causes import CAUSE_QUALITY_RUN, CAUSE_RELATED_TESTS, CAUSE_TASK_GATES, CAUSE_TEST_RUN, CAUSE_VERIFY, KIND_FIX_PLAN
+from .event_causes import CAUSE_QUALITY_RUN, CAUSE_RELATED_TESTS, CAUSE_TASK_GATES, CAUSE_TEST_RUN, CAUSE_VERIFY, KIND_AUDIT, KIND_FIX_PLAN
 from .flags import FINAL_TEST_STEP, FIX_WEB_STEP, TEST_LINES_STEP, WEBTEST_STEP
 from .limits import ACCEPTANCE_STEP
 from .merge_steps import BATCH_KEY_PREFIX, FIX_GATE_KEY_STEP_PREFIX, MERGE_KEY_STEP_PREFIX
@@ -30,11 +30,14 @@ CODE_SCRIPT_STEPS = (FINAL_TEST_STEP, TEST_LINES_STEP, ACCEPTANCE_STEP, MERGE_KE
 CODE_REPORT_MARKS = (CI_RED_PREFIX, PR_GATES_RED_MARK, ALERTS_MARK, CHECKS_RED_MARK)
 
 FIXER_REASON_CAUSE = (  # why no fixer session starts on an ask; the lead gets this line. {state}: one of the STATE_ texts
-    "ask {ask}: {verdict} of the {role} is {cause}, and {state}; the lead reads {report}, settles it, then retries {ask} or skips it with a note"
+    "ask {ask}: {said}, and {state}; the lead reads {report}, settles it, then retries {ask} or skips it with a note"
 )
+ASK_SAID = "{verdict} of the {role} is {cause}"  # {said} of that line, from the newest report
+ASK_SILENT = "its step left no report"  # the same when no report says anything
 STATE_DECISION = "no try can settle it"
 STATE_MISSING = "these escalations never took a turn, so no fixer runs: {rungs}"
 STATE_USED = "the whole ladder and the fixer's one last try failed"
+STATE_LINE = "no dev can turn its Test line green: the line names no test, or its command cannot give a known result"
 NO_REPORT_FILE = "the block text"  # stands for the report path in that line when the event names none
 BACKLOG_REASON_CAUSE = "the lead must act: {reason}"  # the note of a batch given up on such an ask; {reason}: the line above
 BLOCKED_NOTICE_CAUSE = "Blocked, for the lead session: {reasons}"  # the last line of the blocked message when no question is open for the owner
@@ -42,19 +45,19 @@ BLOCKED_NOTICE_CAUSE = "Blocked, for the lead session: {reasons}"  # the last li
 CASE_PIPELINE = "pipeline_fault"  # case of a fixer session, in its metrics row: a fault of the pipeline
 CASE_LAST_RESORT = "last_resort"  # project code after every escalation of its kind took a turn and failed; the row names them as `rungs`
 
-DEV_LADDER = (MODEL_HAIKU, MODEL_SONNET)  # the dev models a block of a task must have tried, from the cheapest up; nothing here starts a stronger one
+DEV_LADDER = (MODEL_HAIKU, MODEL_SONNET)  # the dev models a block of a task must have tried, from the cheapest up
 RUNG_MARK = "back to a rung that took no turn"  # in the `why` of a dev run on a rung the ladder had skipped or whose session was empty
 RUNG_WHY = RUNG_MARK + ": {model}"
 RUNG_TEXT = "{brief}\n## tried so far\n{tried}\n## what stopped the task\n{stop}\n{reviews}"  # the rework file of that run
 RUNG_NEVER = "never ran"
 RUNG_UNKNOWN = "an escalation for this kind of step"
 RUNG_MERGER = "merger of the conflict"
-MERGER_STEP_PREFIX = f"{MERGE_KEY_STEP_PREFIX}fix-"  # id prefix of the step that resolves the conflict of a merge: merge-fix-<key>
 MERGE_KEY_RE = rf"(?<=-){BATCH_KEY_PREFIX}\d+\b"  # the merge key in the id of a step of its ladder
 
 NO_ROUND_STEPS = (ACCEPTANCE_STEP,)  # steps whose red result has no fix round: nothing comes before the last resort
 CHECK_ROUNDS = {FINAL_TEST_STEP: f"{KIND_FIX_PLAN}-test", WEBTEST_STEP: FIX_WEB_STEP}  # id prefix of a check -> its fix round
 PR_READY_ROUNDS = ("pr-ready", f"{KIND_FIX_PLAN}-pr-")  # id prefix of the pull request check -> id prefix of its fix rounds
+NUMBERED_STEPS = (f"{KIND_AUDIT}-", *CHECK_ROUNDS, PR_READY_ROUNDS[0], TEST_LINES_STEP)  # id prefixes of steps whose later runs end in -<n>: one subject
 
 LAST_RESORT_ASK = "{ask}: {rungs}."
 LAST_RESORT_BRIEF = (  # added to the prompt of a last-resort session

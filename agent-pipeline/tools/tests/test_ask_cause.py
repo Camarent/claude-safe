@@ -109,7 +109,6 @@ class ClassTest(AskCauseCase):
         for role, verdict, text in (
             ("reviewer", "FAIL", "PLAN-ERROR: task-1.md names a file that is gone"),
             ("dev", "ESCALATE", "ESCALATE: PLAN GAP: missing: a file"),
-            ("dev", "BLOCKED", "no network"),
             ("architect", "BLOCKED", ""),
             ("examiner", "BLOCKED", ""),
             ("merger", "BLOCKED", "NEED: a commit"),
@@ -132,13 +131,20 @@ class ClassTest(AskCauseCase):
                 with self.subTest(before=before[0], after=after[1]):
                     self.assertEqual(self.kind("task-1", before, after), ASK_CODE)
         green = ("script", "DONE", "", "test_run")
-        self.assertEqual(self.kind("task-1", red, ("dev", "DONE", "", "other"), green, ("dev", "BLOCKED", "", "other")), ASK_PIPELINE)
+        self.assertEqual(self.kind("task-1", red, ("dev", "DONE", "", "other"), green, ("dev", "BLOCKED", "", "other")), ASK_CODE)
+        for given_up in ("BLOCKED", "ESCALATE"):  # no earlier report says why: the next rung of the ladder is asked, not the fixer
+            self.assertEqual(self.kind("task-1", ("dev", given_up, "no idea", "other")), ASK_CODE)
+        self.assertEqual(self.kind("task-1", ("dev", "ESCALATE", "", "other"), ("dev", "ESCALATE", "", "other")), ASK_CODE)
         self.assertEqual(self.kind("task-1", red, ("dev", "ESCALATE", "ESCALATE: PLAN GAP: missing: no such file", "other")), ASK_PIPELINE)
 
     def test_a_report_that_says_nothing_is_a_pipeline_fault(self):
         evs = self.rows("task-1", ("reviewer", "FAIL", "", "other"))
         evs[-1]["reason"] = NO_REPORT_REASON
         self.assertEqual(cause_of(evs, "task-1").kind, ASK_PIPELINE)
+
+    def test_a_session_that_never_reported_is_one_too_whatever_an_older_report_says(self):
+        evs = self.rows("task-1", ("script", "FAIL", "", "test_run"), ("dev", "DONE", "", "other"))[:-1]
+        self.assertEqual(cause_of(evs, "task-1"), (ASK_PIPELINE, None))
 
     def test_a_retry_starts_the_ask_over(self):
         evs = [*self.rows("task-1", ("reviewer", "FAIL", "", "other")), {"ev": EV_RETRY, "task": "task-1", "t": 9}]

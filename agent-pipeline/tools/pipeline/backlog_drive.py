@@ -53,7 +53,7 @@ from .configuration.ask_causes import BACKLOG_REASON_CAUSE
 from .fixer_hook import block_state, blocked_dir, left_open, read_open_asks
 from .fixer_report import HEADER_FIELDS
 from .fixer_run_status import report_path, run_status
-from .last_resort import lead_lines
+from .last_resort import Case, lead_cases
 from .plan_run_guard import holds_job
 
 
@@ -101,7 +101,7 @@ def _plan(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: 
 
 
 def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: DriveSettings) -> BatchState:
-    """One driver run. Exit 0 with a landing step moves to landed; exit 0 without one counts as a block. A block that waits for a person, or whose open ask the fixer gives back, or whose ask no fixer session may take (last_resort), gives up at once: no retry session is for it. So does one that the retry session left as it was (block_state): the
+    """One driver run. Exit 0 with a landing step moves to landed; exit 0 without one counts as a block. A block that waits for a person, or whose open ask the fixer gives back, or whose ask needs the lead (_no_session), gives up at once: no retry session is for it. So does one that the retry session left as it was (block_state): the
     driver would stop on the same ask again."""
     folder = _folder(settings, state)
     (folder / BLOCKED_FILE).unlink(missing_ok=True)  # a block file from an earlier run must not read as this run's block
@@ -114,8 +114,8 @@ def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings
         ask, report, status = back[0]
         return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_NEEDS_LEAD.format(ask=ask, report=report, status=status))
     blocked = blocked_dir(str(folder))
-    if code == EXIT_BLOCKED and (lines := lead_lines(blocked, read_open_asks(blocked))):
-        return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_CAUSE.format(reason="; ".join(lines.values())))
+    if code == EXIT_BLOCKED and (cases := lead_cases(blocked, read_open_asks(blocked))):
+        return _no_session(state, loop_state, settings, list(cases.values()))
     reason = BACKLOG_REASON_NO_LANDING if code == 0 else BACKLOG_REASON_DRIVER_EXIT.format(code=code)
     before = block_state(blocked) if code == EXIT_BLOCKED else None
     after = _block(state, loop_state, ports, settings, reason)
@@ -124,12 +124,23 @@ def _driver(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings
     return _save(loop_state, after, phase=BACKLOG_PHASE_GIVING_UP, note=BACKLOG_REASON_SAME_BLOCK.format(reason=reason))
 
 
-def _block(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: DriveSettings, reason: str) -> BatchState:
-    """A failed step. With no retry session left the batch gives up on this reason; else one retry session runs and the phase stays, so the failed step runs again.
+def _no_session(state: BatchState, loop_state: LoopState, settings: DriveSettings, cases: Sequence[Case]) -> BatchState:
+    """A block with asks no model session may take (CASES, last_resort). One that needs the lead ends the batch. Where only an escalation is missing, the
+    driver runs again, as it sends that one itself: it counts as a retry, and the same block after it ends the batch."""
+    note = BACKLOG_REASON_CAUSE.format(reason="; ".join(case.line for case in cases))
+    if all(case.missing for case in cases) and note != state.note and _retries_left(state, settings):
+        return _save(loop_state, state, retries=state.retries + 1, note=note)
+    return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=note)
 
-    The extra fixer attempts stored in the batch folder count against the retry sessions too (fixer_metrics.extra_attempts).
-    """
-    if state.retries + fixer_metrics.extra_attempts(_folder(settings, state)) >= settings.retries:
+
+def _retries_left(state: BatchState, settings: DriveSettings) -> bool:
+    """-> True when the batch has a retry left. The extra fixer attempts stored in its folder count as retries too (fixer_metrics.extra_attempts)."""
+    return state.retries + fixer_metrics.extra_attempts(_folder(settings, state)) < settings.retries
+
+
+def _block(state: BatchState, loop_state: LoopState, ports: LoopPorts, settings: DriveSettings, reason: str) -> BatchState:
+    """A failed step. With no retry session left the batch gives up on this reason; else one retry session runs and the phase stays, so the failed step runs again."""
+    if not _retries_left(state, settings):
         return _save(loop_state, state, phase=BACKLOG_PHASE_GIVING_UP, note=reason)
     state = _save(loop_state, state, retries=state.retries + 1, note=reason)
     _retry_session(state, ports, settings)

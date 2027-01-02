@@ -48,6 +48,7 @@ from .configuration import (
 from .configuration.publish import publish_words
 from .configuration.release import release_enabled
 from .entry import name_of_stage
+from .exam_last import late_steps
 from .phase_audit import DEFAULT_EVERY, audit_due
 from .phases_publish import cleanup_step, publish_steps, push_master
 from .phases_test import test_lines_steps, test_phases
@@ -179,6 +180,7 @@ def _ready_rounds(c):
             )
         ]
         yield from test_lines_steps(c.a, c.cfg, c.evs, f"-pr-{k}")
+        yield from late_steps(c.a, c.cfg, c.evs, f"-pr-{k}")
 
 
 def _bump_and_ready(c):
@@ -290,6 +292,7 @@ def final_phases(a, flags, tasks, evs) -> Iterator[list[dict]]:
     yield from audit_phases(a, flags, tasks, evs)
     if flags["test"]:
         yield from test_lines_steps(a, cfg, evs)
+    yield from late_steps(a, cfg, evs)
     for build in _FINAL_BUILDERS:
         yield from build(c)
 

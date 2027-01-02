@@ -52,6 +52,7 @@ _SRC_SEP = ","  # joins several src values of one entry
 _FILE_MODE = 0o644  # mode of the backlog file when the store writes it
 _BREAK_RE = re.compile(r"\s*[\r\n]+\s*")  # a line break with its spaces: fit_text turns it into one space
 _SEP_RE = re.compile(r"\s*\|\s*")  # a bar with its spaces: fit_text turns it into a slash, so no field separator survives
+_UNMET_RE = re.compile(rf"(?:^| ){UNMET_MARK}(\S+): (?!.*{UNMET_MARK}\S+: )")  # the start of the note of note_unmet at the end of a detail; group 1: its batch
 _CUT_MARK = "..."  # the end of a text cut by fit_text
 T = TypeVar("T")
 
@@ -360,15 +361,17 @@ class BacklogStore:
         self._change(entry_id, lambda entry: replace(entry, blocked=reason))
 
     def note_unmet(self, entry_id: str, batch: str, text: str) -> None:
-        """The batch BATCH landed without meeting the entry: it stays, with the open findings TEXT as its detail. One that an earlier batch left so is
-        blocked with them, for a person: a third try would cost the same again. The same BATCH twice changes nothing more."""
+        """The batch BATCH landed without meeting the entry: it stays, and a note with the open findings TEXT stands behind its own detail, in place of the
+        note of an earlier batch. One that has such a note is blocked too, for a person: a third try would cost the same again. The same BATCH twice
+        changes nothing more."""
 
         def update(entry: Entry) -> Entry:
-            note, last = UNMET_DETAIL.format(batch=batch, text=text), entry.detail.startswith(UNMET_MARK)
-            if entry.detail.startswith(UNMET_DETAIL.format(batch=batch, text="").rstrip()):
+            earlier = _UNMET_RE.search(entry.detail)
+            if earlier and earlier[1] == batch:
                 return entry
-            detail = fit_text(note if last or not entry.detail else f"{note} {entry.detail}", BACKLOG_DETAIL_MAX)
-            return replace(entry, detail=detail, blocked=fit_text(note, BACKLOG_PROBLEM_MAX) if last else entry.blocked)
+            own, note = entry.detail[: earlier.start()] if earlier else entry.detail, UNMET_DETAIL.format(batch=batch, text=text)
+            room = max(BACKLOG_PROBLEM_MAX, BACKLOG_DETAIL_MAX - len(own) - 1)  # the entry's own words are never cut for the note
+            return replace(entry, detail=f"{own} {fit_text(note, room)}".strip(), blocked=fit_text(note, BACKLOG_PROBLEM_MAX) if earlier else entry.blocked)
 
         self._change(entry_id, update)
 

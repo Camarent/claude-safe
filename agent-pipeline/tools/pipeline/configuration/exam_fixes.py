@@ -2,7 +2,14 @@
 becomes of an entry that is still not met after that (exam_fix.py, exam_last.py)."""
 
 EXAM_LAST_PLAN = "fix-plan-exam"  # step id of the plan of the extra round: a script writes its tasks, one per finding
-ABOVE_LADDER_ASK = "{task}: still red after {model}, the last model of the extra round"  # the stop of a task of that round
+# field of the retry event that opens the last look of an entry again as its scripts show another result before landing; its value: the step that ran them
+LATE_RETRY_KEY = "late_proof"
+LATE_RETRY_NOTE = "the proof scripts show another result on the commit that lands"
+LATE_WHY = "before landing: the proof scripts of the entries run once more when a commit came after their last run"
+EXAM_RERUN_TOOL = "pipeline/exam_rerun.py"  # the script steps of the examiners' scripts
+PROOF_LINE_MARK = f"{EXAM_RERUN_TOOL} check "  # in a Test line that runs a proof script
+PROOF_NOT_RUN_EXIT = 69  # its exit code when the script could not run there: neither red nor green, the next look of the examiner judges the finding
+PROOF_NOT_RUN_NOTE = "`{c}`: no result here, so this line counts neither as green nor as red; an examiner judges the finding after the merge:\n{out}"
 PLAN_BY_SCRIPT_WHY = "each finding has a proof script: one fix task per finding, written by script"
 LAST_PLAN_WHY = "the second look still finds a proved fault: one more fix task per finding, the last round"
 
@@ -21,10 +28,10 @@ Goal: the fault an examiner proved for {entry} is gone: {text}
 {tried}
 The examiner's script shows this fault by running the code. The Test line runs that script on the files of this job: it passes when the script says that
 the fault is gone. Commit before you run it: a script may read the last commit. Do not edit the script. Fix the cause in the files above; another file
-only when the cause is there.
+only when the cause is there. When it says `could not run`, leave the script alone and finish with your own test: an examiner judges the finding later.
 
 Test: {check}
-Done: C1: the Test line passes.
+Done: C1: the Test line passes, or says that the script could not run here.
 C2: the same fault with another input of the same kind is gone too: the fix handles the case, not the input of the script.
 C3: a test of the project covers the case of the finding.
 C4: a limit, cap, threshold or skip the fix adds is tried on the data the finding names, and the entry still gets its result there.

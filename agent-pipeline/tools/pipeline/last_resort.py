@@ -2,7 +2,8 @@
 
 A block about the pipeline goes to the fixer at once. One about the project's code goes there once, and only when every escalation that exists for
 that kind of block was dispatched and took a turn; otherwise the lead is asked. The driver sends a task back to a rung of the dev ladder that was
-skipped or empty before it stops (dev_rungs). A session that took no turn is no rung: its row in the metrics says so."""
+skipped or empty before it stops (dev_rungs). A session that took no turn is no rung (took_turn). "Once" counts per task or entry (_subject), whatever
+its work does after that session."""
 
 import os
 import re
@@ -11,25 +12,34 @@ from typing import NamedTuple
 
 from . import fixer_metrics
 from .ask_cause import cause_of
+from .classify import STOP, classify_test_run, nothing_selected
 from .configuration import (
     AGENT_RETRY_KEY,
+    CAUSE_TEST_RUN,
     DEV,
     ENV_FIXER_CHILD,
     EV_DISPATCH,
     EV_REPORT,
     EV_RETRY,
+    FAIL,
+    FIXER_KEY,
+    FIXER_MAX_RUNS_KEY,
     FIXER_RETRY_NOTE_PREFIX,
     KIND_FIX_PLAN,
     MANUAL_RETRY_KEY,
     METRICS_LOG,
     ORCH_LOG,
+    SCRIPT,
     SESS_LOST,
     STEP_OK,
     WORK_DIR,
+    project,
 )
 from .configuration.ask_causes import (
     ASK_DECISION,
     ASK_PIPELINE,
+    ASK_SAID,
+    ASK_SILENT,
     CASE_LAST_RESORT,
     CASE_PIPELINE,
     CHECK_ROUNDS,
@@ -38,14 +48,15 @@ from .configuration.ask_causes import (
     LAST_RESORT_ASK,
     LAST_RESORT_BRIEF,
     MERGE_KEY_RE,
-    MERGER_STEP_PREFIX,
     NO_REPORT_FILE,
     NO_ROUND_STEPS,
+    NUMBERED_STEPS,
     PR_READY_ROUNDS,
     RUNG_MERGER,
     RUNG_NEVER,
     RUNG_UNKNOWN,
     STATE_DECISION,
+    STATE_LINE,
     STATE_MISSING,
     STATE_USED,
 )
@@ -53,13 +64,15 @@ from .configuration.entry_flow import EXAM_LAST_SUFFIX, EXAMINER_STEP_PREFIX
 from .configuration.event_causes import EVENT_ASKED_KEY, EVENT_OPEN_KEY, FIRST_FIX_PLAN, KIND_AUDIT
 from .configuration.exam_fixes import EXAM_LAST_PLAN
 from .configuration.flags import TEST_LINES_STEP
-from .configuration.merge_steps import FIX_GATE_KEY_STEP_PREFIX, MERGE_KEY_STEP_PREFIX
+from .configuration.merge_steps import FIX_GATE_KEY_STEP_PREFIX, MERGE_FIX_STEP_PREFIX, MERGE_FIX_TASK_RE, MERGE_KEY_STEP_PREFIX
+from .event_cause import cause, is_unclear
 from .feature_entries import entry_of_step
 from .fix_cover import answered_by, round_texts
 from .fix_round import round_tasks
 from .open_findings import ref
+from .plan_files import task_paths
 from .task_text import task_ids
-from .util import read_jsonl
+from .util import read_jsonl, read_text
 
 
 class Rung(NamedTuple):
@@ -71,11 +84,13 @@ class Rung(NamedTuple):
 
 
 class Case(NamedTuple):
-    """Why a fixer session may start on an ask (CASE_PIPELINE, CASE_LAST_RESORT), or "" with the line for the lead."""
+    """Why a fixer session may start on an ask (CASE_PIPELINE, CASE_LAST_RESORT), or "" with the line for the lead. MISSING: a rung never took a
+    turn, so nobody has to decide anything yet."""
 
     case: str
     rungs: tuple[Rung, ...] = ()
     line: str = ""
+    missing: bool = False
 
 
 class Picked(NamedTuple):
@@ -132,12 +147,18 @@ def since_reset(evs: list[dict], ask: str) -> list[dict]:
     return evs[max((i for i, e in enumerate(evs) if e.get("task") == ask and _is_lead_reset(e)), default=-1) + 1 :]
 
 
-def worked(folder: str) -> set[str] | None:
-    """-> the ids of the dispatches whose session took a turn, from the metrics of FOLDER. The failed run of another provider, which a second session did
-    again, is none. None when the metrics hold no session at all: then nothing tells."""
+def runs_since(runs: Iterable[dict], ask: str, since: float | None) -> list[dict]:
+    """-> the fixer runs of RUNS on ASK that ended after the moment SINCE (None: all): those that count toward its run cap."""
+    return [r for r in runs if ask in r.get("ask_ids", ()) and (since is None or r["end"] >= since)]
+
+
+def took_turn(folder: str, evs: list[dict]) -> set[str]:
+    """-> the ids of the dispatches whose session took a turn: the one place that says so. Either its row in the metrics of FOLDER counts turns (not the lost
+    run of another provider, which a second session did again), or its report in EVS holds a verdict of its own: some providers count no turns."""
     log = os.path.join(folder, METRICS_LOG)
     rows = [r for r in read_jsonl(log, quiet=True) if r.get("ev") == "session"] if os.path.isfile(log) else []
-    return {str(r.get("id")) for r in rows if (r.get("turns") or 0) > 0 and not r.get(SESS_LOST)} if rows else None
+    counted = {str(r.get("id")) for r in rows if (r.get("turns") or 0) > 0 and not r.get(SESS_LOST)}
+    return counted | {str(e.get("id")) for e in evs if e.get("ev") == EV_REPORT and not is_unclear(e)}
 
 
 def _sent(evs: list[dict], pattern: str) -> list[dict]:
@@ -168,11 +189,16 @@ def _rung(name: str, evs: list[dict], sent: list[dict], done: set[str]) -> Rung:
 
 
 def dev_rungs(evs: list[dict], devs: list[dict], done: set[str]) -> list[Rung]:
-    """-> the rungs of the dev runs DEVS: the dev ladder from the lowest model that was dispatched up, and each other model that was dispatched."""
-    models = [str(e.get("model")) for e in devs]
-    first = min((DEV_LADDER.index(m) for m in models if m in DEV_LADDER), default=0)
-    above = [m for m in dict.fromkeys(models) if m not in DEV_LADDER]
-    return [_rung(m, evs, [e for e in devs if str(e.get("model")) == m], done) for m in (*DEV_LADDER[first:], *above)]
+    """-> the rungs of the dev runs DEVS: each model that ran, and the ones of the dev ladder above it that did not; nothing goes back below a model that
+    ran. A model the ladder does not know (the log of an older version) stands above it."""
+    sent: dict[str, list[dict]] = {model: [] for model in DEV_LADDER}
+    for e in devs:
+        if e.get("model"):
+            sent.setdefault(str(e["model"]), []).append(e)
+    rungs = [_rung(model, evs, own, done) for model, own in sent.items()]
+    ran = [i for i, r in enumerate(rungs) if r.ran]
+    low = ran[-1] if ran else next((i for i, own in enumerate(sent.values()) if own), 0)
+    return [r for i, r in enumerate(rungs) if r.ran or (i >= low and r.name in DEV_LADDER)]
 
 
 def _answers(folder: str, evs: list[dict], step: str, look: str) -> dict[str, set[str]]:
@@ -202,13 +228,20 @@ def _audit_rungs(folder: str, evs: list[dict], done: set[str], ask: str, event: 
     return [_round(folder, evs, done, f"{KIND_FIX_PLAN}-{n}", look) for n in range(1, int(number))]
 
 
+def _merge_key(ask: str) -> str:
+    """-> what the merge step ASK merges: the key of its batch, or the retried task whose rebase has the conflict."""
+    if of_task := re.fullmatch(MERGE_FIX_TASK_RE, ask):
+        return of_task[1]
+    found = re.search(MERGE_KEY_RE, ask)
+    return found[0] if found else ask
+
+
 def _merge_rungs(evs: list[dict], done: set[str], ask: str) -> list[Rung]:
     """-> the repairs of a merge: the gate fix on the dev ladder when one was sent, else the merger of a conflict."""
-    found = re.search(MERGE_KEY_RE, ask)
-    key = re.escape(found[0]) if found else ""
+    key = re.escape(_merge_key(ask))
     if gates := _sent(evs, rf"{FIX_GATE_KEY_STEP_PREFIX}{key}(-.+)?"):
         return dev_rungs(evs, gates, done)
-    return [_rung(RUNG_MERGER, evs, _sent(evs, rf"{MERGER_STEP_PREFIX}{key}(-.+)?"), done)]
+    return [_rung(RUNG_MERGER, evs, _sent(evs, rf"{MERGE_FIX_STEP_PREFIX}{key}(-.+)?"), done)]
 
 
 def _check_rungs(folder: str, evs: list[dict], done: set[str], ask: str) -> list[Rung]:
@@ -236,11 +269,32 @@ def rungs_of(folder: str, evs: list[dict], ask: str, event: dict, done: set[str]
     return _check_rungs(folder, evs, done, ask)
 
 
+def _subject(ask: str) -> str:
+    """-> what ASK is about, whichever of its steps asks: the entry of a look, the task or batch of a merge, a check without the number of its run."""
+    if entry := entry_of_step(ask):
+        return entry
+    if ask.startswith((MERGE_KEY_STEP_PREFIX, FIX_GATE_KEY_STEP_PREFIX)):
+        return _merge_key(ask)
+    return re.sub(r"-\d+$", "", ask) if ask.startswith(NUMBERED_STEPS) else ask
+
+
 def _used(folder: str, evs: list[dict], ask: str) -> bool:
-    """-> True when the fixer had its one session on ASK as the last resort since the lead last reset it."""
-    resets = [float(e.get("t") or 0) for e in evs if e.get("task") == ask and _is_lead_reset(e)]
-    since = resets[-1] if resets else 0.0
-    return any(r.get("case") == CASE_LAST_RESORT and ask in r.get("ask_ids", ()) and r["end"] >= since for r in fixer_metrics.read_runs(folder))
+    """-> True when the fixer had its one session as the last resort on the subject of ASK since the lead last reset it."""
+    about = _subject(ask)
+    since = max((float(e.get("t") or 0) for e in evs if _is_lead_reset(e) and _subject(str(e.get("task"))) == about), default=0.0)
+    last = [r for r in fixer_metrics.read_runs(folder) if r.get("case") == CASE_LAST_RESORT and r["end"] >= since]
+    return any(_subject(str(other)) == about for r in last for other in r.get("ask_ids", ()))
+
+
+def no_dev_helps(folder: str, evs: list[dict], ask: str, event: dict) -> bool:
+    """-> True when EVENT, the report that left the task ASK open, is a red test run that no dev can turn green: the classes for which the driver starts no
+    dev either (steps._test_fail_step)."""
+    sent = next((e for e in evs if e.get("ev") == EV_DISPATCH and e.get("id") == event.get("id")), {})
+    text = read_text(event.get("file") or "")
+    if event.get("role") != SCRIPT or event.get("verdict") != FAIL or cause(sent) != CAUSE_TEST_RUN or not text:
+        return False
+    root = os.path.abspath(folder).rpartition(f"{os.sep}{WORK_DIR}{os.sep}")[0]
+    return classify_test_run(text, folder, ask, root)[0] in STOP or nothing_selected(text, task_paths(folder, ask))
 
 
 def case_of(folder: str | os.PathLike[str], ask: str) -> Case:
@@ -248,25 +302,35 @@ def case_of(folder: str | os.PathLike[str], ask: str) -> Case:
     folder = os.fspath(folder)
     evs = [e for e in read_jsonl(os.path.join(folder, ORCH_LOG)) if "ev" in e]  # a damaged row must not stop the recovery
     kind, event = cause_of(evs, ask)
+    if kind == ASK_DECISION:
+        return Case("", line=_lead_line(ask, kind, event, STATE_DECISION))
+    if _used(folder, evs, ask):  # before the class: a session after the last one is never another kind of first one
+        return Case("", line=_lead_line(ask, kind, event, STATE_USED))
     if kind == ASK_PIPELINE or event is None:
         return Case(CASE_PIPELINE)
-    rungs: tuple[Rung, ...] = ()
-    if kind == ASK_DECISION:
-        state = STATE_DECISION
-    else:
-        rungs = tuple(rungs_of(folder, evs, ask, event, worked(folder) or set()))
-        missing = ", ".join(r.name for r in rungs if not r.ran)
-        state = STATE_MISSING.format(rungs=missing) if missing else STATE_USED if _used(folder, evs, ask) else ""
-    if not state:
-        return Case(CASE_LAST_RESORT, rungs)
-    said = {"ask": ask, "verdict": event.get("verdict"), "role": event.get("role"), "cause": kind, "state": state}
-    return Case("", rungs, FIXER_REASON_CAUSE.format(**said, report=event.get("file") or NO_REPORT_FILE))
+    if no_dev_helps(folder, evs, ask, event):
+        return Case("", line=_lead_line(ask, kind, event, STATE_LINE))
+    rungs = tuple(rungs_of(folder, evs, ask, event, took_turn(folder, evs)))
+    if missing := ", ".join(r.name for r in rungs if not r.ran):
+        return Case("", rungs, _lead_line(ask, kind, event, STATE_MISSING.format(rungs=missing)), missing=True)
+    return Case(CASE_LAST_RESORT, rungs)
+
+
+def _lead_line(ask: str, kind: str, event: dict | None, state: str) -> str:
+    """-> the line for the lead on ASK of the class KIND, left open by the report EVENT (None: by no report), for the reason STATE."""
+    said = ASK_SAID.format(verdict=event.get("verdict"), role=event.get("role"), cause=kind) if event else ASK_SILENT
+    return FIXER_REASON_CAUSE.format(ask=ask, said=said, state=state, report=(event or {}).get("file") or NO_REPORT_FILE)
+
+
+def lead_cases(folder: str | os.PathLike[str], asks: Iterable[str]) -> dict[str, Case]:
+    """-> {ask: its case} for each of ASKS that no fixer session may start on."""
+    found = {ask: case_of(folder, ask) for ask in asks}
+    return {ask: case for ask, case in found.items() if not case.case}
 
 
 def lead_lines(folder: str | os.PathLike[str], asks: Iterable[str]) -> dict[str, str]:
     """-> {ask: the line for the lead} for each of ASKS that no fixer session may start on."""
-    found = {ask: case_of(folder, ask) for ask in asks}
-    return {ask: case.line for ask, case in found.items() if not case.case}
+    return {ask: case.line for ask, case in lead_cases(folder, asks).items()}
 
 
 def pick(folder: str, asks: Sequence[str]) -> Picked:
@@ -277,6 +341,10 @@ def pick(folder: str, asks: Sequence[str]) -> Picked:
 
 
 def fixer_due(a, ask: str) -> bool:
-    """-> True when this driver runs below the fixer hook, and the hook will give ASK its one session as the last resort."""
+    """-> True when this driver runs below the fixer hook, and the hook will give ASK its one session as the last resort: the run cap
+    of the hook has one left too."""
     folder = os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage)
-    return bool(os.environ.get(ENV_FIXER_CHILD)) and case_of(folder, ask).case == CASE_LAST_RESORT
+    if not os.environ.get(ENV_FIXER_CHILD) or case_of(folder, ask).case != CASE_LAST_RESORT:
+        return False
+    used = runs_since(fixer_metrics.read_runs(folder), ask, retry_times(folder).get(ask))
+    return len(used) < int(project(a.dir)[FIXER_KEY][FIXER_MAX_RUNS_KEY])

@@ -5,6 +5,7 @@ The class comes from the stage log alone: the report that left the step open, it
 Nothing known reads as pipeline: the fixer is there for a broken state.
 """
 
+from collections.abc import Iterator
 from typing import NamedTuple
 
 from .classify import INFRA_MARKERS, env_failure
@@ -62,7 +63,8 @@ def _script_kind(event: dict, dispatch: dict) -> str:
 
 
 def _kind(event: dict, dispatch: dict) -> str | None:
-    """The class of one report that did not pass; None for a dev that gives up without naming a fault of the plan: the report it answers decides."""
+    """The class of one report that did not pass; None for a dev that gives up without naming a fault of the plan: the report it answers decides, and
+    without one it is the project's code."""
     if is_unclear(event):  # no report, a stub, a killed run: nothing was said about the code
         return ASK_PIPELINE
     said = marks(event)
@@ -78,19 +80,25 @@ def _kind(event: dict, dispatch: dict) -> str | None:
     return ASK_CODE if event.get("verdict") in CODE_VERDICTS.get(role, ()) else ASK_PIPELINE
 
 
+def _not_passed(reports: list[dict]) -> Iterator[dict]:
+    """The reports of REPORTS that did not pass, from the newest back to the first step that passed; a dev that is done is no such step."""
+    for event in reversed(reports):
+        if event.get("verdict") not in STEP_OK:
+            yield event
+        elif event.get("role") != DEV:
+            return
+
+
 def cause_of(evs: list[dict], ask: str) -> AskCause:
     """The class of ASK in the stage events EVS, read since its last retry from the newest report back: a dev that is done or gives up is passed
-    over, any other step that passed ends the search."""
-    mine = history(evs, ask)
+    over, any other step that passed ends the search. A session that left no report says nothing: what an older report says is not about it."""
+    mine = [e for e in history(evs, ask) if e["ev"] in (EV_DISPATCH, EV_REPORT)]
+    if mine and mine[-1]["ev"] == EV_DISPATCH:
+        return AskCause(ASK_PIPELINE, None)
     sent = {e.get("id"): e for e in mine if e["ev"] == EV_DISPATCH}
-    newest = None
-    for event in reversed([e for e in mine if e["ev"] == EV_REPORT]):
-        if event.get("verdict") in STEP_OK:
-            if event.get("role") == DEV:
-                continue
-            break
-        newest = newest or event
+    found = list(_not_passed([e for e in mine if e["ev"] == EV_REPORT]))
+    for event in found:
         kind = _kind(event, sent.get(str(event.get("id"))) or {"cause": CAUSE_OTHER})
         if kind is not None:
             return AskCause(kind, event)
-    return AskCause(ASK_PIPELINE, newest)
+    return AskCause(ASK_CODE, found[0]) if found else AskCause(ASK_PIPELINE, None)  # a dev that gave up, and no report before it says why

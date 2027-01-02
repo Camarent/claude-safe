@@ -21,7 +21,9 @@ from pipeline.configuration import (
     FIX_NEEDS_LEAD,
     FIXER_CHILD_ON,
     METRICS_LOG,
+    NO_REPORT_REASON,
     ORCH_LOG,
+    project,
 )
 from pipeline.configuration.ask_causes import CASE_LAST_RESORT, CASE_PIPELINE, RUNG_MARK
 from pipeline.fixer_hook import FixerSettings, record_to_stage, report_path
@@ -77,10 +79,12 @@ class Block:
         return [e["id"] for e in self.evs if e["ev"] == "dispatch" and e["role"] in ("dev", "merger")]
 
     def write(self, **turns):
-        """Write the stage; TURNS: dispatch id -> the turns of its session (default 5), None for no session at all."""
+        """Write the stage; TURNS: dispatch id -> the turns of its session (default 5), None for no session at all; without a turn it left no report either."""
+        silent = {i for i, n in turns.items() if not n}
+        evs = [{**e, "reason": NO_REPORT_REASON} if e["ev"] == "report" and e["id"] in silent else e for e in self.evs]
         listed = "".join(f"- {t} a - review: task\n" for t in ("task-1", *self.tasks))
         (self.folder / "TASKS.md").write_text(f"## Tasks\n{listed}", encoding="utf-8")
-        (self.folder / ORCH_LOG).write_text("".join(json.dumps(e) + "\n" for e in self.evs), encoding="utf-8")
+        (self.folder / ORCH_LOG).write_text("".join(json.dumps(e) + "\n" for e in evs), encoding="utf-8")
         ran = [{"ev": "session", "id": i, "turns": turns.get(i, 5)} for i in ("other", *self.devs()) if turns.get(i, 5) is not None]
         (self.folder / METRICS_LOG).write_text("".join(json.dumps(r) + "\n" for r in ran), encoding="utf-8")
         return self
@@ -97,7 +101,7 @@ def blocks():
         gate.sent("fix-gate-b1", "dev", model).said("DONE").sent("merge-b1", "script").said("FAIL")
     return {
         "red test": (Block().ladder("task-1", "haiku", "sonnet"), "task-1", ["haiku", "sonnet"]),
-        "red test after a run above the ladder": (Block().ladder("task-1", "sonnet", "opus"), "task-1", ["sonnet", "opus"]),
+        "red test of an older version with a stronger model": (Block().ladder("task-1", "sonnet", "opus"), "task-1", ["sonnet", "opus"]),
         "review": (Block().ladder("task-1", "haiku", "sonnet").sent("task-1", "reviewer", "haiku").said("FAIL"), "task-1", ["haiku", "sonnet"]),
         "audit": (
             Block()
@@ -127,6 +131,8 @@ def blocks():
         ),
         "gate after a merge": (gate, "merge-b1", ["haiku", "sonnet"]),
         "merge conflict": (Block().sent("merge-fix-b1", "merger", "sonnet").said("FAIL"), "merge-fix-b1", ["merger of the conflict"]),
+        "rebase of a retried task": (Block().sent("merge-fix-task-3", "merger", "sonnet").said("FAIL"), "merge-fix-task-3", ["merger of the conflict"]),
+        "its second rebase": (Block().sent("merge-fix-task-3-2", "merger", "sonnet").said("FAIL"), "merge-fix-task-3-2", ["merger of the conflict"]),
     }
 
 
@@ -141,6 +147,8 @@ class RungsTest(unittest.TestCase):
     def test_no_kind_gets_it_with_a_rung_that_took_no_turn_or_never_ran(self):
         for kind, (block, ask, rungs) in blocks().items():
             for rid, rung in zip(block.devs(), rungs, strict=True):
+                if "merger" in rung or (rung in ("haiku", "sonnet", "opus") and rung != "sonnet") or rungs[-1] == "opus":
+                    continue  # a merger without a report is a fault of the pipeline; a lower model is not missed once a higher one ran
                 for turns in (0, None):
                     with self.subTest(kind, rung=rung, turns=turns):
                         picked = last_resort.pick(str(block.write(**{rid: turns}).folder), [ask])
@@ -164,7 +172,10 @@ class RungsTest(unittest.TestCase):
                 self.assertEqual(last_resort.case_of(block.write().folder, ask).case, "")
 
     def test_the_lost_run_of_another_provider_is_no_turn(self):
-        block = Block().ladder("task-1", "haiku", "sonnet").write()
+        block = Block().ladder("task-1", "haiku", "sonnet")
+        last = block.devs()[1]
+        block.evs = [{**e, "reason": NO_REPORT_REASON} if e["ev"] == "report" and e["id"] == last else e for e in block.evs]
+        block.write()
         rows = [{**r, "lost": True} if r["id"] == block.devs()[1] else r for r in read_jsonl(str(block.folder / METRICS_LOG))]
         (block.folder / METRICS_LOG).write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         self.assertIn("sonnet", last_resort.case_of(block.folder, "task-1").line)
@@ -189,33 +200,118 @@ class RungsTest(unittest.TestCase):
                 with mock.patch.object(last_resort, "FIXER_RETRY_NOTE_PREFIX", "fixer:"):
                     self.assertEqual(last_resort.case_of(block.write().folder, "task-1").case, want)
 
+    def test_a_verdict_of_its_own_is_a_turn_when_the_provider_counted_none(self):
+        block = Block().ladder("task-1", "haiku", "sonnet").write()
+        log = block.folder / METRICS_LOG
+        rows = [r for r in read_jsonl(str(log)) if r["id"] != block.devs()[1]]
+        for left in (rows, []):  # only the session of the second run has no row, then none has one
+            log.write_text("".join(json.dumps(r) + "\n" for r in left), encoding="utf-8")
+            self.assertEqual(last_resort.case_of(block.folder, "task-1").case, CASE_LAST_RESORT)
 
-class LadderTopTest(unittest.TestCase):
-    def test_a_task_of_the_extra_round_stops_where_another_goes_above_the_ladder(self):
+    def test_a_fix_round_ran_only_when_each_of_its_tasks_had_a_dev(self):
+        block = Block().round("fix-plan-test", "task-2")
+        block.tasks.append("task-3")  # of the same round: no dev ever worked on it
+        (block.folder / "task-3.md").write_text("# task-3: t\nAudit-fix: yes\n", encoding="utf-8")
+        block.sent("final-test-2", "tester").said("FAIL")
+        self.assertIn("no fixer runs: fix-plan-test;", last_resort.case_of(block.write().folder, "final-test-2").line)
+
+    def used(self, ask, earlier, *resets, end=5.0):
+        """-> the case of ASK, left open by a dev that gave up, after a last resort on EARLIER that ended at END; RESETS: (step, time) of the lead's."""
+        block = Block().ladder("task-1", "haiku", "sonnet")
+        block.evs += [{"ev": "retry", "task": task, "t": t, "manual": True} for task, t in resets]
+        block.sent(ask, "examiner" if "exam" in ask else "merger" if "merge" in ask else "dev", "haiku").said("BLOCKED").write()
+        fixer_metrics.record_run(str(block.folder), ask_ids=[earlier], start=1.0, end=end, status=FIX_FIXED, case=CASE_LAST_RESORT, rungs={})
+        return last_resort.case_of(block.folder, ask)
+
+    def test_there_is_one_last_resort_per_task_or_entry_whatever_comes_after_it(self):
+        same = (("task-1", "task-1"), (f"{LOOK}-3", f"{LOOK}-3"), (f"{LOOK}-2", f"{LOOK}-3"), ("merge-fix-b1", "merge-b1"))
+        for ask, earlier in (*same, ("merge-fix-task-3-2", "merge-fix-task-3")):
+            with self.subTest(ask=ask, earlier=earlier):
+                case = self.used(ask, earlier)
+                self.assertEqual((case.case, case.missing), ("", False))
+                self.assertIn("one last try failed", case.line)
+        for ask, earlier in (("task-1", "task-11"), (LOOK + "-3", "audit-exam-L8-3"), ("merge-fix-b1", "merge-b11")):
+            with self.subTest(ask=ask, earlier=earlier):
+                self.assertNotIn("one last try failed", self.used(ask, earlier).line)
+
+    def test_only_a_reset_by_the_lead_after_it_allows_another_one(self):
+        self.assertIn("one last try failed", self.used("task-1", "task-1", ("task-1", 4.0)).line)
+        self.assertIn("one last try failed", self.used("task-1", "task-1", ("task-2", 9.0)).line)
+        self.assertNotIn("one last try failed", self.used("task-1", "task-1", ("task-1", 9.0)).line)
+        self.assertIn("one last try failed", self.used("task-1", "task-1", ("task-1", 9.0), end=9.0).line)
+
+
+class StageCase(unittest.TestCase):
+    """A stored block as the stage `s` of a project."""
+
+    def stage(self, block, **fields):
         d = tracked_mkdtemp()
-        block = Block().round("fix-plan-exam", "task-2", LOOK).ladder("task-2", "sonnet").ladder("task-1", "haiku", "sonnet").write()
         Path(d, ".work").mkdir()
-        block.folder.rename(Path(d, ".work", "s"))
-        a = argparse.Namespace(dir=d, stage="s")
-        for task, want in (("task-1", "dispatch"), ("task-2", "ask_main")):
-            with self.subTest(task):
-                up = {"action": "dispatch", "role": "dev", "model": "opus"}
-                mine = [e for e in block.evs if e["task"] == task]
-                self.assertEqual((dev_rung.settle(a, {"id": task}, block.evs, mine, up, "x") or {}).get("action"), want)
+        block.folder = block.folder.rename(Path(d, ".work", "s"))
+        return argparse.Namespace(dir=d, stage="s", **fields)
 
 
-class InFlightTest(unittest.TestCase):
+class MissingRungTest(StageCase):
+    def rung(self, block, **turns):
+        return dev_rung.missing_rung(self.stage(block.write(**turns)), "task-1", block.evs)
+
+    def test_a_lower_rung_is_never_sent_once_a_higher_one_ran(self):
+        for models, want in ((("haiku",), "sonnet"), (("sonnet",), None), (("sonnet", "haiku"), None), (("haiku", "sonnet"), None), (("opus",), None)):
+            with self.subTest(models):
+                self.assertEqual(self.rung(Block().ladder("task-1", *models)), want)
+
+    def test_a_dev_that_gave_up_leads_to_the_next_rung_and_then_to_the_last_resort(self):
+        block = Block().sent("task-1", "dev", "haiku").said("BLOCKED")
+        self.assertEqual(self.rung(block), "sonnet")
+        block = Block().sent("task-1", "dev", "haiku").said("ESCALATE").sent("task-1", "dev", "sonnet").said("ESCALATE")
+        picked = last_resort.pick(str(block.write().folder), ["task-1"])
+        self.assertEqual(picked.case, CASE_LAST_RESORT)
+        self.assertIn("LAST RESORT", picked.brief())
+
+    def test_an_empty_rung_that_was_repeated_already_is_not_sent_a_second_time(self):
+        for models, want in ((("haiku", "sonnet"), "sonnet"), (("haiku", "sonnet", "sonnet"), None)):
+            with self.subTest(models):
+                block = Block().ladder("task-1", *models)
+                silent = set(block.devs()[1:])
+                block.evs = [{**e, "reason": NO_REPORT_REASON} if e["ev"] == "report" and e["id"] in silent else e for e in block.evs]
+                self.assertEqual(self.rung(block, **dict.fromkeys(silent, 0)), want)
+
+    def test_a_test_line_no_dev_can_help_goes_to_the_lead_without_a_run(self):
+        for text, want in (("2 failed", "sonnet"), ("nobody knows this output", None), ("`x` exited 3:\nskipped/empty: zero tests detected", None)):
+            with self.subTest(text):
+                block = Block().ladder("task-1", "haiku")
+                report = block.folder / "red.md"
+                block.evs[-1]["file"] = str(report)
+                report.write_text(text, encoding="utf-8")
+                a = self.stage(block.write())
+                block.evs[-1]["file"] = str(block.folder / "red.md")
+                block.write()
+                self.assertEqual(dev_rung.missing_rung(a, "task-1", block.evs), want)
+                case = last_resort.case_of(block.folder, "task-1")
+                self.assertEqual((case.case, case.missing), ("", want is not None))
+
     def test_a_run_whose_session_row_is_not_written_yet_is_no_empty_rung(self):
-        d = tracked_mkdtemp()
         block = Block().ladder("task-1", "haiku", "sonnet")
         last = block.devs()[-1]
-        block.write(**{last: None})
-        Path(d, ".work").mkdir()
-        block.folder.rename(Path(d, ".work", "s"))
+        block.evs = [{**e, "reason": NO_REPORT_REASON} if e["ev"] == "report" and e["id"] == last else e for e in block.evs]
+        d = self.stage(block.write(**{last: None})).dir
         ask = {"action": "ask_main", "message": "x"}
         for flying, rung, stops in ((frozenset(), "sonnet", False), (frozenset([last]), None, False)):
             a = argparse.Namespace(dir=d, stage="s", in_flight=flying)
             self.assertEqual((dev_rung.missing_rung(a, "task-1", block.evs), dev_rung.stops(a, "task-1", block.evs, ask)), (rung, stops))
+
+
+class DueTest(StageCase):
+    def test_the_driver_waits_for_the_fixer_only_while_the_hook_has_a_run_left(self):
+        block, ask, _ = blocks()["examiner"]
+        a = self.stage(block.write())
+        self.assertFalse(last_resort.fixer_due(a, ask))  # no hook above it
+        with mock.patch.dict("os.environ", {ENV_FIXER_CHILD: FIXER_CHILD_ON}):
+            self.assertTrue(last_resort.fixer_due(a, ask))
+            for _ in range(project(a.dir)["fixer"]["max_runs"]):
+                self.assertTrue(last_resort.fixer_due(a, ask))
+                fixer_metrics.record_run(str(block.folder), ask_ids=[ask], start=1.0, end=5.0, status=FIX_FIXED, case=CASE_PIPELINE)
+            self.assertFalse(last_resort.fixer_due(a, ask))
 
 
 class HookTest(unittest.TestCase):
@@ -229,7 +325,7 @@ class HookTest(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
-    def run_hook(self, block, asks, codes, status=FIX_FIXED, usage=None):
+    def run_hook(self, block, asks, codes, status=FIX_FIXED, usage=None, driver=None):
         self.briefs: list[tuple[list[str], str]] = []
 
         def fixer(stage, runnable, reports, brief=""):
@@ -242,7 +338,7 @@ class HookTest(unittest.TestCase):
 
         folder, err = str(block.folder), io.StringIO()
         with contextlib.redirect_stderr(err):
-            code = fixer_hook.supervise(folder, folder, lambda: codes.pop(0), fixer, lambda _f: asks, ON, record_to_stage)
+            code = fixer_hook.supervise(folder, folder, driver or (lambda: codes.pop(0)), fixer, lambda _f: asks, ON, record_to_stage)
         return code, err.getvalue()
 
     def test_it_gets_one_session_with_what_each_rung_did_then_the_lead_is_asked(self):
@@ -255,6 +351,29 @@ class HookTest(unittest.TestCase):
         (row,) = fixer_metrics.read_runs(str(block.folder))
         self.assertEqual((row["case"], row["rungs"]), (CASE_LAST_RESORT, {"task-1": ["haiku", "sonnet"]}))
         self.assertEqual((row["model"], row["effort"]), ("sonnet", "medium"))
+
+    def test_one_session_whatever_the_work_ends_in_after_it(self):
+        """The retry after the session starts the history of the task over, so what comes then must not look like a first block."""
+        look = f"{LOOK}-3"
+        for kind, ask, role in (("red test", "task-1", "dev"), ("examiner", look, "examiner")):
+            for verdict in ("BLOCKED", "ESCALATE", None):
+                with self.subTest(kind, verdict=verdict):
+                    block = blocks()[kind][0].write()
+                    starts: list[int] = []
+
+                    def driver(block=block, starts=starts, ask=ask, role=role, verdict=verdict):
+                        starts.append(1)
+                        if len(starts) > 1:
+                            rid = f"n{len(starts)}"
+                            log = str(block.folder / ORCH_LOG)
+                            append_jsonl(log, {"ev": "dispatch", "id": rid, "task": ask, "role": role, "model": "haiku"})
+                            if verdict:
+                                append_jsonl(log, {"ev": "report", "id": rid, "task": ask, "role": role, "verdict": verdict, "file": "r.md", "reason": "x"})
+                        return EXIT_BLOCKED
+
+                    code, err = self.run_hook(block, [ask], [], driver=driver)
+                    self.assertEqual((code, len(self.briefs), len(starts)), (EXIT_BLOCKED, 1, 2), err)
+                    self.assertEqual([r["case"] for r in fixer_metrics.read_runs(str(block.folder))], [CASE_LAST_RESORT])
 
     def test_a_try_without_a_report_gets_no_extra_attempt(self):
         code, _ = self.run_hook(Block().ladder("task-1", "haiku", "sonnet").write(), ["task-1"], [EXIT_BLOCKED], status="")
@@ -280,15 +399,10 @@ class HookTest(unittest.TestCase):
 
 
 class Sessions(FixRoundDrive):
-    """A driven stage that keeps the session rows a real run writes; EMPTY: the dispatches (step, model) whose session takes no turn."""
-
-    def setUp(self):
-        super().setUp()
-        self.empty: set[tuple[str, str]] = set()
+    """A driven stage that keeps the session rows a real run writes."""
 
     def answer(self, d, text):
-        turns = 0 if (self.step_of(d), d["model"]) in self.empty else 4
-        append_jsonl(str(Path(self.d, ".work/s", METRICS_LOG)), {"ev": "session", "id": d["id"], "agent": d["agent"], "model": d["model"], "turns": turns})
+        append_jsonl(str(Path(self.d, ".work/s", METRICS_LOG)), {"ev": "session", "id": d["id"], "agent": d["agent"], "model": d["model"], "turns": 4})
         return super().answer(d, text)
 
 
@@ -311,16 +425,19 @@ class SendBackTest(Sessions, unittest.TestCase):
         self.assertFalse([e for e in self.devs() if RUNG_MARK in str(e.get("why"))])
         self.assertEqual(last_resort.case_of(Path(self.d, ".work/s"), "task-1").case, CASE_LAST_RESORT)
 
-    def test_an_empty_rung_is_sent_once_more_and_never_the_fixer(self):
-        self.empty = {("task-1", "sonnet")}
+    def test_a_haiku_that_gives_up_without_a_mark_goes_to_sonnet_once(self):
+        real = self.plain_answer
+        self.plain_answer = lambda d: "VERDICT: BLOCKED\nno idea" if self.step_of(d) == "task-1" and d["agent"] == "dev" else real(d)
         order, _ = self.drive()
         self.assertEqual(order[-1], "ask_main")
+        self.assertEqual([e["model"] for e in self.devs()][-1], "sonnet")
+        self.assertEqual([RUNG_MARK in str(e.get("why")) for e in self.devs()].count(True), 1)
         (again,) = [e for e in self.devs() if RUNG_MARK in str(e.get("why"))]
         self.assertEqual(again["model"], "sonnet")
         (path,) = Path(self.d, ".work/s").rglob(f"reviews-all-task-1-{again['id']}.md")
-        self.assertIn("loses a row", path.read_text(encoding="utf-8"))
+        self.assertIn("no idea", path.read_text(encoding="utf-8"))
         self.assertIn("- haiku: ", path.read_text(encoding="utf-8"))
-        self.assertIn("no fixer runs: sonnet", last_resort.case_of(Path(self.d, ".work/s"), "task-1").line)
+        self.assertEqual(last_resort.case_of(Path(self.d, ".work/s"), "task-1").case, CASE_LAST_RESORT)
 
 
 class LastLookTest(Sessions, LookDrive, unittest.TestCase):

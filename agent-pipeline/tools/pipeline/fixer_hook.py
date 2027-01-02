@@ -73,7 +73,7 @@ from pipeline.configuration.exam_batches import EXAM_SIDE_PREFIX
 from pipeline.exam_again import shown_states
 from pipeline.fixer_report import note_partial, report_root_cause
 from pipeline.fixer_run_status import read_header, report_path, run_status
-from pipeline.last_resort import Picked, pick, retry_times
+from pipeline.last_resort import Picked, pick, retry_times, runs_since
 from pipeline.plan_files import plan_digest, task_digests
 from pipeline.report_input import reports_env
 from pipeline.supervise_ports import NO_HOOKS, SuperviseHooks
@@ -162,8 +162,7 @@ def no_fixer_reasons(
     """
     reasons: dict[str, str] = {}
     for ask in asks:
-        since = retried_at.get(ask)
-        own = [r for r in runs if ask in r.get("ask_ids", []) and (since is None or r["end"] >= since)]
+        own = runs_since(runs, ask, retried_at.get(ask))
         if len(own) >= max_runs:
             reasons[ask] = FIXER_REASON_MAX_RUNS.format(ask=ask, max_runs=max_runs)
         elif own and own[-1].get("block_digest") == digest:

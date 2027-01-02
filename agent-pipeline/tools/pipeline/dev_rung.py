@@ -1,19 +1,16 @@
-"""A task that would stop on the project's code goes back to the rung of the dev ladder that was skipped or took no turn, before anyone is asked; and a task
-of the examiners' extra round never leaves the ladder (last_resort holds the rules)."""
+"""A task that would stop on the project's code goes back to the rung of the dev ladder that was skipped or took no turn, before anyone is asked
+(last_resort holds the rules)."""
 
 import os
 
 from .ask_cause import cause_of
 from .configuration import DEV, E1_WHY, EXTRA_ROUND_WHY, WORK_DIR
-from .configuration.ask_causes import ASK_CODE, DEV_LADDER, RUNG_MARK, RUNG_TEXT, RUNG_WHY
-from .configuration.exam_fixes import ABOVE_LADDER_ASK, EXAM_LAST_PLAN
+from .configuration.ask_causes import ASK_CODE, RUNG_MARK, RUNG_TEXT, RUNG_WHY
 from .configuration.step_texts import EXTRA_ROUND_BRIEF
-from .fix_round import round_tasks
-from .last_resort import dev_rungs, devs_of, since_reset, worked
+from .last_resort import dev_rungs, devs_of, no_dev_helps, since_reset, took_turn
 from .run import Run
 from .steps_dispatch import dispatch_task, reviews_file
 from .steps_history import failed_review_reports
-from .task_text import task_ids
 from .util import read_text, write_text
 
 
@@ -21,50 +18,43 @@ def _stage_dir(a) -> str:
     return os.path.join(os.path.abspath(a.dir), WORK_DIR, a.stage)
 
 
-def _took_turns(a, devs: list[dict]) -> set[str]:
-    """-> the ids of the dev runs DEVS that took a turn. One still in flight counts: its session row is written after its report. Without any session row each
-    counts: nothing tells an empty run."""
-    ids, known = {str(e.get("id")) for e in devs}, worked(_stage_dir(a))
-    return ids if known is None else ids & (known | Run.of(a).in_flight)
+def _rungs(a, evs: list[dict], devs: list[dict]) -> list:
+    """-> last_resort.dev_rungs of the dev runs DEVS. One still in flight counts as run: its session row is written after its report."""
+    return dev_rungs(evs, devs, took_turn(_stage_dir(a), evs) | Run.of(a).in_flight)
 
 
 def missing_rung(a, task_id: str, evs: list[dict]) -> str | None:
-    """-> the lowest model of the dev ladder that took no turn on a task which stops on the project's code. None when each did, when that rung was sent back
-    to already, and for a task no dev works on."""
+    """-> the lowest model of the dev ladder above those that ran, for a task which stops on the project's code. None when each ran, for a task no dev works
+    on, and for a stop no dev can help with. A rung whose session was repeated once, here or by the automatic retry, is not sent again."""
     log = since_reset(evs, task_id)
     devs = devs_of(log, task_id)
-    if cause_of(evs, task_id).kind != ASK_CODE or not devs:
+    kind, event = cause_of(evs, task_id)
+    if kind != ASK_CODE or not devs or not event or no_dev_helps(_stage_dir(a), evs, task_id, event):
         return None
-    rung = next((r.name for r in dev_rungs(log, devs, _took_turns(a, devs)) if not r.ran and r.name in DEV_LADDER), None)
-    sent = any(e.get("model") == rung and RUNG_MARK in str(e.get("why")) for e in devs)
-    return None if sent else rung
 
+    def repeated(model: str) -> bool:
+        mine = [e for e in devs if e.get("model") == model]
+        return len(mine) > 1 or any(RUNG_MARK in str(e.get("why")) for e in mine)
 
-def _leaves_ladder(a, task_id: str, evs: list[dict], st: dict) -> bool:
-    """-> True when the step ST runs a dev above the ladder on a task of the examiners' extra round."""
-    above = st["action"] == "dispatch" and st.get("role") == DEV and st.get("model") not in (None, *DEV_LADDER)
-    return above and task_id in round_tasks(evs, EXAM_LAST_PLAN, task_ids(_stage_dir(a)))
+    return next((r.name for r in _rungs(a, log, devs) if not r.ran and not repeated(r.name)), None)
 
 
 def stops(a, task_id: str, evs: list[dict], st: dict | None) -> bool:
     """-> True when the next step ST of the task is a stop, and no rung is left to go back to."""
     if st is None or any(e.get("id") in Run.of(a).in_flight for e in devs_of(evs, task_id)):
         return False
-    return (st["action"] == "ask_main" or _leaves_ladder(a, task_id, evs, st)) and missing_rung(a, task_id, evs) is None
+    return st["action"] == "ask_main" and missing_rung(a, task_id, evs) is None
 
 
 def settle(a, task: dict, evs: list[dict], mine: list[dict], st: dict | None, rid: str) -> dict | None:
     """-> the next step ST of TASK, with a stop on the project's code turned into the dev run of its missing rung. That run counts as an extra round: a
     reviewer judges it whatever the tries used."""
-    if st is None or not (st["action"] == "ask_main" or _leaves_ladder(a, task["id"], evs, st)):
-        return st
-    rung = missing_rung(a, task["id"], evs)
+    rung = missing_rung(a, task["id"], evs) if st and st["action"] == "ask_main" else None
     if rung is None:
-        return st if st["action"] == "ask_main" else {"action": "ask_main", "message": ABOVE_LADDER_ASK.format(task=task["id"], model=DEV_LADDER[-1])}
+        return st
     event = cause_of(evs, task["id"]).event or {}
     log = since_reset(evs, task["id"])
-    devs = devs_of(log, task["id"])
-    tried = "\n".join(f"- {r.name}: {r.said}" for r in dev_rungs(log, devs, _took_turns(a, devs)) if r.ran)
+    tried = "\n".join(f"- {r.name}: {r.said}" for r in _rungs(a, log, devs_of(log, task["id"])) if r.ran)
     reviews = "".join(f"## failed review\n{read_text(e['file'])}\n" for e in failed_review_reports(mine) if e.get("file") != event.get("file"))
     path = reviews_file(a, task, rid)
     write_text(path, RUNG_TEXT.format(brief=EXTRA_ROUND_BRIEF, tried=tried, stop=read_text(event.get("file") or ""), reviews=reviews))
